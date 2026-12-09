@@ -683,11 +683,13 @@ function lobed(r, k, rng, jit) {
   return d + 'Z';
 }
 /* the shadow a building throws */
-const castShadow = (d, dx, dy, op) => `<path d="${d}" transform="translate(${n(-dx)} ${n(dy)})" fill="#06100A" fill-opacity="${n(Math.min(0.6, op * 1.35))}" filter="url(#ld-soft)"/>`;
+/* true while the sun and shade study is on: the fixed shadows below step aside for the ones the app draws for the real sun */
+let SUN_MODE = false;
+const castShadow = (d, dx, dy, op) => SUN_MODE ? '' : `<path d="${d}" transform="translate(${n(-dx)} ${n(dy)})" fill="#06100A" fill-opacity="${n(Math.min(0.6, op * 1.35))}" filter="url(#ld-soft)"/>`;
 /* plant shadows: the few big crowns get a true blur; the many small plants get stacked copies, which fade the edge
  * almost as well at that size and cost a fraction of a filter to draw */
 const shadowOf = (d, r, o, op) => {
-  if (o.icon) return '';
+  if (o.icon || SUN_MODE) return '';
   const tr = `translate(${n(-0.2 * r - 0.25)} ${n(0.12 * r + 0.15)})`;
   if (r >= 4) return `<path d="${d}" transform="${tr}" fill="#06120A" fill-opacity="${n(Math.min(0.6, (op || 0.32) * 1.4))}" filter="url(#ld-soft)"/>`;
   return `<g transform="${tr}" fill="#06120A" fill-opacity="${n((op || 0.32) * 0.46)}"><path d="${d}" transform="scale(1.1)"/><path d="${d}" transform="scale(1.03)"/><path d="${d}" transform="scale(0.95)"/><path d="${d}" transform="scale(0.86)"/></g>`;
@@ -1001,8 +1003,17 @@ const FORMS = {
   },
 };
 function plantForm(it, o, rng, def, defForm) {
-  const sp0 = spOf(it) || PLANT_BY_ID[def];
-  const sp = Object.assign({}, sp0, { c: tone(sp0.c, 0.32, -0.045) }, sp0.fl ? { fl: tone(sp0.fl, 0.2, 0) } : {}, sp0.ac ? { ac: tone(sp0.ac, 0.25, 0) } : {});
+  const base = spOf(it) || PLANT_BY_ID[def];
+  let sp0 = base;
+  if (o.season && !o.icon) {
+    sp0 = seasonSp(base, o.season) || Object.assign({}, base);
+    if (sp0.bare) return bareCrown(it.r, o, rng, !!T[it.type].tree);
+    if (base.fl && !sp0.fl) {   // out of bloom: berries still show in fall, and the forms that are all flower get spent heads
+      if (base.f === 'berry' && o.season === 'fa') sp0.fl = base.fl;
+      else if (base.f === 'mophead' || base.f === 'rose' || base.f === 'berry') sp0.fl = base.f === 'mophead' && o.season !== 'sp' ? '#B9A27A' : tone(sp0.c, 0.05, 0.07);
+    }
+  }
+  const sp = Object.assign({}, sp0, { c: sp0.c === base.c ? tone(sp0.c, 0.32, -0.045) : tone(sp0.c, 0.06, -0.02) }, sp0.fl ? { fl: tone(sp0.fl, 0.2, 0) } : {}, sp0.ac ? { ac: tone(sp0.ac, 0.25, 0) } : {});
   leafTex = (isGreen(sp0.c) ? 'ld-leaf' : 'ld-leafN') + (it.r < 5 ? 'B' : 'A');
   return (FORMS[sp.f] || FORMS[defForm])(it.r, sp, o, rng);
 }
@@ -1062,7 +1073,7 @@ const RDRAW = {
   lawn(it, o) {
     const w = it.w, h = it.h, rr = Math.min(3, w / 4, h / 4), sp = spOf(it) || PLANT_BY_ID.cyda;
     const R = `x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" rx="${n(rr)}"`;
-    return `<rect ${R} fill="url(#ld-lawn-${sp.id})" stroke="#2C4A1E" stroke-opacity="0.5" stroke-width="${n(o.u * 0.6)}"/>` + (o.icon ? '' : `<rect ${R} fill="url(#ld-mottle)"/>`);
+    return `<rect ${R} fill="url(#ld-lawn-${sp.id})" stroke="#2C4A1E" stroke-opacity="0.5" stroke-width="${n(o.u * 0.6)}"/>` + (o.icon ? '' : `<rect ${R} fill="url(#ld-mottle)"/>` + (o.season === 'wi' && WARM_TURF[sp.id] ? `<rect ${R} fill="#CDB47C" fill-opacity="0.74"/>` : ''));
   },
   path(it, o) {   // a filled outline, not a textured stroke: browsers drop part of a texture on a single straight stroked line
     const w = it.width || 4, f = it.finish || 'concrete', d = ribbonD(it.pts, w);
@@ -1110,6 +1121,11 @@ function fencePosts(pts, gap) {
 /* plant clumps on a jittered hex grid inside a test function */
 /* one plant clump (rendered) */
 function clump(sp, px, py, rng, o, spc) {
+  if (o.season && !o.icon) {
+    const now = seasonSp(sp, o.season);
+    if (!now) return sp.t === 'perennial' ? `<circle cx="${n(px)}" cy="${n(py)}" r="${n(Math.max(0.08, spc * 0.1))}" fill="#6E5840" fill-opacity="0.55"/>` : '';   // cut back for winter, or not planted yet
+    sp = now;
+  }
   const kind = sp.t, rr = spc * (kind === 'annual' ? 0.5 : kind === 'groundcover' ? 0.55 : 0.46), c = tone(sp.c, 0.3, -0.04);
   if (sp.g) {   // a small tuft of blades
     let dk = '', lt = '';
@@ -1236,6 +1252,7 @@ function bedRowsDraw(d, insideF, bb, mix, o, rng) {
   }
   s += `<path d="${furrow}" stroke="#2A1A0E" stroke-opacity="0.28" stroke-width="0.12"/>`;
   for (const b of Object.values(bands)) {
+    if (o.season && !o.icon) { const now = seasonSp(b.sp, o.season); if (!now) continue; b.sp = now; }
     const c = tone(b.sp.c, 0.3, -0.04);
     s += `<path d="${b.d}" stroke="${tone(c, 0.05, -0.12, 6)}" stroke-width="${n(b.w)}" stroke-linecap="round"/><path d="${b.d}" stroke="${c}" stroke-width="${n(b.w * 0.72)}" stroke-linecap="round" stroke-dasharray="${n(b.w * 0.5)} ${n(b.w * 0.22)}"/><path d="${b.d}" stroke="${tone(c, 0.12, 0.1, -8)}" stroke-opacity="0.7" stroke-width="${n(b.w * 0.3)}" stroke-linecap="round" stroke-dasharray="${n(b.w * 0.3)} ${n(b.w * 0.42)}"/>`;
     if (b.sp.fl && dense) s += `<path d="${b.d}" stroke="${b.sp.fl}" stroke-width="${n(b.w * 0.34)}" stroke-linecap="round" stroke-dasharray="0.01 ${n(Math.max(1, b.sp.spc || 1))}"/>`;
@@ -1289,7 +1306,7 @@ function shapeRender(it, o, rng) {
   if (it.type === 'lawnShape') {
     const sp = spOf(it) || PLANT_BY_ID.cyda;
     if (!o.render) return `<path d="${d}" fill="${o.color ? T.lawnShape.tint : '#fff'}" stroke="${INK}" stroke-width="${n(o.u * 1.1)}"/><path d="${d}" fill="url(#dd-sparse)"/>`;
-    return `<path d="${d}" fill="url(#ld-lawn-${sp.id})" stroke="#2C4A1E" stroke-opacity="0.5" stroke-width="${n(o.u * 0.6)}"/>` + (o.icon ? '' : `<path d="${d}" fill="url(#ld-mottle)"/>`);
+    return `<path d="${d}" fill="url(#ld-lawn-${sp.id})" stroke="#2C4A1E" stroke-opacity="0.5" stroke-width="${n(o.u * 0.6)}"/>` + (o.icon ? '' : `<path d="${d}" fill="url(#ld-mottle)"/>` + (o.season === 'wi' && WARM_TURF[sp.id] ? `<path d="${d}" fill="#CDB47C" fill-opacity="0.74"/>` : ''));
   }
   if (it.type === 'paveShape') {
     const f = it.finish || 'flagstone';
@@ -1445,7 +1462,7 @@ const DDRAW = {
 
 /* ------------------------------------------------------------------ detailed rendered outdoor living items
  * Rendered style only; drafting styles keep the clean line symbols in FURN_D. Local feet around (0,0); sun from the south (page right), so shadows fall left. */
-const DSH = (o, d, k) => (o.icon ? '' : `<path d="${d}" transform="translate(${n(-0.45 * (k || 1))} ${n(0.45 * (k || 1))})" fill="#0E1408" fill-opacity="0.3" filter="url(#ld-softw)"/>`);
+const DSH = (o, d, k) => (o.icon || SUN_MODE ? '' : `<path d="${d}" transform="translate(${n(-0.45 * (k || 1))} ${n(0.45 * (k || 1))})" fill="#0E1408" fill-opacity="0.3" filter="url(#ld-softw)"/>`);
 const RR = (x, y, w, h, r) => roundRectD(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2)));
 const P = (d, fill, stroke, wd, extra) => `<path d="${d}" fill="${fill}"${stroke ? ` stroke="${stroke}" stroke-width="${wd}"` : ''}${extra || ''}/>`;
 const SHEEN = (d) => `<path d="${d}" fill="url(#ld-sheen)"/>`;
@@ -1733,6 +1750,7 @@ function furnDefs(pat, specks, R) {
 }
 /* a soft drop shadow for a line item; the clear box gives the blur a real area even for a perfectly straight run */
 function lineShadow(line, w, off, op) {
+  if (SUN_MODE) return '';
   const xs = line.map((p) => p[0]), ys = line.map((p) => p[1]), m = w + Math.abs(off) + 2;
   return `<g filter="url(#ld-softw)" opacity="${op}"><rect x="${n(Math.min(...xs) - m)}" y="${n(Math.min(...ys) - m)}" width="${n(Math.max(...xs) - Math.min(...xs) + 2 * m)}" height="${n(Math.max(...ys) - Math.min(...ys) + 2 * m)}" fill="none"/><path d="${ptsD(line)}" transform="translate(${n(-off)} ${n(off)})" fill="none" stroke="#0E1408" stroke-width="${n(w)}" stroke-linejoin="round" stroke-linecap="round"/></g>`;
 }
@@ -2537,7 +2555,9 @@ RDRAW.poolShape = DDRAW.poolShape = (it, o, rng) => shapeRender(it, o, rng);
 function drawItem(it, o) {
   const t = T[it.type], rng = rngFor(it.id);
   const fn = (o.render && RDRAW[it.type]) || DDRAW[it.type];
-  const inner = fn(it, o, rng);
+  const gf = o.grow && !o.icon ? growF(it.type, o.grow) : 1;
+  let inner = fn(gf < 1 ? Object.assign({}, it, { r: it.r * gf }) : it, o, rng);
+  if (gf < 1) inner = `<circle r="${n(it.r)}" fill="none" stroke="${o.render ? '#fff' : INK}" stroke-opacity="${o.render ? 0.75 : 0.5}" stroke-width="${n(o.u * 0.7)}" stroke-dasharray="${n(o.u * 3)} ${n(o.u * 3)}"/>` + inner;
   let g;
   if (t.kind === 'circle' || t.kind === 'text') g = `<g transform="translate(${n(it.x)} ${n(it.y)})">${inner}</g>`;
   else if (t.kind === 'box') g = `<g transform="translate(${n(it.x)} ${n(it.y)}) rotate(${n(it.rot || 0)})">${inner}</g>`;

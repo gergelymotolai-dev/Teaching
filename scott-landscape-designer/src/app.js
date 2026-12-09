@@ -155,7 +155,7 @@ let sel = [];                      // selected ids
 let tool = 'select';
 const curSp = Object.assign({}, SP_DEFAULT);
 let libSp = SP_DEFAULT.dtree;      // species shown in the library info card
-const view = { cx: 41, cy: 58, k: 6, site: false, util: false, grid: false, diagram: true, design: true, tags: false, base: true, style: 'render', snap: true, lib: true, floor: false, img: true };
+const view = { cx: 41, cy: 58, k: 6, site: false, util: false, grid: false, diagram: true, design: true, tags: false, base: true, style: 'render', snap: true, lib: true, floor: false, img: true, season: '', grow: '', night: false, sun: false, sunDay: 'jun', sunHr: 14, sunMap: false, dims: true, ltg: true, irr: true };
 let hist = [], hIdx = -1, commitTimer = null, pendingLabel = 'Edit';
 let checkRun = false;
 let draft = null, hover = null, measure = null, marquee = null, snapMark = null, snapPond = false, snapGuide = [], stateRev = 0;
@@ -175,7 +175,7 @@ const DRIVE_POLY = (() => {   // the driveway with its flare to the street, as d
 })();
 const keepOut = () => (isScott() ? [HOUSE, GARAGE, DRIVE_POLY, [[0, 107], [82, 107], [82, 110.5], [0, 110.5]]] : []);
 const turfClipDefs = () => `<clipPath id="turfClip"><path clip-rule="evenodd" d="M-600,-600H900V900H-600Z${keepOut().map((p) => ptsD(p) + 'Z').join('')}"/></clipPath>`;
-const drawOpts = (extra) => Object.assign({ u: 0.125, render: view.style === 'render', color: view.style !== 'bw', tags: view.tags, seeTrees: view.seeTrees, water: waterItems(), gates: state.items.filter((i) => i.type === 'gate' && !i.hidden), turfClip: isScott(), turfShadow: isScott() && view.style === 'render' && !view.floor ? `${ptsD(HOUSE)}Z${ptsD(GARAGE)}Z` : '' }, extra || {});
+const drawOpts = (extra) => Object.assign({ u: 0.125, render: view.style === 'render', color: view.style !== 'bw', tags: view.tags, seeTrees: view.seeTrees, water: waterItems(), gates: state.items.filter((i) => i.type === 'gate' && !i.hidden), turfClip: isScott(), season: view.style === 'render' ? view.season : '', grow: view.grow, night: view.night && view.style === 'render', turfShadow: isScott() && view.style === 'render' && !view.floor && !view.sun ? `${ptsD(HOUSE)}Z${ptsD(GARAGE)}Z` : '' }, extra || {});
 
 /* ------------------------------------------------------------------ history */
 /* An imported site photo can be half a megabyte of text. Undo keeps up to 100 snapshots, so each snapshot holds
@@ -352,9 +352,11 @@ function cleanState(raw) {
     if (Number.isFinite(+r.op) && +r.op >= 0.1 && +r.op < 1) it.op = Math.round(+r.op * 100) / 100;
     if (r.locked) it.locked = true;
     if (r.hidden) it.hidden = true;
+    proClean(it, r);
     st.items.push(it);
   });
   if (!(raw.version >= 3)) st.items = st.items.map((it, i) => [it, i]).sort((a, b) => (T[a[0].type].band - T[b[0].type].band) || (a[1] - b[1])).map(([it]) => it);
+  proCleanState(st, raw);
   return st;
 }
 
@@ -363,9 +365,9 @@ const svg = $('plan');
 svg.setAttribute('xmlns', NS);
 svg.innerHTML = DEFS +
   `<defs id="turfDefs"></defs><rect id="sheetShade" fill="#000" fill-opacity="0.28"/><rect id="sheetRect" fill="#fff"/>` +
-  `<g id="gImg" pointer-events="none"></g><g id="gBase" pointer-events="none"></g><g id="gGrid" pointer-events="none"></g><g id="gDesign"></g>` +
+  `<g id="gImg" pointer-events="none"></g><g id="gBase" pointer-events="none"></g><g id="gGrid" pointer-events="none"></g><g id="gDesign"></g><g id="gSun" pointer-events="none"></g>` +
   `<g id="gSite" pointer-events="none"></g>` +
-  `<g id="gDiagram"></g><g id="gOver"></g>`;
+  `<g id="gDiagram"></g><g id="gNight" pointer-events="none"></g><g id="gOver"></g>`;
 const gImg = $('gImg'), gBase = $('gBase'), gGrid = $('gGrid'), gSite = $('gSite'), gDesign = $('gDesign'), gDiagram = $('gDiagram'), gOver = $('gOver');
 const css = document.createElement('style');
 css.textContent = `
@@ -568,7 +570,7 @@ function navBaseMarkup() {
 function navMarkup() {
   let s = '';
   for (const it of state.items) {
-    if (it.hidden || !(layerOf(it) === 'design' ? view.design : view.diagram)) continue;
+    if (it.hidden || T[it.type].sys || T[it.type].note || !(layerOf(it) === 'design' ? view.design && proShown(it) : view.diagram)) continue;
     const t = T[it.type], c = navColor(it), dia = layerOf(it) === 'diagram';
     if (t.kind === 'circle') s += `<circle cx="${n(it.x)}" cy="${n(it.y)}" r="${n(it.r)}" fill="${c}"${t.tree ? ' fill-opacity="0.8"' : ''}/>`;
     else if (t.kind === 'box') s += dia ? `<ellipse cx="${n(it.x)}" cy="${n(it.y)}" rx="${n(it.w / 2)}" ry="${n(it.h / 2)}" fill="none" stroke="${c}" stroke-width="0.6" transform="rotate(${n(it.rot || 0)} ${n(it.x)} ${n(it.y)})"/>` : `<rect x="${n(it.x - it.w / 2)}" y="${n(it.y - it.h / 2)}" width="${n(it.w)}" height="${n(it.h)}" rx="${isBedType(it.type) && bedForm(it) === 'oval' ? n(Math.min(it.w, it.h) / 2) : 0.3}" fill="${c}" transform="rotate(${n(it.rot || 0)} ${n(it.x)} ${n(it.y)})"/>`;
@@ -729,7 +731,7 @@ function siteMarkup() {
 let baseKey = '', overKey = '';
 function renderBase() {
   const o = drawOpts();
-  const key = [isScott() ? 'scott' : JSON.stringify(Object.assign({}, state.site, { img: state.site.img ? [state.site.img.x, state.site.img.y, state.site.img.w, state.site.img.op, state.site.img.src.length] : 0 })), view.style, view.floor, view.site, view.util].join('|');
+  const key = [isScott() ? 'scott' : JSON.stringify(Object.assign({}, state.site, { img: state.site.img ? [state.site.img.x, state.site.img.y, state.site.img.w, state.site.img.op, state.site.img.src.length] : 0 })), view.style, view.floor, view.site, view.util, SUN_MODE].join('|');
   if (key === baseKey) return;
   baseKey = key;
   gBase.innerHTML = baseMarkup(o);
@@ -809,7 +811,7 @@ function syncLayer(g, cache, items, o) {
 }
 function renderPlan() {
   const o = drawOpts({ hit: true });
-  syncLayer(gDesign, drawn.design, sortedItems('design'), o);
+  syncLayer(gDesign, drawn.design, sortedItems('design').filter(proShown), o);
   syncLayer(gDiagram, drawn.diagram, sortedItems('diagram'), o);
   renderNav();
   renderBase();
@@ -820,6 +822,7 @@ function renderPlan() {
   gDesign.style.display = view.design ? '' : 'none';
   gDiagram.style.display = view.diagram ? '' : 'none';
   gBase.style.filter = gSite.style.filter = view.style === 'bw' ? 'grayscale(1)' : '';
+  renderProOverlays();
   renderOverlay();
 }
 /* fast path while dragging: redraw only the items that changed */
@@ -834,6 +837,7 @@ function renderItems(ids) {
     if (cache.get(id) === html) continue;
     el.outerHTML = html; cache.set(id, html);
   }
+  if (view.sun || view.night) renderProOverlays();
   renderOverlay();
 }
 function itemPoly(it) {
@@ -855,7 +859,7 @@ function handle(x, y, h, k, fill, r) {
 function renderOverlay() {
   const k = view.k, sw = n(1.4 / k), SEL = '#2C7BC0';
   let s = '';
-  const items = selItems().filter((it) => !it.hidden && (layerOf(it) === 'design' ? view.design : view.diagram));
+  const items = selItems().filter((it) => !it.hidden && (layerOf(it) === 'design' ? view.design && proShown(it) : view.diagram));
   const one = items.length === 1 ? items[0] : null;
   for (const it of items) {
     const t = T[it.type], dash = `stroke-dasharray="${n(5 / k)} ${n(3 / k)}"`, col = it.locked ? '#9A9D94' : SEL;
@@ -993,11 +997,14 @@ function hintFor(tl) {
   if (tl === 'lotedit') return 'Drag the white corners to reshape the property line. Drag a blue dot to add a corner; Alt-click a corner to remove it. Esc or Done when finished.';
   if (tl === 'imgscale') return 'Drag along something on the image whose length you know, like a lot line or a house wall. Then type its real length.';
   if (tl === 'label') return `${click} where the label should go, then type it in Properties.`;
+  if (tl === 'dim') return draft && draft.pts.length ? `${click} the other end of the dimension.` : `${click} the two ends of what you want to dimension. Ends snap to corners and edges.`;
+  if (tl === 'callout') return draft && draft.pts.length ? `${click} where the note's text should sit.` : `${click} the thing the note points at, then where the text should sit.`;
   if (t.kind === 'line' || t.kind === 'shape') {
     if (draft && draft.pts.length) return `${click} the next point. ${touch ? 'Double-tap' : 'Double-click or press Enter'} to finish${t.kind === 'shape' ? ', or click the first point to close' : ''}. Backspace removes the last point. Esc cancels.`;
     return `${click} the plan to start the ${t.name.replace(' (draw)', '').toLowerCase()} outline. Snap is ${view.snap ? 'on' : 'off'}.`;
   }
   const sp = PLANT_BY_ID[curSp[tl]];
+  if (t.stay && t.sys) return `${click} to place a ${t.name.toLowerCase()}. Keep ${touch ? 'tapping' : 'clicking'} to add more; Esc when done.`;
   if (t.stay) return `${click} to plant ${sp ? sp.cn : t.name.toLowerCase()} (${sp ? sp.w : t.d.r * 2} ft mature spread). Keep ${touch ? 'tapping' : 'clicking'} to add more. Esc when done.`;
   if (bedFormPref[tl]) return `${click} the plan to place the bed${sp ? ` of ${sp.cn.toLowerCase()}` : ''}. Pick its shape with the buttons on the left of this bar.`;
   return `${click} the plan to place the ${t.name.toLowerCase()}${sp ? ` of ${sp.cn.toLowerCase()}` : ''}. Drag its corner dot to resize.`;
@@ -1011,6 +1018,7 @@ function setTool(tl, keepPreset) {
     const L = layerOf({ type: tl });
     if (L === 'design' && !view.design) { view.design = true; $('tDesign').checked = true; renderPlan(); toast('Design layer turned on'); }
     if (L === 'diagram' && !view.diagram) { view.diagram = true; $('tDiagram').checked = true; renderPlan(); toast('Functional diagram turned on'); }
+    if (!proShown({ type: tl })) { view[T[tl].note ? 'dims' : T[tl].sys === 'irr' ? 'irr' : 'ltg'] = true; renderViewModes(); renderPlan(); toast('That layer was off, so it was turned back on'); }
     const cats = spCats(tl);
     if (cats.length && curSp[tl] && PLANT_BY_ID[curSp[tl]]) { libSp = curSp[tl]; if (!cats.includes(libCat) && libCat !== 'all' && catOf(PLANT_BY_ID[libSp]) !== libCat) libCat = cats[0]; renderLib(); }
   }
@@ -1211,6 +1219,7 @@ function showTab(pane) {
   if (pane === 'pHist') renderHist();
   if (pane === 'pObjects') renderObjects();
   if (pane === 'pSched') renderSched();
+  if (pane === 'pCost') renderCost();
 }
 const tabOpen = (pane) => !$(pane).hidden;
 
@@ -1268,7 +1277,7 @@ function renderProps() {
       plantOptions(cats, it.sp);
     h += fld(it.type.startsWith('lawn') ? 'Grass' : 'Plant', `<select data-f="sp" aria-label="Plant"${dis}>${opts}</select>`);
   }
-  if (t.kind === 'circle') h += `<div class="row3">${fld(it.type === 'birdbath' ? 'Size ft' : 'Spread ft', numIn('spread', it.r * 2, 0.5, 120, 0.5, 'Spread in feet'))}${fld('X ft', numIn('x', it.x, -50, 150, 0.5, 'X position'))}${fld('Y ft', numIn('y', it.y, -50, 150, 0.5, 'Y position'))}</div>`;
+  if (t.kind === 'circle') h += `<div class="row3">${t.sys ? fld('Throw ft', numIn('throw', it.r, 3, 60, 1, 'Throw radius in feet')) : fld(it.type === 'birdbath' ? 'Size ft' : 'Spread ft', numIn('spread', it.r * 2, 0.5, 120, 0.5, 'Spread in feet'))}${fld('X ft', numIn('x', it.x, -50, 150, 0.5, 'X position'))}${fld('Y ft', numIn('y', it.y, -50, 150, 0.5, 'Y position'))}</div>`;
   if (t.kind === 'box') {
     h += `<div class="row3">${fld('Width ft', numIn('w', it.w, 1, 200, 0.5, 'Width in feet'))}${fld('Length ft', numIn('h', it.h, 1, 200, 0.5, 'Length in feet'))}${fld('Rotate °', numIn('rot', it.rot || 0, -360, 360, 5, 'Rotation in degrees'))}</div>`;
     h += `<div class="row2">${fld('X ft', numIn('x', it.x, -50, 150, 0.5, 'X position'))}${fld('Y ft', numIn('y', it.y, -50, 150, 0.5, 'Y position'))}</div>`;
@@ -1315,9 +1324,10 @@ function renderProps() {
     h += fld('Bulbs', `<select data-f="lstyle" aria-label="Light style"${dis}>${Object.entries(LIGHT_STYLES).map(([k, z]) => `<option value="${k}" ${it.style === k ? 'selected' : ''}>${z}</option>`).join('')}</select>`);
     h += `<label class="check" style="margin-bottom:8px"><input type="checkbox" data-f="smooth" ${it.smooth ? 'checked' : ''}${dis}> Draped (curved)</label><p class="muted" style="margin-bottom:8px">${lightBulbs(it)} bulbs. The dark dots are the poles or hooks they hang from; place them over a patio, pergola or along a fence.</p>`;
   }
+  h += proProps(it, dis);
   if (t.kind === 'line') h += `<p class="muted" style="margin-bottom:8px">${polyLen(it.pts).toFixed(1)} ft long. Drag a white dot to move a corner, a blue dot to add one.</p>`;
   if (t.kind === 'text') { h += fld('Text', `<input type="text" data-f="text" value="${esc(it.text || '')}" maxlength="200" aria-label="Label text"${dis}>`); h += fld('Text size ft', numIn('size', it.size, 0.5, 20, 0.25, 'Text size')); }
-  else h += fld(it.type === 'bubble' ? 'Label (blank shows the zone)' : 'Label', `<input type="text" data-f="label" value="${esc(it.label || '')}" placeholder="${t.tree ? 'e.g. Shade for patio' : 'Optional'}" maxlength="120" aria-label="Label"${dis}>`);
+  else if (!t.note) h += fld(it.type === 'bubble' ? 'Label (blank shows the zone)' : 'Label', `<input type="text" data-f="label" value="${esc(it.label || '')}" placeholder="${t.tree ? 'e.g. Shade for patio' : 'Optional'}" maxlength="120" aria-label="Label"${dis}>`);
   h += `<div class="field"><label>Opacity ${Math.round((it.op ?? 1) * 100)}%${T[it.type].tree ? ' · lower it to see what is under the canopy' : ''}</label><input type="range" data-f="op" min="10" max="100" step="5" value="${Math.round((it.op ?? 1) * 100)}" aria-label="Opacity"${dis} style="height:auto;padding:0"></div>`;
   h += `<label class="check" style="margin:2px 0 10px"><input type="checkbox" data-f="locked" ${it.locked ? 'checked' : ''}> Lock (can't be moved or changed)</label>`;
   h += `<div class="btnrow"><button type="button" class="btn" data-act="dup">Duplicate</button><button type="button" class="btn" data-act="fwd" title="Bring forward (Ctrl+])">Forward</button><button type="button" class="btn" data-act="bwd" title="Send backward (Ctrl+[)">Backward</button><button type="button" class="btn" data-act="front" title="Bring to front (Ctrl+Shift+])">To front</button><button type="button" class="btn" data-act="back" title="Send to back (Ctrl+Shift+[)">To back</button><button type="button" class="btn danger" data-act="del"${dis}>Delete</button></div>`;
@@ -1329,7 +1339,7 @@ function syncPropsValues() {
   if (!it) return;
   const set = (f, v) => { const el = $('props').querySelector(`[data-f="${f}"]`); if (el && document.activeElement !== el) el.value = n(v); };
   const k = T[it.type].kind;
-  if (k === 'circle') { set('spread', it.r * 2); set('x', it.x); set('y', it.y); }
+  if (k === 'circle') { set('spread', it.r * 2); set('throw', it.r); set('x', it.x); set('y', it.y); }
   if (k === 'box') { set('w', it.w); set('h', it.h); set('rot', it.rot || 0); set('x', it.x); set('y', it.y); }
 }
 $('props').addEventListener('input', (e) => {
@@ -1338,6 +1348,7 @@ $('props').addEventListener('input', (e) => {
   const v = e.target.value, num = parseFloat(v), ok = Number.isFinite(num);
   switch (f) {
     case 'spread': if (ok) it.r = clamp(num / 2, 0.25, 60); break;
+    case 'throw': if (ok) it.r = clamp(num, 3, 60); break;
     case 'x': if (ok) it.x = clamp(num, -50, 150); break;
     case 'y': if (ok) it.y = clamp(num, -50, 150); break;
     case 'w': if (ok) it.w = clamp(num, 1, 200); break;
@@ -1391,6 +1402,7 @@ $('props').addEventListener('change', (e) => {
   if (f === 'wheight') { it.height = +v || 1.5; toolPreset.wall.height = it.height; renderItems([it.id]); commit('Change wall height'); return; }
   if (f === 'lstyle') { it.style = LIGHT_STYLES[v] ? v : 'bistro'; toolPreset.lights = { style: it.style }; renderItems([it.id]); renderProps(); renderOptCtx(); commit('Change lights'); return; }
   if (f === 'fheight') { it.height = +v || 6; lastFence.height = it.height; renderItems([it.id]); commit('Change fence height'); return; }
+  if (proField(it, f, v, e)) return;
   flush();
 });
 $('props').addEventListener('click', (e) => {
@@ -1406,7 +1418,7 @@ $('props').addEventListener('click', (e) => {
 /* ------------------------------------------------------------------ selection and edits */
 function setSel(ids) {
   flush();
-  sel = ids.filter((id) => byId(id));
+  sel = withGroups(ids.filter((id) => byId(id)));
   renderProps(); renderOverlay(); if (view.lib) renderLibInfo();
   markObjSel();
 }
@@ -1426,7 +1438,7 @@ function moveItem(it, dx, dy) {
   if (it.pts) it.pts = it.pts.map((p) => [r1(p[0] + dx), r1(p[1] + dy)]);
   else { it.x = r1(it.x + dx); it.y = r1(it.y + dy); }
 }
-function cloneItems(items, dx, dy) { return items.map((it) => { const c = clone(it); c.id = uid(); delete c.locked; moveItem(c, dx, dy); return c; }); }
+function cloneItems(items, dx, dy) { const gmap = {}; return items.map((it) => { const c = clone(it); c.id = uid(); delete c.locked; if (c.grp) c.grp = gmap[c.grp] = gmap[c.grp] || uid(); moveItem(c, dx, dy); return c; }); }
 function duplicate() {
   const items = selItems();
   if (!items.length) return;
@@ -1449,7 +1461,7 @@ function paste() {
   sel = copies.map((c) => c.id);
   renderProps(); renderPlan(); commit('Paste');
 }
-function selectAll() { setSel(state.items.filter((i) => !i.locked && !i.hidden && (layerOf(i) === 'design' ? view.design : view.diagram)).map((i) => i.id)); }
+function selectAll() { setSel(state.items.filter((i) => !i.locked && !i.hidden && (layerOf(i) === 'design' ? view.design && proShown(i) : view.diagram)).map((i) => i.id)); }
 /* dir: 2 to front, 1 forward, -1 backward, -2 to back. Forward/backward step past the next item that overlaps it */
 function reorder(dir) {
   const items = selItems().filter((i) => !i.locked);
@@ -1558,7 +1570,7 @@ function snapGeometry(exceptId) {
     run([[DRIVE.x1, DRIVE.y1], [DRIVE.x1, DRIVE.y2]]); run([[DRIVE.x2, DRIVE.y1], [DRIVE.x2, DRIVE.y2]]); run([[0, 107], [82, 107]]);
   } else pts.push(...L.poly);
   for (const it of state.items) {
-    if (it.id === exceptId || it.hidden || !(layerOf(it) === 'design' ? view.design : view.diagram)) continue;
+    if (it.id === exceptId || it.hidden || !(layerOf(it) === 'design' ? view.design && proShown(it) : view.diagram)) continue;
     const k = T[it.type].kind;
     if (k === 'shape') { pts.push(...it.pts); ring(shapePoly(it.pts, it.smooth)); }
     else if (k === 'line') {
@@ -1652,6 +1664,7 @@ function polyClick(p, sx, sy) {
   if (!draft) draft = { type: tool, pts: [] };
   const last = draft.pts[draft.pts.length - 1];
   if (!last || dist(last, p) > 0.3) draft.pts.push([r1(p[0]), r1(p[1])]);
+  if (T[tool].note && draft.pts.length === 2) { finishDraft(); return; }
   $('hint').textContent = hintFor(tool);
   renderOverlay();
 }
@@ -1663,10 +1676,12 @@ function finishDraft() {
   if (d.pts.length < min) { renderOverlay(); $('hint').textContent = hintFor(tool); toast(`Needs at least ${min} points`); return; }
   const it = newItem(d.type, null);
   it.pts = d.pts;
+  proNewLine(it);
   addItem(it);
   sel = [it.id];
-  setTool('select');
+  if (d.type === 'dim') $('hint').textContent = hintFor(tool); else setTool('select');   // dimensions come in runs: the tool stays on until Esc
   renderProps(); renderPlan(); commit('Draw ' + t.name.replace(' (draw)', '').toLowerCase());
+  if (d.type === 'callout') { showTab('pProps'); const tx = $('props').querySelector('[data-f="text"]'); if (tx && !matchMedia('(pointer: coarse)').matches) { tx.focus(); tx.select(); } }
 }
 function cancelDraft() { draft = null; snapMark = null; snapGuide = []; $('hint').textContent = hintFor(tool); renderOverlay(); }
 
@@ -1713,7 +1728,7 @@ svg.addEventListener('pointerdown', (e) => {
     }
     const it = iEl ? byId(iEl.getAttribute('data-id')) : null;
     if (it && !it.locked) {
-      if (e.shiftKey) { setSel(sel.includes(it.id) ? sel.filter((x) => x !== it.id) : sel.concat(it.id)); return; }
+      if (e.shiftKey) { setSel(sel.includes(it.id) ? sel.filter((x) => x !== it.id && !(it.grp && (byId(x) || {}).grp === it.grp)) : sel.concat(it.id)); return; }
       if (!sel.includes(it.id)) select(it.id);
       let moving = editable(), copied = false;
       if (e.altKey) {   // Alt-drag copies
@@ -1778,7 +1793,7 @@ svg.addEventListener('pointermove', (e) => {
     case 'marquee': {
       marquee.b = p;
       const x1 = Math.min(marquee.a[0], p[0]), x2 = Math.max(marquee.a[0], p[0]), y1 = Math.min(marquee.a[1], p[1]), y2 = Math.max(marquee.a[1], p[1]);
-      const hit = state.items.filter((i) => !i.locked && !i.hidden && (layerOf(i) === 'design' ? view.design : view.diagram)).filter((i) => { const b = bbox(i); return b.x1 < x2 && b.x2 > x1 && b.y1 < y2 && b.y2 > y1; }).map((i) => i.id);
+      const hit = state.items.filter((i) => !i.locked && !i.hidden && (layerOf(i) === 'design' ? view.design && proShown(i) : view.diagram)).filter((i) => { const b = bbox(i); return b.x1 < x2 && b.x2 > x1 && b.y1 < y2 && b.y2 > y1; }).map((i) => i.id);
       sel = [...new Set(drag.base.concat(hit))];
       renderOverlay();
       break;
@@ -1864,7 +1879,7 @@ function mi(id, l, act, opts) { MI[id] = Object.assign({ id, l, act }, opts || {
 const MENUS = [
   ['File', [mi('new', 'New design…', () => showNew(), { k: 'Ctrl+Alt+N' }), mi('mine', 'My designs…', () => showMine()), mi('open', 'Open design file…', () => showOpen(), { k: 'Ctrl+O' }), mi('save', 'Save design file', () => saveDesign(), { k: 'Ctrl+S' }), '-',
     mi('site', 'Lot and project settings…', () => showSiteSettings(), { en: () => !isScott() }), mi('lotedit', 'Edit property line shape', () => editLot(), { en: () => !isScott() }), mi('img', 'Import trace image…', () => pickImage(), { en: () => !isScott() }), '-',
-    mi('export', 'Export to turn in…', () => $('bExport').click(), { k: 'Ctrl+E' }), mi('clear', 'Start over (clear this plan)…', () => $('bClear').click())]],
+    mi('export', 'Export to turn in…', () => $('bExport').click(), { k: 'Ctrl+E' }), mi('cost', 'Cost estimate and proposal…', () => { showTab('pCost'); const c = $('pCost'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'nearest' }); }), mi('clear', 'Start over (clear this plan)…', () => $('bClear').click())]],
   ['Edit', [mi('undo', 'Undo', undo, { k: 'Ctrl+Z', en: () => hIdx > 0 }), mi('redo', 'Redo', redo, { k: 'Ctrl+Y', en: () => hIdx < hist.length - 1 }), '-',
     mi('cut', 'Cut', () => copySel(true), { k: 'Ctrl+X', en: hasSel }), mi('copy', 'Copy', () => copySel(false), { k: 'Ctrl+C', en: hasSel }), mi('paste', 'Paste', paste, { k: 'Ctrl+V', en: () => clip.length > 0 }),
     mi('dup', 'Duplicate', duplicate, { k: 'Ctrl+D', en: hasSel }), mi('del', 'Delete', removeSel, { k: 'Del', en: hasSel }), '-',
@@ -1872,14 +1887,17 @@ const MENUS = [
   ['View', [mi('zin', 'Zoom in', () => zoomCenter(1.3), { k: 'Ctrl +' }), mi('zout', 'Zoom out', () => zoomCenter(1 / 1.3), { k: 'Ctrl −' }), mi('zfit', 'Fit plan', fit, { k: 'Ctrl+0' }), mi('z100', 'Actual print size', zoomActual, { k: 'Ctrl+1' }), '-',
     mi('srender', 'Rendered plan', () => setStyle('render'), { ck: () => view.style === 'render' }), mi('scolor', 'Color line drafting', () => setStyle('color'), { ck: () => view.style === 'color' }), mi('sbw', 'Black & white drafting', () => setStyle('bw'), { ck: () => view.style === 'bw' }), '-',
     mi('vgrid', '10 ft grid', () => toggleView('tGrid'), { ck: () => view.grid }), mi('vsite', 'Notes & labels', () => toggleView('tSite'), { ck: () => view.site }), mi('vutil', 'Utility lines', () => toggleView('tUtil'), { ck: () => view.util, en: isScott }), mi('vtags', 'Plant tags', () => toggleView('tTypes'), { ck: () => view.tags }), mi('vdiag', 'Functional diagram', () => toggleView('tDiagram'), { ck: () => view.diagram }),
+    mi('vnight', 'Night view (landscape lighting)', () => setViewMode('night', !view.night), { ck: () => view.night }), mi('vsun', 'Sun and shade study', () => { setViewMode('sun', !view.sun); if (view.sun) showTab('pLayers'); }, { ck: () => view.sun }), mi('vseason', 'Seasons and plant growth…', () => showTab('pLayers')),
     mi('vfloor', 'House floor plan detail', () => toggleView('tFloor'), { ck: () => view.floor, en: isScott }),
     mi('vsnap', 'Snap', () => { $('optSnap').checked = !view.snap; $('optSnap').dispatchEvent(new Event('change')); }, { ck: () => view.snap }), mi('vlib', 'Plant library', () => toggleLib(), { ck: () => view.lib })]],
   ['Arrange', [mi('front', 'Bring to front', () => reorder(2), { k: 'Ctrl+Shift+]', en: hasSel }), mi('fwd', 'Bring forward', () => reorder(1), { k: 'Ctrl+]', en: hasSel }),
     mi('bwd', 'Send backward', () => reorder(-1), { k: 'Ctrl+[', en: hasSel }), mi('back', 'Send to back', () => reorder(-2), { k: 'Ctrl+Shift+[', en: hasSel }), '-',
     ...Object.keys(ALIGN_NAMES).map((k) => mi('al-' + k, ALIGN_NAMES[k], () => align(k), { en: () => editable().length > (k.startsWith('dist') ? 2 : 1) })), '-',
     mi('fencelot', 'Fence the property line', () => fenceLot(), {}), mi('filllawn', 'Fill the yard with lawn', () => fillLawn(), {}), '-',
+    mi('repeat', 'Repeat in a row or grid…', () => repeatDialog(), { en: hasSel }), mi('fliph', 'Flip left to right', () => flipSel('h'), { en: hasSel }), mi('flipv', 'Flip top to bottom', () => flipSel('v'), { en: hasSel }),
+    mi('group', 'Group', () => groupSel(true), { k: 'Ctrl+G', en: () => sel.length > 1 }), mi('ungroup', 'Ungroup', () => groupSel(false), { k: 'Ctrl+Shift+G', en: () => selItems().some((i) => i.grp) }), '-',
     mi('rot90', 'Rotate 90°', rotate90, { en: hasSel }), mi('lock', 'Lock / unlock', toggleLock, { k: 'Ctrl+L', en: hasSel })]],
-  ['Help', [mi('keys', 'Keyboard shortcuts', showKeys, { k: '?' }), mi('brief', 'Project brief', showBrief), mi('about', 'About this tool', showAbout)]],
+  ['Help', [mi('keys', 'Keyboard shortcuts', showKeys, { k: '?' }), mi('brief', 'Project brief', showBrief), mi('proguide', 'Professional tools: where to find them', () => showProGuide()), mi('about', 'About this tool', showAbout)]],
 ];
 function renderMenubar() {
   $('menubar').innerHTML = MENUS.map(([name], i) => `<div><button type="button" aria-haspopup="menu" aria-expanded="false" data-menu="${i}">${name}</button><div class="menu" role="menu" id="menu${i}"></div></div>`).join('');
@@ -1960,7 +1978,7 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (mod) {
-    const acts = { z: () => (e.shiftKey ? redo() : undo()), y: redo, d: duplicate, c: () => copySel(false), x: () => copySel(true), v: paste, a: selectAll, l: toggleLock,
+    const acts = { z: () => (e.shiftKey ? redo() : undo()), y: redo, d: duplicate, c: () => copySel(false), x: () => copySel(true), v: paste, a: selectAll, l: toggleLock, g: () => groupSel(!e.shiftKey),
       '=': () => zoomCenter(1.3), '+': () => zoomCenter(1.3), '-': () => zoomCenter(1 / 1.3), 0: fit, 1: zoomActual, ']': () => reorder(e.shiftKey ? 2 : 1), '[': () => reorder(e.shiftKey ? -2 : -1), '}': () => reorder(2), '{': () => reorder(-2) };
     if (acts[k]) { e.preventDefault(); acts[k](); }
     return;
@@ -2006,10 +2024,10 @@ function runCheck() {
         if (segDist(p, w.a, w.b) < it.r) issues.push({ id: it.id, msg: `${nameOf(it)}: the canopy reaches ${w.name}${sp && sp.h > w.h ? `, and it grows ${sp.h} ft tall (the wire is ${w.h} ft up)` : ''}. Move it, or use a small tree under 25 ft.${view.util ? '' : ' Turn on Utility lines under Layers to see the wires.'}` });
       }
     }
-    if (layerOf(it) !== 'design' || t.kind === 'text') continue;
-    const fp = t.kind === 'line' ? it.pts : itemPoly(it);
+    if (layerOf(it) !== 'design' || t.kind === 'text' || t.note) continue;
+    const fp = t.kind === 'line' ? it.pts : t.sys && t.kind === 'circle' ? [[it.x, it.y]] : itemPoly(it);   // a sprinkler's throw may cross the line; the head may not
     if (fp.some((q) => polyDist(q, L.poly) > 0.05)) issues.push({ id: it.id, msg: `${nameOf(it)} goes outside the property line.` });
-    if (t.kind !== 'line' && it.type !== 'building' && it.type !== 'lawn' && it.type !== 'lawnShape') {
+    if (t.kind !== 'line' && !t.sys && it.type !== 'building' && it.type !== 'lawn' && it.type !== 'lawnShape') {
       const [cx, cy] = itemCenter(it);
       if (scott && cx > DRIVE.x1 && cx < DRIVE.x2 && cy > DRIVE.y1 && cy < DRIVE.y2) issues.push({ id: it.id, msg: `${nameOf(it)} sits on the driveway.` });
       else if (!t.tree) { const b = bldg.find((q) => q.id !== it.id && inPoly([cx, cy], q.poly)); if (b) issues.push({ id: it.id, msg: `${nameOf(it)} sits on top of the ${b.name}.` }); }
@@ -2028,6 +2046,7 @@ function runCheck() {
       for (const [k, name] of Object.entries(SEASONS)) if (![...polSp.values()].some((sp) => sp.bl.split('/').includes(k))) issues.push({ tip: true, msg: `Pollinators: nothing in the design blooms in ${name}. Add ${ideas[k]} so bees and butterflies have food all season.` });
     }
   }
+  proCheck(issues);
   wantList().forEach((w, i) => { if (!w.d) issues.push({ want: i, msg: `Client wants: “${w.t}” isn't checked off yet.` }); });
   const ul = $('issues');
   const probs = issues.filter((s) => s.want === undefined && !s.tip).length;
@@ -2055,7 +2074,7 @@ $('bCheck').addEventListener('click', () => { flush(); runCheck(); });
 /* ------------------------------------------------------------------ schedule and takeoff */
 /* the grass of a lawn that actually shows: its outline less the house, driveway and sidewalk, and less whatever
  * sits on top of it (beds, paving, decks, pools, ponds, buildings, other lawns). Counted on a fine grid. */
-const COVERS = (it) => { const t = T[it.type]; return t.kind !== 'text' && t.kind !== 'circle' && it.type !== 'fence' && it.type !== 'gate' && it.type !== 'lights' && it.type !== 'trellis' && !(t.furn && !/^pool|hottub|sandbox|gpumpkin|hoophouse|sqfoot|keyhole|herbspiral|threesis|classroom|compost/.test(it.type)) && layerOf(it) === 'design'; };
+const COVERS = (it) => { const t = T[it.type]; return !t.sys && !t.note && t.kind !== 'text' && t.kind !== 'circle' && it.type !== 'fence' && it.type !== 'gate' && it.type !== 'lights' && it.type !== 'trellis' && !(t.furn && !/^pool|hottub|sandbox|gpumpkin|hoophouse|sqfoot|keyhole|herbspiral|threesis|classroom|compost/.test(it.type)) && layerOf(it) === 'design'; };
 function lawnNet(it) {
   const poly = itemPoly(it), xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
   const x1 = Math.min(...xs), x2 = Math.max(...xs), y1 = Math.min(...ys), y2 = Math.max(...ys);
@@ -2096,9 +2115,9 @@ function fillLawn() {
 }
 function takeoff() {
   const plants = {}, mats = {};
-  const addM = (key, name, type, qty, unit, extra) => { mats[key] = mats[key] || { name, type, qty: 0, unit, extra: 0 }; mats[key].qty += qty; mats[key].extra += extra || 0; };
+  const addM = (key, name, type, qty, unit, extra) => { mats[key] = mats[key] || { key, name, type, qty: 0, unit, extra: 0 }; mats[key].qty += qty; mats[key].extra += extra || 0; };
   for (const it of state.items) {
-    if (layerOf(it) !== 'design' || it.hidden) continue;
+    if (layerOf(it) !== 'design' || it.hidden || T[it.type].note) continue;
     const t = T[it.type], sp = spOf(it), a = it.type === 'lawn' || it.type === 'lawnShape' ? lawnNet(it) : areaOf(it);
     if (isBedType(it.type)) {
       for (const m of bedMix(it)) {
@@ -2130,6 +2149,7 @@ function takeoff() {
       const wa = it.type === 'poolShape' ? a : it.type === 'pool' ? (it.w - 2.4) * (it.h - 2.4) : (it.w - 2.4) * (it.h - 2.4) * 0.8;
       addM('pool', 'Swimming pool (water area)', it.type, wa, 'sq ft');
     } else if (t.furn) addM('furn-' + it.type, t.name, it.type, 1, 'ea');
+    proTakeoff(it, addM, a);
     if (it.type === 'trellis') { const tc = trellisCounts(it), st = trellisStyle(it); addM('trellis-' + st, TRELLIS[st].name, 'trellis', tc.len, 'lin ft'); addM('trellis-posts', 'Trellis posts', 'trellis', tc.posts, 'ea'); addM('trellis-crop-' + st, TRELLIS[st].crop, 'trellis', tc.vines, 'ea'); }
   }
   const order = LIB_CATS.map((c) => c[0]);
@@ -2251,7 +2271,7 @@ $('histList').addEventListener('click', (e) => { const b = e.target.closest('[da
 
 /* ------------------------------------------------------------------ side refresh */
 function renderSide(light) {
-  if (!light) { if (tabOpen('pSched')) renderSched(); renderObjects(); renderHist(); }
+  if (!light) { if (tabOpen('pSched')) renderSched(); if (tabOpen('pCost')) renderCost(); renderObjects(); renderHist(); }
   if (checkRun) runCheck();
   $('bUndo').disabled = hIdx <= 0;
   $('bRedo').disabled = hIdx >= hist.length - 1;
@@ -2266,7 +2286,7 @@ const TOGGLES = { tSee: 'seeTrees', tSite: 'site', tUtil: 'util', tGrid: 'grid',
 for (const [id, key] of Object.entries(TOGGLES)) {
   $(id).addEventListener('change', (e) => {
     view[key] = e.target.checked;
-    if (key === 'design' || key === 'diagram') setSel(sel.filter((s) => { const it = byId(s); return it && (layerOf(it) === 'design' ? view.design : view.diagram); }));
+    if (key === 'design' || key === 'diagram') setSel(sel.filter((s) => { const it = byId(s); return it && (layerOf(it) === 'design' ? view.design && proShown(it) : view.diagram); }));
     renderPlan(); saveView();
   });
 }
@@ -2368,7 +2388,7 @@ function toast(msg) {
 function showKeys() {
   const rows = [['Select / move', 'V'], ['Hand (pan)', 'H or hold Space'], ['Text label', 'T'], ['Measure', 'M'], ['Trees and shrubs', '1 2 3 4'], ['Beds', '5 6 7, B to draw'],
     ['Lawn', 'L, N to draw'], ['Patio / paving', 'P, O to draw'], ['Deck · walk · fence', 'K · W · F'], ['Veg garden · wood · bird bath', 'G · S · Y'], ['Bubble · arrow', 'U · A'],
-    ['Undo / redo', 'Ctrl+Z / Ctrl+Y'], ['Cut / copy / paste', 'Ctrl+X / C / V'], ['Duplicate', 'Ctrl+D or Alt-drag'], ['Select all', 'Ctrl+A'], ['Lock', 'Ctrl+L'],
+    ['Undo / redo', 'Ctrl+Z / Ctrl+Y'], ['Cut / copy / paste', 'Ctrl+X / C / V'], ['Duplicate', 'Ctrl+D or Alt-drag'], ['Select all', 'Ctrl+A'], ['Lock', 'Ctrl+L'], ['Group / ungroup', 'Ctrl+G / Ctrl+Shift+G'],
     ['Forward / backward', 'Ctrl+] / Ctrl+['], ['To front / to back', 'Ctrl+Shift+] / ['], ['Restack', 'drag rows in the Layers tab'], ['Nudge', 'Arrows (Shift 5 ft, Alt 0.1 ft)'], ['Constrain drag', 'Shift while dragging'], ['Finish a line or shape', 'Enter or double-click'],
     ['Zoom', 'Wheel, Ctrl + / −'], ['Fit / print size', 'Ctrl+0 / Ctrl+1'], ['Save / open / export', 'Ctrl+S / O / E']];
   openDialog(`<h3>Keyboard shortcuts</h3><div class="keys">${rows.map(([a, b]) => `<div><span>${a}</span><kbd>${b}</kbd></div>`).join('')}</div><div class="btnrow"><button type="button" class="btn" data-close autofocus>Close</button></div>`);
@@ -2491,6 +2511,27 @@ function sheetFrame() {
   const k = 96 / scale;
   return { s: k, ox: 48 + (AW - F.w * k) / 2 - F.x * k, oy: 84 + (AH - F.h * k) / 2 - F.y * k, scale, fits: fitsAt(scale), auto };
 }
+/* everything drawn on the plan, bottom to top, as it is shown now (layers, season, sun study, night view) */
+function planLayers(o) {
+  const ov = proOverlays();
+  let s = '';
+  if (view.img) s += imageMarkup();
+  if (view.base) s += `<g${view.style === 'bw' ? ' filter="url(#gray)"' : ''}>${baseMarkup(o)}</g>`;
+  if (view.grid) s += gridMarkup();
+  if (view.design) s += sortedItems('design').filter(proShown).map((it) => drawItem(it, o)).join('') + ov.sun;
+  s += siteMarkup();
+  if (view.diagram) s += sortedItems('diagram').map((it) => drawItem(it, o)).join('');
+  return s + ov.night;
+}
+/* what the sheet says about the view it was printed in */
+function viewCaption() {
+  const out = [];
+  if (view.season && view.style === 'render') out.push(SEASON_NAMES[view.season] + ' view');
+  if (view.grow) out.push('Plants ' + (view.grow === 'p' ? 'at planting' : 'about 5 years after planting'));
+  if (view.sun) out.push(`Sun study: ${SUN_DAYS[view.sunDay][0].split(',')[0]}, ${hrText(view.sunHr)}` + (view.sunMap ? ' · yellow = full sun, orange = part shade, blue = shade' : ''));
+  if (view.night && view.style === 'render') out.push('Night lighting');
+  return out.join(' · ');
+}
 function sheetSVG() {
   const fr = sheetFrame(), o = drawOpts({ u: 0.125 * PX / fr.s });
   const SW = 1056, SH = 1632;
@@ -2500,13 +2541,9 @@ function sheetSVG() {
   const ti = titleInfo(), client = ti.client, pname = ti.project || 'Landscape design';
   s += `<text x="48" y="66" font-family="${FONT}" font-weight="700" font-size="26" fill="${GREEN}"${pname.length > 34 ? ' textLength="620" lengthAdjust="spacingAndGlyphs"' : ''}>${esc(pname.toUpperCase())} — DESIGN PLAN${client ? `<tspan dx="14" font-weight="500" font-size="14" fill="#4A4A4A" letter-spacing="0.08em">· CLIENT: ${esc(client.toUpperCase())}</tspan>` : ''}</text>`;
   s += `<g clip-path="url(#planClip)"><g transform="translate(${n(fr.ox)} ${n(fr.oy)}) scale(${n(fr.s * 1000) / 1000})">`;
-  if (view.img) s += imageMarkup();
-  if (view.base) s += `<g${view.style === 'bw' ? ' filter="url(#gray)"' : ''}>${baseMarkup(o)}</g>`;
-  if (view.grid) s += gridMarkup();
-  if (view.design) s += sortedItems('design').map((it) => drawItem(it, o)).join('');
-  s += siteMarkup();
-  if (view.diagram) s += sortedItems('diagram').map((it) => drawItem(it, o)).join('');
-  s += '</g></g>';
+  s += planLayers(o) + '</g></g>';
+  const cap = viewCaption();
+  if (cap) s += `<text x="52" y="98" font-family="${FONT}" font-weight="600" font-size="12" letter-spacing="0.1em" fill="${view.night && view.style === 'render' ? '#fff' : GREEN}"${view.night && view.style === 'render' ? '' : ' paint-order="stroke" stroke="#fff" stroke-width="3" stroke-linejoin="round"'}>${esc(cap.toUpperCase())}</text>`;
   s += sheetSchedule(1312) + titleBlock(1476, fr.scale);
   return s + '</svg>';
 }
@@ -2542,7 +2579,7 @@ function sheetSchedule(KY) {
     });
   }
   const extras = mats.map((m) => ({ type: m.type, name: m.name, q: fmtMat(m) }));
-  const types = new Set(state.items.filter((i) => !i.hidden && (layerOf(i) === 'design' ? view.design : view.diagram)).map((i) => i.type));
+  const types = new Set(state.items.filter((i) => !i.hidden && (layerOf(i) === 'design' ? view.design && proShown(i) : view.diagram)).map((i) => i.type));
   if (types.has('bubble')) extras.push({ type: 'bubble', name: 'Use area (functional diagram)', q: '' });
   if (types.has('arrow')) extras.push({ type: 'arrow', name: 'Circulation', q: '' });
   if (!extras.length) s += body(688, KY + 32, 'No hardscape placed yet.', 11, 'fill="#4A4A4A"');
@@ -2710,9 +2747,11 @@ $('bExport').addEventListener('click', () => exportDialog());
 /* ------------------------------------------------------------------ boot */
 function renderAll() {
   stateRev++;
-  renderClient(); renderProps(); renderPlan(); renderSide();
+  renderClient(); renderProps(); renderViewModes(); renderPlan(); renderSide();
   $('hint').textContent = hintFor(tool);
 }
+for (const ev of ['change', 'input']) $('viewModes').addEventListener(ev, viewModeEvent);
+for (const ev of ['change', 'click']) $('cost').addEventListener(ev, costEvent);
 
 
 
@@ -3199,6 +3238,11 @@ function bedPerimeter(it) {
 const FENCE_ENTRIES = Object.keys(FENCE_STYLES).map((k) => ({ id: 'fence-' + k, name: FENCE_STYLES[k], tool: 'fence', preset: { style: k, height: FENCE_HEIGHT[k] }, icon: 'fence', note: 'Click each corner, double-click to finish' }));
 const CATALOG = {
   build: [
+    ['Dimensions and notes', [{ id: 'dim', name: 'Dimension line', tool: 'dim', icon: 'dim', note: 'Click the two ends: the length writes itself and follows the ends' }, { id: 'callout', name: 'Callout note with arrow', tool: 'callout', icon: 'callout', note: 'Click a plant or feature, then where the text goes: it names what it points at' }]],
+    ['Irrigation', [{ id: 'spray', name: 'Spray head, 12 ft', tool: 'spray', preset: { r: 12, arc: 360, dir: 0 }, icon: 'spray', note: 'Small lawns and beds · set the pattern in Properties' }, { id: 'spray-half', name: 'Spray head, half circle', tool: 'spray', preset: { r: 12, arc: 180, dir: 0 }, icon: 'spray', note: 'For edges: along a walk, wall or fence' }, { id: 'spray-qtr', name: 'Spray head, quarter circle', tool: 'spray', preset: { r: 12, arc: 90, dir: 45 }, icon: 'spray', iconPreset: { arc: 90, dir: 45 }, note: 'For corners' },
+      { id: 'rotor', name: 'Rotor head, 30 ft', tool: 'rotor', preset: { r: 30, arc: 360, dir: 0 }, icon: 'rotor', note: 'Lawns wider than 25 ft' }, { id: 'rotor-half', name: 'Rotor head, half circle', tool: 'rotor', preset: { r: 30, arc: 180, dir: 0 }, icon: 'rotor', iconPreset: { arc: 180 }, note: 'Along the edge of a big lawn' },
+      { id: 'drip', name: 'Drip zone, draw any shape', tool: 'drip', icon: 'drip', note: 'For beds, vegetables and shrubs · click around the edge' }, { id: 'pipe-lat', name: 'Lateral pipe', tool: 'pipe', preset: { main: false }, icon: 'pipe', note: 'From a valve to its heads · click each bend, double-click to finish' }, { id: 'pipe-main', name: 'Main line', tool: 'pipe', preset: { main: true }, icon: 'pipe', iconPreset: { main: true }, note: 'From the water supply to the valves' },
+      ...Object.entries(IRR_T).map(([k, v]) => ({ id: k, name: v.name, tool: k, icon: k, note: v.tip.split('. ')[0] + '.' }))]],
     ['Fences', [...FENCE_ENTRIES, { id: 'gate-walk', name: 'Walk gate, 4 ft', tool: 'gate', preset: { w: 4, leaves: 1 }, icon: 'gate', note: 'Click or drag it onto a fence: it snaps into the line' }, { id: 'gate-garden', name: 'Garden gate, 3 ft', tool: 'gate', preset: { w: 3, leaves: 1 }, icon: 'gate', iconPreset: { w: 3 }, note: 'Snaps into a fence and matches its style' }, { id: 'gate-double', name: 'Double drive gate, 12 ft', tool: 'gate', preset: { w: 12, leaves: 2 }, icon: 'gate', iconPreset: { w: 4, leaves: 2 }, note: 'Two leaves, for a mower or vehicle' }, { id: 'fencelot', name: 'Fence the whole property line', action: () => fenceLot(), icon: 'fence', note: 'One click: every lot line but the street side' }]],
     ['Steps and stairs', Object.keys(STAIR_STYLES).map((k) => ({ id: 'stairs-' + k, name: STAIR_STYLES[k], tool: 'stairs', preset: { style: k }, icon: 'stairs', iconPreset: { style: k }, note: '4 ft wide · turn the top uphill with the yellow dot' }))],
     ['Walls', Object.keys(WALL_STYLES).map((k) => ({ id: 'wall-' + k, name: WALL_STYLES[k], tool: 'wall', preset: { style: k, height: WALL_HEIGHT[k], width: WALL_W[k] }, smooth: false, icon: 'wall', note: `${ftIn(WALL_HEIGHT[k])} tall · click each corner, double-click to finish` }))
@@ -3240,9 +3284,10 @@ const CATALOG = {
       ['Teaching', gt('Teaching')],
     ];
   })(),
-  living: ['Furniture', 'Shade', 'Lighting', 'Cooking & fire', 'Pools & spas', 'Ponds & streams', 'Play'].map((g) => [g, Object.entries(FURN_T).filter(([, v]) => v.group === g).map(([k, v]) => ({ id: k, name: v.name, tool: k, icon: k, note: `${v.d.w} × ${v.d.h} ft` }))
+  living: ['Furniture', 'Shade', 'Lighting', 'Landscape lighting, low voltage', 'Cooking & fire', 'Pools & spas', 'Ponds & streams', 'Play'].map((g) => [g, Object.entries(FURN_T).filter(([, v]) => v.group === g).map(([k, v]) => ({ id: k, name: v.name, tool: k, icon: k, note: `${v.d.w} × ${v.d.h} ft` }))
     .concat(g === 'Ponds & streams' ? [{ id: 'pondShape', name: 'Natural pond, draw any shape', tool: 'pondShape', icon: 'pondShape', note: 'Click around the edge, then the first dot to close' }, { id: 'stream-3', name: 'Stream, 3 ft wide', tool: 'stream', preset: { width: 3 }, icon: 'stream', note: 'Click along its course, double-click to finish' }, { id: 'stream-1', name: 'Trickle / rill, 18 in. wide', tool: 'stream', preset: { width: 1.5 }, icon: 'stream', iconPreset: { width: 1.2 }, note: 'Click along its course, double-click to finish' }] : [])
     .concat(g === 'Lighting' ? [{ id: 'lights-bistro', name: 'String lights, bistro bulbs', tool: 'lights', preset: { style: 'bistro' }, smooth: false, icon: 'lights', note: 'Click each pole or hook, double-click to finish' }, { id: 'lights-drape', name: 'String lights, draped', tool: 'lights', preset: { style: 'bistro' }, smooth: true, icon: 'lights', note: 'A soft curve between 3+ points' }, { id: 'lights-fairy', name: 'Fairy lights', tool: 'lights', preset: { style: 'fairy' }, smooth: false, icon: 'lights', note: 'Tiny bulbs: trees, fences, pergola' }] : [])
+    .concat(g === 'Landscape lighting, low voltage' ? Object.entries(LIGHT_T).map(([k, v]) => ({ id: k, name: v.name, tool: k, icon: k, note: v.watts ? `${v.watts} W LED · ${v.r ? `lights about ${v.r * 2} ft across` : `beam about ${v.L} ft`}` : 'Powers the fixtures · pick its size in Properties' })).concat([{ id: 'wire', name: 'Low-voltage cable', tool: 'wire', icon: 'wire', note: 'Click from the transformer along the fixtures; double-click to finish' }, { id: 'nightview', name: 'See it after dark: Night view', action: () => setViewMode('night', !view.night), icon: 'plight', note: 'Switches the night view on or off' }]) : [])
     .concat(g === 'Pools & spas' ? [{ id: 'poolShape', name: 'Pool, draw any shape', tool: 'poolShape', icon: 'poolShape', note: 'Click around the edge, then the first dot to close' }] : [])]),
 };
 const ENTRY = {};
@@ -3269,7 +3314,7 @@ function useEntry(id) {
   if (sel.length) select(null);
   setTool(e.tool, true); renderCatalog();
   const k = T[e.tool].kind;
-  toast(k === 'line' ? `Click each corner of the ${e.name.toLowerCase()}; double-click to finish` : k === 'shape' ? 'Click around the edge; click the first dot to close' : `Click the plan to place the ${e.name.toLowerCase()}`);
+  toast(T[e.tool].note ? (e.tool === 'dim' ? 'Click the two ends of what you want to dimension' : 'Click what the note points at, then where the text should sit') : k === 'line' ? `Click each corner of the ${e.name.toLowerCase()}; double-click to finish` : k === 'shape' ? 'Click around the edge; click the first dot to close' : `Click the plan to place the ${e.name.toLowerCase()}`);
 }
 function dropEntry(id, cx, cy) {
   const e = ENTRY[id];

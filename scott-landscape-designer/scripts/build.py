@@ -13,7 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 tpl = (SRC / "template.html").read_text()
 core = json.loads((ROOT / "data" / "core.json").read_text())
-parts = [(SRC / f).read_text() for f in ("plants.js", "render.js", "app.js")]
+parts = [(SRC / f).read_text() for f in ("plants.js", "render.js", "pro.js", "app.js")]
 app = "(function () {\n'use strict';\n" + "\n".join(parts) + "\n})();"
 
 VENDOR = SRC / "vendor"

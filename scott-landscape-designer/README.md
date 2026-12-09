@@ -8,6 +8,16 @@ A professional-style landscape design tool (modeled on PRO Landscape): rendered 
 
 It also designs gardens. The **Garden** tab of the library has ready-planted vegetable beds and row-crop plots, a giant pumpkin patch, grape, muscadine and blackberry trellises, pollinator and monarch beds, bee hives and bee houses, a hoop house, cold frame, compost bins and rain barrels, and teaching pieces (outdoor classroom, signs, numbered tour stations). The schedule estimates plant counts and harvest for crops and shows a bloom calendar for pollinator plants.
 
+It has the working tools of commercial landscape software (Help → Professional tools lists where each one is):
+
+- **Dimensions and callout notes** that read their own length and name what they point at.
+- **Irrigation**: spray and rotor heads with coverage, pipe, valves and drip zones, with a gallons-per-minute check against the zone valves.
+- **Low-voltage lighting** with a transformer load check, and a **night view** of the plan lit only by its fixtures.
+- **Seasons and growth**: spring bloom, fall color, bare winter branches and dormant lawn; plants at planting size, at five years or mature.
+- **Sun and shade study**: real shadows for the longest and shortest day and the equinox at any hour, and a sun map of the yard (full sun, part shade, shade).
+- **Cost estimate** priced from the takeoff with prices you can overtype, labor, tax and design fee; saved as a client **proposal PDF** or a spreadsheet (CSV).
+- **Repeat in a row or grid, flip and group** for hedges, tree rows and repeated layouts.
+
 Open `dist/verdant-studio.html` in any browser. Press `?` in the app for keyboard shortcuts.
 
 ## Giving it to students
@@ -35,4 +45,5 @@ node scripts/e2e_test.js   # Playwright end-to-end check at 1440×900 and 390×8
 node scripts/e2e_custom.js # own-yard flow: new design, trace image, export, My designs
 node scripts/e2e_pro.js    # textures, smooth pan/zoom, lawn fill, edge snapping, safe saving
 node scripts/e2e_garden.js # Garden tab, row crops and yields, trellises, giant pumpkins, pollinators
+node scripts/e2e_studio.js # dimensions, irrigation, lighting and night view, seasons, sun study, cost and proposal
 ```

@@ -230,6 +230,23 @@ table.sched td{padding:5px 3px;border-bottom:1px solid #22231F;vertical-align:to
 table.sched td.n{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 table.sched td i{color:var(--muted);display:block;font-size:11.5px}
 table.sched .code{display:inline-block;min-width:26px;text-align:center;border:1px solid #6B6F64;border-radius:2px;font-family:var(--display);font-weight:600;font-size:11px;padding:0 3px;background:#ECECE6;color:#1A1A1A}
+#pLayers{padding:0;max-height:260px;overflow-y:auto}
+#pLayers .list{margin:0;max-height:none;overflow:visible}
+#viewModes{padding:10px 12px 0}
+#viewModes .row2{margin-bottom:2px}
+#viewModes select{width:100%}
+.sunbox{margin:4px 0 6px;padding:8px 10px;border:1px solid var(--line);border-radius:3px;background:#1D1E1A}
+.sunbox input[type=range]{width:100%}
+.sunbox .muted{margin:2px 0 6px}
+.sunkey{display:grid;gap:3px;margin-top:6px;font-size:12px}
+.sunkey span{display:flex;align-items:center;gap:6px}
+.sunkey i{width:12px;height:12px;border-radius:2px;flex:none}
+.sunkey b{margin-left:auto;font-variant-numeric:tabular-nums}
+table.cost td.q{font-weight:400}
+table.cost td.q small{color:var(--muted);font-size:11px}
+table.cost input{width:62px;padding:2px 4px;text-align:right;font:inherit;font-size:12.5px;font-variant-numeric:tabular-nums;background:#15160F;color:inherit;border:1px solid var(--line);border-radius:2px}
+table.cost input.own{border-color:#B8962A;color:#FFE27A}
+table.cost tr.tot td{font-weight:700;font-size:14px;border-top:2px solid var(--gold,#FFCE00);border-bottom:none;padding-top:7px}
 table.sched tr.grp td{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);padding-top:10px}
 .issues{list-style:none;margin:0;padding:0;font-size:13px}
 .issues li{padding:7px 0;border-bottom:1px solid #22231F;display:flex;gap:8px;align-items:flex-start;line-height:1.35}
@@ -373,7 +390,7 @@ dialog::backdrop{background:rgba(10,12,10,.55)}
   </div>
   <div class="dgroup" data-tabs>
     <div class="tabs" role="tablist"><button role="tab" data-pane="pObjects" aria-selected="true">Layers<span class="badge" id="objBadge"></span></button><button role="tab" data-pane="pLayers" aria-selected="false">Show</button></div>
-    <div class="tabpane" id="pLayers" role="tabpanel" hidden><div class="list">
+    <div class="tabpane" id="pLayers" role="tabpanel" hidden><div id="viewModes"></div><div class="fieldlabel" style="padding:10px 12px 4px">Show on the plan</div><div class="list">
       <label class="layer"><input type="checkbox" id="tDiagram" checked><span class="eye"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sw" style="background:repeating-linear-gradient(135deg,#C9DEF0 0 4px,#F1D9A6 4px 8px)"></span><span class="lname">Functional diagram</span></label>
       <label class="layer"><input type="checkbox" id="tSee"><span class="eye"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sw" style="background:radial-gradient(circle,#8DB862 0 55%,transparent 56%) 50%/18px 18px no-repeat,#C9C1B2;opacity:.75"></span><span class="lname">See-through tree canopies</span></label>
       <label class="layer"><input type="checkbox" id="tTypes"><span class="eye"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sw" style="background:#ECECE6;color:#1A1A1A;font:700 9px/16px var(--display);text-align:center">AR</span><span class="lname">Plant tags (key codes)</span></label>
@@ -388,7 +405,7 @@ dialog::backdrop{background:rgba(10,12,10,.55)}
     <div class="tabpane" id="pObjects" role="tabpanel"><div class="list" id="objList"></div></div>
   </div>
   <div class="dgroup" data-tabs>
-    <div class="tabs" role="tablist"><button role="tab" data-pane="pWants" aria-selected="true">Client<span class="badge" id="wantsBadge"></span></button><button role="tab" data-pane="pCheck" aria-selected="false">Check<span class="badge" id="checkBadge"></span></button><button role="tab" data-pane="pSched" aria-selected="false">Schedule</button></div>
+    <div class="tabs" role="tablist"><button role="tab" data-pane="pWants" aria-selected="true">Client<span class="badge" id="wantsBadge"></span></button><button role="tab" data-pane="pCheck" aria-selected="false">Check<span class="badge" id="checkBadge"></span></button><button role="tab" data-pane="pSched" aria-selected="false">Schedule</button><button role="tab" data-pane="pCost" aria-selected="false">Cost</button></div>
     <div class="tabpane" id="pWants" role="tabpanel"><p class="muted" style="margin-bottom:6px">Check each wish off when it is on your plan. Double-click a wish to edit it; add your own at the bottom.</p><div id="clientList"></div></div>
     <div class="tabpane" id="pCheck" role="tabpanel" hidden>
       <p class="muted" style="margin-bottom:8px">Checks plants against the house, the power lines and the property line, and checks sun needs.</p>
@@ -396,6 +413,7 @@ dialog::backdrop{background:rgba(10,12,10,.55)}
       <ul class="issues" id="issues" style="margin-top:6px"></ul>
     </div>
     <div class="tabpane" id="pSched" role="tabpanel" hidden><div id="sched"></div></div>
+    <div class="tabpane" id="pCost" role="tabpanel" hidden><div id="cost"></div></div>
   </div>
   <div style="padding:10px 12px;margin-top:auto">
     <button class="btn danger" id="bClear" style="width:100%;justify-content:center">Start over</button>
