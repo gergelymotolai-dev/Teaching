@@ -46,7 +46,7 @@ function png(file) {
 
 (async () => {
   const b = await chromium.launch();
-  await Promise.all([windowPart(b), oldPart(b), groundPart(b), filesPart(b), labPart(b), smallPart(b)]);
+  await Promise.all([windowPart(b), oldPart(b), groundPart(b), lawnPart(b), filesPart(b), labPart(b), smallPart(b)]);
   ok(!errs.length, errs.length ? 'console errors: ' + errs.slice(0, 4).join(' | ') : 'no console errors');
   ok(!reqs.length, reqs.length ? 'network requests: ' + reqs.slice(0, 3).join(' ') : 'no network requests');
   await b.close();
@@ -153,6 +153,19 @@ async function oldPart(b) {
   const pipe = await g.st(); pipe.items.push({ id: 'irr1', type: 'spray', x: 20, y: 20, r: 10, arc: 360, dir: 0, ex: true }); await g.setInputFiles('#fileIn', { name: 'i.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pipe)) }); await g.waitForTimeout(600); await row({ id: 'irr1' });
   ok(await g.isChecked('[data-f="exist"]') && !(await g.locator('[data-f="gone"]').count()), 'a sprinkler has no "Will be removed": the before view never shows pipes');
   await g.context().close();
+}
+
+/* the lawn a client project starts with: there already, or new sod that is paid for. The cost and the yard before must agree */
+async function lawnPart(b) {
+  const p = await open(b, 1280, 800), cost = async () => { await p.click('[data-pane="pCost"]'); await p.waitForTimeout(250); return p.textContent('#cost'); }, label = () => p.textContent('#baG');
+  await p.click('#bNew'); await p.click('[data-new="pro"]'); await p.click('[data-step="3"]'); ok(await p.isChecked('[data-pj="bgold"]') && /Already on the site/.test(await p.textContent('#pjOld')), 'the setup of a client project takes the lawn as already there, and says so');
+  await p.click('#pjPane .tile:has([data-starter="front"])'); await p.waitForTimeout(400); await p.click('#pjNext'); await p.waitForTimeout(600); const a = await p.st(), c1 = await cost(); await p.show();
+  ok(a.items.find((i) => i.bg).ex === true && !/Zoysiagrass|Bermudagrass/.test(c1) && /grass/i.test(await label()), 'then the cost has no sod, and the yard before has grass'); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  await p.selectOption('[data-bgpick]', 'sp:zoja').catch(() => {}); await p.waitForTimeout(300); const z = (await p.st()).items.find((i) => i.bg); ok(z.sp === 'zoja' && z.ex === true, 'another grass from the top bar is still the lawn that is there');
+  await p.click('#bNew'); await p.click('[data-new="pro"]'); await p.click('[data-step="3"]'); await p.click('#pjOld'); await p.click('#pjPane .tile:has([data-starter="front"])'); await p.waitForTimeout(400); await p.click('#pjNext'); await p.waitForTimeout(600); const d = await p.st(), c2 = await cost(); await p.show();
+  ok(!d.items.find((i) => i.bg).ex && d.before === 'soil' && /Zoysiagrass|Bermudagrass/.test(c2) && /soil/i.test(await label()), 'with the box cleared the sod is in the cost, and the yard before is bare soil: ' + await label()); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  await p.click('#bNew'); await p.click('[data-new="pro"]'); await p.click('[data-step="3"]'); await p.selectOption('[data-pj="bg"]', ''); await p.waitForTimeout(150); ok(!(await p.isVisible('#pjOld')), 'without a background there is nothing to tick'); await p.keyboard.press('Escape');
+  await p.context().close();
 }
 
 /* the ground of the yard before */

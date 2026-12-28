@@ -220,7 +220,7 @@ function buildProject(f, fixed) {
   const items = [], notes = [], dims = [], off = f.street === 'none' ? 0 : CURB(site), yf = G.yf || H;
   const facts = { lot: area2(LP), house: 0, garage: 0 };
   const add = (it) => { items.push(it); return it; };
-  if (f.bg && !G.own) { const turf = f.bg.startsWith('sp:') && PLANT_BY_ID[f.bg.slice(3)]; if (turf || GROUNDS[f.bg]) add(Object.assign({ id: id('bg'), type: turf ? 'lawnShape' : 'ground', pts: (site.lotPts || [[0, 0], [site.w, 0], [site.w, site.h], [0, site.h]]).map((p) => p.slice()), smooth: false, bg: true }, turf ? { sp: turf.id } : { finish: f.bg })); }
+  if (f.bg && !G.own) { const turf = f.bg.startsWith('sp:') && PLANT_BY_ID[f.bg.slice(3)]; if (turf || GROUNDS[f.bg]) add(Object.assign({ id: id('bg'), type: turf ? 'lawnShape' : 'ground', pts: (site.lotPts || [[0, 0], [site.w, 0], [site.w, site.h], [0, site.h]]).map((p) => p.slice()), smooth: false, bg: true }, turf ? { sp: turf.id } : { finish: f.bg }, f.bgold ? { ex: true } : {})); if (turf && !f.own && f.bgold === false) st.before = 'soil'; }
   let place = null;
   if (HOUSES[f.hk]) {
     const hp = housePlan(Object.assign({}, f.house, { k: f.hk })), Q = houseOutline(hp), xs = Q.map((q) => q[0]), hw = Math.max(...xs), cars = CARS[f.cars] ? +f.cars : +f.gw < 18 ? 1 : +f.gw < 32 ? 2 : 3;
@@ -399,6 +399,7 @@ function pjPane(step) {
   const has = HOUSES[f.hk] && f.lot.k !== 'own', gar = has && f.garage !== 'none';
   return `<div class="fieldlabel" style="margin-bottom:6px">Starter layout</div>${pjHand() ? '<p class="muted" style="margin-bottom:10px">Draw the lot or the house first. Then add one from Arrange → Starter layout.</p>' : starterPicks(pjLayouts(), f.pick.style, pjNo(), [])}
     <div class="pjh"></div>${fld('Yard background', bgPicker('data-pj="bg"', '', f.bg))}
+    <label class="check" id="pjOld"${f.bg ? '' : ' hidden'}><input type="checkbox" data-pj="bgold" ${f.bgold ? 'checked' : ''}> Already on the site (leave it out of the schedule and the cost)</label>
     ${gar ? `<label class="check"><input type="checkbox" data-pj="drive" ${f.drive ? 'checked' : ''}> Driveway from the garage to the street</label>` : ''}
     <div class="row2" style="margin-top:6px">${has ? fld('Front walk', pjSel('fwalk', Object.assign(gar && f.drive ? { drive: 'To the driveway' } : {}, { street: 'To the street', '': 'None' }), f.fwalk === 'drive' && !(gar && f.drive) ? 'street' : f.fwalk)) : ''}${fld('Fence', pjSel('fence', Object.assign({ '': 'None' }, has ? { back: 'Around the back yard' } : {}, { all: 'All sides but the street' }), f.fence))}${f.fence ? fld('Fence style', pjSel('fstyle', Object.fromEntries(Object.entries(FENCE_STYLES).map(([k, z]) => [k, z.replace(' fence', '')])), f.fstyle)) : ''}</div>
     <div class="fieldlabel pjh">Photo or survey to trace</div><div class="field"><input id="pjFile" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Photo or survey to trace" style="height:auto;padding:5px">${f.file ? `<span class="muted">${esc(f.file.name)} is ready to use.</span>` : ''}</div><p class="muted">Optional: a map screenshot or a scan of the property survey, laid under the plan. You set its scale right after the project opens.</p>`;
@@ -414,7 +415,7 @@ function showProject(opt) {
   const known = s0 && s0.lotk && s0.lotk.k !== 'own' && lotFits(s0) ? lotPlan(s0.lotk) : null, side = s0 && (s0.street === 'left' || s0.street === 'right');
   pj = Object.assign({ own: !!o.own, edit: !!o.edit, step: o.edit ? 1 : 0, kind: 'home', name: '', client: '', address: '', company: me.company, contact: me.contact, designer: state.meta.name || me.designer,
     lot: known || lotPlan(s0 ? { k: 'rect', w: side ? s0.h : s0.w, d: side ? s0.w : s0.h } : null), street: s0 ? s0.street : 'bottom', streetName: s0 ? s0.streetName || '' : '', streetName2: s0 ? s0.streetName2 || '' : '', walk: s0 ? !!s0.walk : true, north: s0 ? s0.north : 0,
-    hk: s0 ? 'none' : 'rect', house: housePlan(null), roof: 'hip', rcol: 'tan', floors: 1, garage: 'right', cars: 2, gw: 24, gd: 24, drive: true, fwalk: 'drive', setback: null, side: null, rot: 0, bg: s0 ? '' : 'sp:' + turf, fence: '', fstyle: 'privacy', pick: { on: [], style: 'classic' }, ids: uid() + '-', file: null, typed: { lot: {}, house: {} } }, o.fields || {});
+    hk: s0 ? 'none' : 'rect', house: housePlan(null), roof: 'hip', rcol: 'tan', floors: 1, garage: 'right', cars: 2, gw: 24, gd: 24, drive: true, fwalk: 'drive', setback: null, side: null, rot: 0, bg: s0 ? '' : 'sp:' + turf, bgold: !o.own, fence: '', fstyle: 'privacy', pick: { on: [], style: 'classic' }, ids: uid() + '-', file: null, typed: { lot: {}, house: {} } }, o.fields || {});
   if (o.fields && o.fields.lot) pj.typed.lot = { w: pj.lot.w, d: pj.lot.d };
   const steps = PJ_STEPS.map(([, l], i) => `<button type="button" role="tab" data-step="${i}" aria-selected="false">${i + 1}<span> ${l}</span></button>`).join('');
   openDialog(`<div class="proj"><div class="projmain"><h3 id="pjTitle">${o.edit ? 'Lot shape and size' : o.own ? 'New yard or garden' : 'New professional project'}</h3>
@@ -484,6 +485,7 @@ function pjInput(e) {
       pjStep(pj.step, `[data-pj="${k}"]`); return;
     }
   } else return;
+  if (k === 'bg') $('pjOld').hidden = !v;
   clearTimeout(pjTimer); pjTimer = setTimeout(pjDraw, el.type === 'number' || el.type === 'text' ? (pjLayouts().length ? 250 : 90) : 0);
 }
 /* the preview is the real plan, drawn small, with its sizes written on it */

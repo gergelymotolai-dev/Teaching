@@ -331,7 +331,7 @@ dialog.wide{max-width:min(1080px,96vw);width:min(1080px,96vw)}
 .picks .tile.no{opacity:.45;cursor:default}
 .picks .tile:focus-within{outline:2px solid var(--gold);outline-offset:-2px}
 .stylerow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 12px}
-.stylerow[hidden]{display:none}
+.stylerow[hidden],.check[hidden]{display:none}
 .stylerow .seg button{height:28px;padding:3px 12px}
 .stylerow p{flex-basis:100%}
 .plant .thumb svg.starter{fill:#C9DDBE;stroke:#3A4A3A;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
@@ -3557,11 +3557,11 @@ function bedBrush(sp, rng, o, count) {
       s += L.map((d, i) => (!d ? '' : stroke ? lineP(d, tones[i], rMax * (leaf === 'needle' ? 0.07 : 0.055)) : `<path d="${d}" fill="${tones[i]}" stroke="${ink}" stroke-opacity="0.28" stroke-width="${n(Math.max(0.01, Math.min(o.u * 0.35, rMax * 0.035)))}"/>`)).join('');
       s += lineP(rib, tone(c, -0.05, 0.2, -8), rMax * 0.03, 0.5) + (leaf === 'chard' ? lineP(stem, fl || '#D8344A', rMax * (sp.id === 'beet' ? 0.04 : 0.075)) : leaf === 'head' ? lineP(stem, tone(c, 0, 0.2, -6), rMax * 0.04, 0.8) : '');
       if (!fl) return s + extra;
-      const dk = tone(fl, 0, -0.13), hi = tone(fl, 0.04, 0.1), pw = n(Math.max(0.008, b * 0.05)), line = tone(fl, 0, -0.3);
+      const up = bloom === 'spike' && toHsl(fl)[2] < 0.5 ? 0.09 : 0, dk = tone(fl, 0, up - 0.13), hi = tone(fl, 0.04, up + 0.1), pw = n(Math.max(0.008, b * 0.05)), line = tone(fl, 0, -0.3);
       const pet = (d, col) => (d ? `<path d="${d}" fill="${col}" stroke="${line}" stroke-opacity="0.28" stroke-width="${pw}"/>` : '');
       s += lineP(F.fsh, '#0C140A', b * 1.7, 0.26) + pet(F.petD, tone(fl, 0, -0.06)) + pet(F.pet, fl) + lineP(F.eye, bloom === 'sun' ? '#4A2E18' : sp.id === 'ecpu' ? '#B5622B' : sp.id === 'cobi' || sp.id === 'syno' || sp.id === 'ziel' ? '#E9B93C' : '#5A3718', b * (bloom === 'sun' ? 0.95 : 0.55)) + lineP(F.eyeL, bloom === 'pansy' ? '#F0C93A' : tone(fl, -0.1, 0.18), b * 0.36);
       s += pet(F.blobD, tone(fl, 0, -0.07)) + fillP(F.blob, hi) + lineP(F.dtD, dk, b * 1.3) + lineP(F.dt, fl, b * 1.5) + lineP(F.dtH, hi, b * 1.3);
-      s += lineP(F.umD, dk, b * 0.5) + lineP(F.um, fl, b * 0.48) + lineP(F.umH, hi, b * 0.42) + lineP(F.spD, dk, b * 0.17) + lineP(F.sp, fl, b * 0.15) + lineP(F.spH, hi, b * 0.12) + lineP(F.tas, tone(fl, -0.2, 0), b * 0.12) + lineP(F.fl, tone(fl, 0, 0.1), b * 0.3);
+      s += lineP(F.umD, dk, b * 0.5) + lineP(F.um, fl, b * 0.48) + lineP(F.umH, hi, b * 0.42) + lineP(F.spD, dk, b * 0.22) + lineP(F.sp, up ? tone(fl, 0, up) : fl, b * 0.21) + lineP(F.spH, hi, b * 0.16) + lineP(F.tas, tone(fl, -0.2, 0), b * 0.12) + lineP(F.fl, tone(fl, 0, 0.1), b * 0.3);
       return s + lineP(F.frS, '#0C140A', b * 2.1, 0.4) + lineP(F.fr, tone(fl, 0, -0.03), b * 2) + lineP(F.frL, tone(fl, 0.05, 0.06, 8), b * 1.8) + lineP(F.frH, '#FFF6E0', b * 0.5, 0.65) + extra;
     },
   };
@@ -6583,7 +6583,7 @@ function buildProject(f, fixed) {
   const items = [], notes = [], dims = [], off = f.street === 'none' ? 0 : CURB(site), yf = G.yf || H;
   const facts = { lot: area2(LP), house: 0, garage: 0 };
   const add = (it) => { items.push(it); return it; };
-  if (f.bg && !G.own) { const turf = f.bg.startsWith('sp:') && PLANT_BY_ID[f.bg.slice(3)]; if (turf || GROUNDS[f.bg]) add(Object.assign({ id: id('bg'), type: turf ? 'lawnShape' : 'ground', pts: (site.lotPts || [[0, 0], [site.w, 0], [site.w, site.h], [0, site.h]]).map((p) => p.slice()), smooth: false, bg: true }, turf ? { sp: turf.id } : { finish: f.bg })); }
+  if (f.bg && !G.own) { const turf = f.bg.startsWith('sp:') && PLANT_BY_ID[f.bg.slice(3)]; if (turf || GROUNDS[f.bg]) add(Object.assign({ id: id('bg'), type: turf ? 'lawnShape' : 'ground', pts: (site.lotPts || [[0, 0], [site.w, 0], [site.w, site.h], [0, site.h]]).map((p) => p.slice()), smooth: false, bg: true }, turf ? { sp: turf.id } : { finish: f.bg }, f.bgold ? { ex: true } : {})); if (turf && !f.own && f.bgold === false) st.before = 'soil'; }
   let place = null;
   if (HOUSES[f.hk]) {
     const hp = housePlan(Object.assign({}, f.house, { k: f.hk })), Q = houseOutline(hp), xs = Q.map((q) => q[0]), hw = Math.max(...xs), cars = CARS[f.cars] ? +f.cars : +f.gw < 18 ? 1 : +f.gw < 32 ? 2 : 3;
@@ -6762,6 +6762,7 @@ function pjPane(step) {
   const has = HOUSES[f.hk] && f.lot.k !== 'own', gar = has && f.garage !== 'none';
   return `<div class="fieldlabel" style="margin-bottom:6px">Starter layout</div>${pjHand() ? '<p class="muted" style="margin-bottom:10px">Draw the lot or the house first. Then add one from Arrange → Starter layout.</p>' : starterPicks(pjLayouts(), f.pick.style, pjNo(), [])}
     <div class="pjh"></div>${fld('Yard background', bgPicker('data-pj="bg"', '', f.bg))}
+    <label class="check" id="pjOld"${f.bg ? '' : ' hidden'}><input type="checkbox" data-pj="bgold" ${f.bgold ? 'checked' : ''}> Already on the site (leave it out of the schedule and the cost)</label>
     ${gar ? `<label class="check"><input type="checkbox" data-pj="drive" ${f.drive ? 'checked' : ''}> Driveway from the garage to the street</label>` : ''}
     <div class="row2" style="margin-top:6px">${has ? fld('Front walk', pjSel('fwalk', Object.assign(gar && f.drive ? { drive: 'To the driveway' } : {}, { street: 'To the street', '': 'None' }), f.fwalk === 'drive' && !(gar && f.drive) ? 'street' : f.fwalk)) : ''}${fld('Fence', pjSel('fence', Object.assign({ '': 'None' }, has ? { back: 'Around the back yard' } : {}, { all: 'All sides but the street' }), f.fence))}${f.fence ? fld('Fence style', pjSel('fstyle', Object.fromEntries(Object.entries(FENCE_STYLES).map(([k, z]) => [k, z.replace(' fence', '')])), f.fstyle)) : ''}</div>
     <div class="fieldlabel pjh">Photo or survey to trace</div><div class="field"><input id="pjFile" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Photo or survey to trace" style="height:auto;padding:5px">${f.file ? `<span class="muted">${esc(f.file.name)} is ready to use.</span>` : ''}</div><p class="muted">Optional: a map screenshot or a scan of the property survey, laid under the plan. You set its scale right after the project opens.</p>`;
@@ -6777,7 +6778,7 @@ function showProject(opt) {
   const known = s0 && s0.lotk && s0.lotk.k !== 'own' && lotFits(s0) ? lotPlan(s0.lotk) : null, side = s0 && (s0.street === 'left' || s0.street === 'right');
   pj = Object.assign({ own: !!o.own, edit: !!o.edit, step: o.edit ? 1 : 0, kind: 'home', name: '', client: '', address: '', company: me.company, contact: me.contact, designer: state.meta.name || me.designer,
     lot: known || lotPlan(s0 ? { k: 'rect', w: side ? s0.h : s0.w, d: side ? s0.w : s0.h } : null), street: s0 ? s0.street : 'bottom', streetName: s0 ? s0.streetName || '' : '', streetName2: s0 ? s0.streetName2 || '' : '', walk: s0 ? !!s0.walk : true, north: s0 ? s0.north : 0,
-    hk: s0 ? 'none' : 'rect', house: housePlan(null), roof: 'hip', rcol: 'tan', floors: 1, garage: 'right', cars: 2, gw: 24, gd: 24, drive: true, fwalk: 'drive', setback: null, side: null, rot: 0, bg: s0 ? '' : 'sp:' + turf, fence: '', fstyle: 'privacy', pick: { on: [], style: 'classic' }, ids: uid() + '-', file: null, typed: { lot: {}, house: {} } }, o.fields || {});
+    hk: s0 ? 'none' : 'rect', house: housePlan(null), roof: 'hip', rcol: 'tan', floors: 1, garage: 'right', cars: 2, gw: 24, gd: 24, drive: true, fwalk: 'drive', setback: null, side: null, rot: 0, bg: s0 ? '' : 'sp:' + turf, bgold: !o.own, fence: '', fstyle: 'privacy', pick: { on: [], style: 'classic' }, ids: uid() + '-', file: null, typed: { lot: {}, house: {} } }, o.fields || {});
   if (o.fields && o.fields.lot) pj.typed.lot = { w: pj.lot.w, d: pj.lot.d };
   const steps = PJ_STEPS.map(([, l], i) => `<button type="button" role="tab" data-step="${i}" aria-selected="false">${i + 1}<span> ${l}</span></button>`).join('');
   openDialog(`<div class="proj"><div class="projmain"><h3 id="pjTitle">${o.edit ? 'Lot shape and size' : o.own ? 'New yard or garden' : 'New professional project'}</h3>
@@ -6847,6 +6848,7 @@ function pjInput(e) {
       pjStep(pj.step, `[data-pj="${k}"]`); return;
     }
   } else return;
+  if (k === 'bg') $('pjOld').hidden = !v;
   clearTimeout(pjTimer); pjTimer = setTimeout(pjDraw, el.type === 'number' || el.type === 'text' ? (pjLayouts().length ? 250 : 90) : 0);
 }
 /* the preview is the real plan, drawn small, with its sizes written on it */
@@ -7508,6 +7510,7 @@ function frontYard(Y, choose, notes) {
   if (shade && shade.r < 13) isles.push(shade);
   /* the walk: a border along its far side when it runs across the front, or beds that open around it when it goes to the street */
   const walk = Y.old.find((i) => i.type === 'path' && !i.gone && [i.pts[0], i.pts[i.pts.length - 1]].some((p) => dist(p, [door.x, door.y]) < 6)), kw = clamp(deep * 0.17, 3, 4.6), wl = walk ? walk.pts : null, across = wl && !wl.some((p) => sdTo(Y.lot, p[0], p[1]) > -3);
+  if (!wl && Y.gap(door.x + door.n[0] * 3, door.y + door.n[1] * 3, { pave: 0 }) > 0) keepOpen(Y, [[-2.3, 0], [2.3, 0], [2.3, d0 + 9], [-2.3, d0 + 9]].map(([a, o]) => [door.x - door.n[1] * a + door.n[0] * o, door.y + door.n[0] * a + door.n[1] * o]));   // no walk to the door: a way out through the bed
   const arms = isles.map((t) => { const c = F.corners.reduce((a, b) => (dist([a.x, a.y], [t.x, t.y]) < dist([b.x, b.y], [t.x, t.y]) ? a : b)); return { t, c, joined: dist([c.x, c.y], [t.x, t.y]) < 26 }; });
   const f = (x, y) => {
     const d = F.wall(x, y); let v = Math.min(d0 - d, F.ahead(x, y) + wrap);
@@ -7716,13 +7719,16 @@ function privacy(Y, choose, notes) {
   const room = (R, isTree) => (x, y) => { let g = Math.min(lotD(x, y) - R - 0.2, Y.gap(x, y, { bld: isTree ? Math.max(15.2, R + 0.3) : R + 1 + PASSAGE, pave: isTree ? 3 : R + 0.4, door: R, wall: R * 0.85, water: R + 1, thing: R, bed: R * 0.6, home: R + 1 + PASSAGE, plant: R * 0.8, planted: R })); for (const o of Y.things) if (o.cat === 'tree') g = Math.min(g, dist([x, y], o.c) - (o.r + R) * 0.72); else if (o.it && o.it.nm === PLOT) g = Math.min(g, sdTo(o, x, y) - R - 0.4); return g; };   // crops keep their sun
   /* along the sides and the back, nearest the patio first: evergreens in staggered groups of three to five, flowering shrubs between the groups */
   const along = (sp) => { const r = sp.w / 2, tree = T[sp.t].tree, off = r + 0.6, runs = linesAt((x, y) => 2 * off - lotD(x, y), off, box, (x, y) => yard(x, y) > 4 && lotD(x, y) < off + 1 && Math.abs(sides(x, y)[0] - lotD(x, y)) < 0.8 && room(r, tree)(x, y) >= -0.4); return { sp, r, tree, runs, near: runs.flat().filter((p) => dist(p, hub) < 45).length }; };
-  /* a narrower evergreen when that one leaves room to walk by the patio and the first choice doesn't */
-  const lines = choose.all('screen', hub[0], hub[1] - 20).filter((sp, i, l) => !i || sp.w < l[0].w).map(along), most = Math.max(...lines.map((l) => l.near)), { sp, r, tree, runs } = lines.find((l) => l.near >= most * 0.6);
+  /* a narrower evergreen when that one leaves room to walk by the patio, or a lawn between the two sides of a narrow lot, and the first choice doesn't */
+  const lines = choose.all('screen', hub[0], hub[1] - 20).filter((sp, i, l) => !i || sp.w < l[0].w).map(along), most = Math.max(...lines.map((l) => l.near)), some = lines.filter((l) => l.near >= most * 0.6);
+  const hy = lotD(hub[0], hub[1] - 10) > 0 ? hub[1] - 10 : hub[1], reach = (k) => { let d = 0; while (d < 130 && lotD(hub[0] + k * d, hy) > 0) d++; return d; }, wide = reach(-1) + reach(1), roomy = (l) => wide - 5 * l.r - 6 >= Math.min(20, wide * 0.4), line = some.find(roomy) || some[0], { sp, r, tree, runs } = line;
   const spots = []; for (const run of runs) { const L = (run.length - 1) * 0.4; if (L < r * 1.5) continue; for (let d = 0, i = 0; d <= L; i++) { const g = i % 6 > 3, q = g ? alt : sp, R = q.w / 2, p = run[Math.round(d / 0.4)]; spots.push({ p, i, sp: q, R, g }); d += g ? (i % 6 === 5 ? r + R : R * 2) * 0.92 : (i % 6 === 3 ? r + R : r * 1.72); } }
   spots.sort((p, q) => dist(p.p, hub) - dist(q.p, hub));
   const inward = (x, y, d) => { const e = 0.5, gx = lotD(x + e, y) - lotD(x - e, y), gy = lotD(x, y + e) - lotD(x, y - e), L = Math.hypot(gx, gy) || 1; return [x + gx / L * d, y + gy / L * d]; };
+  /* too narrow for a row on both sides: only the side with more of it by the patio, and the back */
+  const flank = (q) => inward(q.p[0], q.p[1], 1)[0] - q.p[0], by = (k) => spots.filter((q) => flank(q) * k > 0.7 && dist(q.p, hub) < 45).length, drop = roomy(line) ? 0 : by(1) >= by(-1) ? -1 : 1;
   let ever = 0;
-  for (const q of spots.slice(0, 40)) {
+  for (const q of spots.filter((z) => flank(z) * drop <= 0.7).slice(0, 40)) {
     if (ever >= 14) break;
     const c = inward(q.p[0], q.p[1], q.g ? q.R - r + (q.i % 2 ? 1.6 : 0) : q.i % 2 ? r * 0.5 : 0), s = settle(c[0], c[1], room(q.R, !q.g && tree), 4);
     if (!s) continue;
@@ -7782,6 +7788,10 @@ function applyStarters(st, kinds, opt) {
     else { [c.x, c.y] = Y.toPage([c.x, c.y]).map(r2); if (T[c.type].kind === 'box') c.rot = Math.round((((c.rot || 0) + Y.deg) % 360) * 10) / 10; }
     return c;
   });
+  /* sprinkler heads, valve boxes and lights stay where they are: say how many end up under new paving */
+  const buried = {};
+  for (const h of was) if (T[h.type].sys && !h.hidden && ['circle', 'box'].includes(T[h.type].kind)) { const P = items.find((i) => i.type === 'paveShape' && inPoly([h.x, h.y], shapePoly(i.pts, i.smooth))), t = T[h.type].sys === 'light' ? ['light', 'lights'] : T[h.type].kind === 'circle' ? ['sprinkler head', 'sprinkler heads'] : ['irrigation box', 'irrigation boxes']; if (P) { const B = (buried[P.sl] = buried[P.sl] || {}); (B[t[0]] = B[t[0]] || { n: 0, t }).n++; } }
+  for (const [k, B] of Object.entries(buried)) { const l = Object.values(B), c = l.reduce((q, w) => q + w.n, 0); notes.push({ k, t: `${STARTERS[k].name}: ${oneOf(l.map((w) => `${w.n} ${w.t[w.n === 1 ? 0 : 1]}`))} ${c === 1 ? 'is' : 'are'} under the new paving. Move ${c === 1 ? 'it' : 'them'}.` }); }
   /* a new bed goes under everything that stood there before, so that nothing disappears under its mulch */
   const old = new Set(st.items), flat = (i) => i.bg || ['lawn', 'lawnShape', 'ground'].includes(i.type);
   for (const it of items) {
@@ -7845,7 +7855,8 @@ function showStarters(want) {
   if (tool !== 'select') setTool('select');
   if (sel.length) select(null);
   const house = state.items.some((i) => i.type === 'building' && !i.gone), here = Object.keys(STARTERS).filter((k) => state.items.some((i) => i.sl === k)), no = house ? [] : ['front', 'patio'];
-  const free = Object.keys(STARTERS).filter((k) => !no.includes(k) && !here.includes(k)), refit = (showStarters.refit === state.pid ? ['front', 'patio'] : []).filter((k) => here.includes(k)), pick = { on: (want || (refit.length ? refit : free.slice(0, 1))).filter((k) => !no.includes(k)), style: showStarters.style || 'classic' };
+  /* the first tick: what the yard was started for, else the first that can be had */
+  const lead = state.wants.some((w) => w.t === BRIEFS.pollinator.wants[0]) ? 'pollinator' : '', free = Object.keys(STARTERS).filter((k) => !no.includes(k) && !here.includes(k)).sort((a, b) => (b === lead) - (a === lead)), refit = (showStarters.refit === state.pid ? ['front', 'patio'] : []).filter((k) => here.includes(k)), pick = { on: (want || (refit.length ? refit : free.slice(0, 1))).filter((k) => !no.includes(k)), style: showStarters.style || 'classic' };
   openDialog(`<div class="proj stdlg"><div class="projmain"><h3>Starter layout</h3><div class="pjpane" id="stPane">${starterPicks(pick.on, pick.style, no, here)}</div>
       <div class="pjnav"><button type="button" class="btn gold" id="stAdd">Add to plan</button><button type="button" class="btn dark" data-close>Cancel</button></div></div>
     <div class="projview"><div class="pjsheet" id="stSheet" role="img" aria-label="Your plan with the layout"></div><p class="pjfacts" id="stFacts" aria-live="polite"></p><ul class="pjnotes" id="stNotes" aria-live="polite"></ul></div></div>`);
@@ -7949,7 +7960,7 @@ function compareItems(side, ground) {
   return (g ? [g] : []).concat(all.filter((i) => !i.bg && isOld(i) && (!i.hidden || i.gone)).map((i) => (i.hidden ? Object.assign({}, i, { hidden: false }) : i)));
 }
 /* what the design adds or takes away */
-const compareNew = () => compareItems('after').filter((i) => canBeOld(i) && !isOld(i) && (!i.bg || (i.type === 'ground' && i.finish !== 'soil'))).concat(state.items.filter((i) => i.gone));
+const compareNew = () => compareItems('after').filter((i) => canBeOld(i) && !isOld(i) && (!i.bg || (i.type === 'ground' ? i.finish !== 'soil' : ['soil', 'paper'].includes(state.before)))).concat(state.items.filter((i) => i.gone));
 /* one side as SVG in feet. Its clip paths and masks get names of their own: the plan underneath has the same ones. */
 function compareMarkup(side, ground, u) {
   const keep = [SUN_MODE, view.sun, view.night];
@@ -10672,7 +10683,7 @@ function setBackground(pick) {
   if (!view.design) { view.design = true; $('tDesign').checked = true; }
   const next = { id: it ? it.id : uid(), type: turf ? 'lawnShape' : 'ground', pts, smooth: false, bg: true };
   if (turf) { next.sp = turf.id; curSp.lawnShape = turf.id; } else next.finish = pick;
-  if (it) { for (const k of ['label', 'op', 'hidden']) if (it[k] !== undefined && k !== 'hidden') next[k] = it[k]; state.items[state.items.indexOf(it)] = next; } else state.items.unshift(next);
+  if (it) { for (const k of ['label', 'op', 'hidden']) if (it[k] !== undefined && k !== 'hidden') next[k] = it[k]; if (it.ex && turf && it.type === 'lawnShape') next.ex = true; state.items[state.items.indexOf(it)] = next; } else state.items.unshift(next);
   if (tool !== 'select') setTool('select');
   renderPlan(); renderProps(); commit('Yard background: ' + bgName(next).toLowerCase());
   return next;

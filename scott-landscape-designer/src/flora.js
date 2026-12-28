@@ -531,11 +531,11 @@ function bedBrush(sp, rng, o, count) {
       s += L.map((d, i) => (!d ? '' : stroke ? lineP(d, tones[i], rMax * (leaf === 'needle' ? 0.07 : 0.055)) : `<path d="${d}" fill="${tones[i]}" stroke="${ink}" stroke-opacity="0.28" stroke-width="${n(Math.max(0.01, Math.min(o.u * 0.35, rMax * 0.035)))}"/>`)).join('');
       s += lineP(rib, tone(c, -0.05, 0.2, -8), rMax * 0.03, 0.5) + (leaf === 'chard' ? lineP(stem, fl || '#D8344A', rMax * (sp.id === 'beet' ? 0.04 : 0.075)) : leaf === 'head' ? lineP(stem, tone(c, 0, 0.2, -6), rMax * 0.04, 0.8) : '');
       if (!fl) return s + extra;
-      const dk = tone(fl, 0, -0.13), hi = tone(fl, 0.04, 0.1), pw = n(Math.max(0.008, b * 0.05)), line = tone(fl, 0, -0.3);
+      const up = bloom === 'spike' && toHsl(fl)[2] < 0.5 ? 0.09 : 0, dk = tone(fl, 0, up - 0.13), hi = tone(fl, 0.04, up + 0.1), pw = n(Math.max(0.008, b * 0.05)), line = tone(fl, 0, -0.3);
       const pet = (d, col) => (d ? `<path d="${d}" fill="${col}" stroke="${line}" stroke-opacity="0.28" stroke-width="${pw}"/>` : '');
       s += lineP(F.fsh, '#0C140A', b * 1.7, 0.26) + pet(F.petD, tone(fl, 0, -0.06)) + pet(F.pet, fl) + lineP(F.eye, bloom === 'sun' ? '#4A2E18' : sp.id === 'ecpu' ? '#B5622B' : sp.id === 'cobi' || sp.id === 'syno' || sp.id === 'ziel' ? '#E9B93C' : '#5A3718', b * (bloom === 'sun' ? 0.95 : 0.55)) + lineP(F.eyeL, bloom === 'pansy' ? '#F0C93A' : tone(fl, -0.1, 0.18), b * 0.36);
       s += pet(F.blobD, tone(fl, 0, -0.07)) + fillP(F.blob, hi) + lineP(F.dtD, dk, b * 1.3) + lineP(F.dt, fl, b * 1.5) + lineP(F.dtH, hi, b * 1.3);
-      s += lineP(F.umD, dk, b * 0.5) + lineP(F.um, fl, b * 0.48) + lineP(F.umH, hi, b * 0.42) + lineP(F.spD, dk, b * 0.17) + lineP(F.sp, fl, b * 0.15) + lineP(F.spH, hi, b * 0.12) + lineP(F.tas, tone(fl, -0.2, 0), b * 0.12) + lineP(F.fl, tone(fl, 0, 0.1), b * 0.3);
+      s += lineP(F.umD, dk, b * 0.5) + lineP(F.um, fl, b * 0.48) + lineP(F.umH, hi, b * 0.42) + lineP(F.spD, dk, b * 0.22) + lineP(F.sp, up ? tone(fl, 0, up) : fl, b * 0.21) + lineP(F.spH, hi, b * 0.16) + lineP(F.tas, tone(fl, -0.2, 0), b * 0.12) + lineP(F.fl, tone(fl, 0, 0.1), b * 0.3);
       return s + lineP(F.frS, '#0C140A', b * 2.1, 0.4) + lineP(F.fr, tone(fl, 0, -0.03), b * 2) + lineP(F.frL, tone(fl, 0.05, 0.06, 8), b * 1.8) + lineP(F.frH, '#FFF6E0', b * 0.5, 0.65) + extra;
     },
   };

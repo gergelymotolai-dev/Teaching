@@ -491,6 +491,7 @@ function frontYard(Y, choose, notes) {
   if (shade && shade.r < 13) isles.push(shade);
   /* the walk: a border along its far side when it runs across the front, or beds that open around it when it goes to the street */
   const walk = Y.old.find((i) => i.type === 'path' && !i.gone && [i.pts[0], i.pts[i.pts.length - 1]].some((p) => dist(p, [door.x, door.y]) < 6)), kw = clamp(deep * 0.17, 3, 4.6), wl = walk ? walk.pts : null, across = wl && !wl.some((p) => sdTo(Y.lot, p[0], p[1]) > -3);
+  if (!wl && Y.gap(door.x + door.n[0] * 3, door.y + door.n[1] * 3, { pave: 0 }) > 0) keepOpen(Y, [[-2.3, 0], [2.3, 0], [2.3, d0 + 9], [-2.3, d0 + 9]].map(([a, o]) => [door.x - door.n[1] * a + door.n[0] * o, door.y + door.n[0] * a + door.n[1] * o]));   // no walk to the door: a way out through the bed
   const arms = isles.map((t) => { const c = F.corners.reduce((a, b) => (dist([a.x, a.y], [t.x, t.y]) < dist([b.x, b.y], [t.x, t.y]) ? a : b)); return { t, c, joined: dist([c.x, c.y], [t.x, t.y]) < 26 }; });
   const f = (x, y) => {
     const d = F.wall(x, y); let v = Math.min(d0 - d, F.ahead(x, y) + wrap);
@@ -699,13 +700,16 @@ function privacy(Y, choose, notes) {
   const room = (R, isTree) => (x, y) => { let g = Math.min(lotD(x, y) - R - 0.2, Y.gap(x, y, { bld: isTree ? Math.max(15.2, R + 0.3) : R + 1 + PASSAGE, pave: isTree ? 3 : R + 0.4, door: R, wall: R * 0.85, water: R + 1, thing: R, bed: R * 0.6, home: R + 1 + PASSAGE, plant: R * 0.8, planted: R })); for (const o of Y.things) if (o.cat === 'tree') g = Math.min(g, dist([x, y], o.c) - (o.r + R) * 0.72); else if (o.it && o.it.nm === PLOT) g = Math.min(g, sdTo(o, x, y) - R - 0.4); return g; };   // crops keep their sun
   /* along the sides and the back, nearest the patio first: evergreens in staggered groups of three to five, flowering shrubs between the groups */
   const along = (sp) => { const r = sp.w / 2, tree = T[sp.t].tree, off = r + 0.6, runs = linesAt((x, y) => 2 * off - lotD(x, y), off, box, (x, y) => yard(x, y) > 4 && lotD(x, y) < off + 1 && Math.abs(sides(x, y)[0] - lotD(x, y)) < 0.8 && room(r, tree)(x, y) >= -0.4); return { sp, r, tree, runs, near: runs.flat().filter((p) => dist(p, hub) < 45).length }; };
-  /* a narrower evergreen when that one leaves room to walk by the patio and the first choice doesn't */
-  const lines = choose.all('screen', hub[0], hub[1] - 20).filter((sp, i, l) => !i || sp.w < l[0].w).map(along), most = Math.max(...lines.map((l) => l.near)), { sp, r, tree, runs } = lines.find((l) => l.near >= most * 0.6);
+  /* a narrower evergreen when that one leaves room to walk by the patio, or a lawn between the two sides of a narrow lot, and the first choice doesn't */
+  const lines = choose.all('screen', hub[0], hub[1] - 20).filter((sp, i, l) => !i || sp.w < l[0].w).map(along), most = Math.max(...lines.map((l) => l.near)), some = lines.filter((l) => l.near >= most * 0.6);
+  const hy = lotD(hub[0], hub[1] - 10) > 0 ? hub[1] - 10 : hub[1], reach = (k) => { let d = 0; while (d < 130 && lotD(hub[0] + k * d, hy) > 0) d++; return d; }, wide = reach(-1) + reach(1), roomy = (l) => wide - 5 * l.r - 6 >= Math.min(20, wide * 0.4), line = some.find(roomy) || some[0], { sp, r, tree, runs } = line;
   const spots = []; for (const run of runs) { const L = (run.length - 1) * 0.4; if (L < r * 1.5) continue; for (let d = 0, i = 0; d <= L; i++) { const g = i % 6 > 3, q = g ? alt : sp, R = q.w / 2, p = run[Math.round(d / 0.4)]; spots.push({ p, i, sp: q, R, g }); d += g ? (i % 6 === 5 ? r + R : R * 2) * 0.92 : (i % 6 === 3 ? r + R : r * 1.72); } }
   spots.sort((p, q) => dist(p.p, hub) - dist(q.p, hub));
   const inward = (x, y, d) => { const e = 0.5, gx = lotD(x + e, y) - lotD(x - e, y), gy = lotD(x, y + e) - lotD(x, y - e), L = Math.hypot(gx, gy) || 1; return [x + gx / L * d, y + gy / L * d]; };
+  /* too narrow for a row on both sides: only the side with more of it by the patio, and the back */
+  const flank = (q) => inward(q.p[0], q.p[1], 1)[0] - q.p[0], by = (k) => spots.filter((q) => flank(q) * k > 0.7 && dist(q.p, hub) < 45).length, drop = roomy(line) ? 0 : by(1) >= by(-1) ? -1 : 1;
   let ever = 0;
-  for (const q of spots.slice(0, 40)) {
+  for (const q of spots.filter((z) => flank(z) * drop <= 0.7).slice(0, 40)) {
     if (ever >= 14) break;
     const c = inward(q.p[0], q.p[1], q.g ? q.R - r + (q.i % 2 ? 1.6 : 0) : q.i % 2 ? r * 0.5 : 0), s = settle(c[0], c[1], room(q.R, !q.g && tree), 4);
     if (!s) continue;
@@ -765,6 +769,10 @@ function applyStarters(st, kinds, opt) {
     else { [c.x, c.y] = Y.toPage([c.x, c.y]).map(r2); if (T[c.type].kind === 'box') c.rot = Math.round((((c.rot || 0) + Y.deg) % 360) * 10) / 10; }
     return c;
   });
+  /* sprinkler heads, valve boxes and lights stay where they are: say how many end up under new paving */
+  const buried = {};
+  for (const h of was) if (T[h.type].sys && !h.hidden && ['circle', 'box'].includes(T[h.type].kind)) { const P = items.find((i) => i.type === 'paveShape' && inPoly([h.x, h.y], shapePoly(i.pts, i.smooth))), t = T[h.type].sys === 'light' ? ['light', 'lights'] : T[h.type].kind === 'circle' ? ['sprinkler head', 'sprinkler heads'] : ['irrigation box', 'irrigation boxes']; if (P) { const B = (buried[P.sl] = buried[P.sl] || {}); (B[t[0]] = B[t[0]] || { n: 0, t }).n++; } }
+  for (const [k, B] of Object.entries(buried)) { const l = Object.values(B), c = l.reduce((q, w) => q + w.n, 0); notes.push({ k, t: `${STARTERS[k].name}: ${oneOf(l.map((w) => `${w.n} ${w.t[w.n === 1 ? 0 : 1]}`))} ${c === 1 ? 'is' : 'are'} under the new paving. Move ${c === 1 ? 'it' : 'them'}.` }); }
   /* a new bed goes under everything that stood there before, so that nothing disappears under its mulch */
   const old = new Set(st.items), flat = (i) => i.bg || ['lawn', 'lawnShape', 'ground'].includes(i.type);
   for (const it of items) {
@@ -828,7 +836,8 @@ function showStarters(want) {
   if (tool !== 'select') setTool('select');
   if (sel.length) select(null);
   const house = state.items.some((i) => i.type === 'building' && !i.gone), here = Object.keys(STARTERS).filter((k) => state.items.some((i) => i.sl === k)), no = house ? [] : ['front', 'patio'];
-  const free = Object.keys(STARTERS).filter((k) => !no.includes(k) && !here.includes(k)), refit = (showStarters.refit === state.pid ? ['front', 'patio'] : []).filter((k) => here.includes(k)), pick = { on: (want || (refit.length ? refit : free.slice(0, 1))).filter((k) => !no.includes(k)), style: showStarters.style || 'classic' };
+  /* the first tick: what the yard was started for, else the first that can be had */
+  const lead = state.wants.some((w) => w.t === BRIEFS.pollinator.wants[0]) ? 'pollinator' : '', free = Object.keys(STARTERS).filter((k) => !no.includes(k) && !here.includes(k)).sort((a, b) => (b === lead) - (a === lead)), refit = (showStarters.refit === state.pid ? ['front', 'patio'] : []).filter((k) => here.includes(k)), pick = { on: (want || (refit.length ? refit : free.slice(0, 1))).filter((k) => !no.includes(k)), style: showStarters.style || 'classic' };
   openDialog(`<div class="proj stdlg"><div class="projmain"><h3>Starter layout</h3><div class="pjpane" id="stPane">${starterPicks(pick.on, pick.style, no, here)}</div>
       <div class="pjnav"><button type="button" class="btn gold" id="stAdd">Add to plan</button><button type="button" class="btn dark" data-close>Cancel</button></div></div>
     <div class="projview"><div class="pjsheet" id="stSheet" role="img" aria-label="Your plan with the layout"></div><p class="pjfacts" id="stFacts" aria-live="polite"></p><ul class="pjnotes" id="stNotes" aria-live="polite"></ul></div></div>`);

@@ -77,7 +77,7 @@ function ways(s, c) {
 
 (async () => {
   const b = await chromium.launch();
-  await Promise.all([setupPart(b), dialogPart(b), fitPart(b, 0), fitPart(b, 1), nativePart(b), editPart(b), smallPart(b), labPart(b), wayPart(b), carryPart(b), refitPart(b)]);
+  await Promise.all([setupPart(b), dialogPart(b), fitPart(b, 0), fitPart(b, 1), nativePart(b), editPart(b), smallPart(b), labPart(b), wayPart(b), carryPart(b), refitPart(b), rulesPart(b)]);
   ok(!errs.length, errs.length ? 'console errors: ' + errs.slice(0, 4).join(' | ') : 'no console errors');
   ok(!reqs.length, reqs.length ? 'network requests: ' + reqs.slice(0, 3).join(' ') : 'no network requests');
   await b.close();
@@ -321,6 +321,30 @@ async function carryPart(b) {
   for (const d of [bare, full]) Object.assign(d.items.find((i) => i.id === bed.id), { sp: 'hesd' }); bare.items = bare.items.filter((i) => !on.has(i.id)); for (const d of [bare, full]) d.items = d.items.filter((i) => d.items.length && (i.id === bed.id || i.sl !== 'front') );
   const qty = []; for (const d of [full, bare]) { await p.setInputFiles('#fileIn', { name: 'm.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(d)) }); await p.waitForTimeout(500); await p.click('[data-pane="pSched"]'); await p.waitForTimeout(250); qty.push(+(await p.$$eval('#sched tr, #sched li, #sched .row', (l) => { const e = l.find((x) => /Hemerocallis/.test(x.textContent)); return e ? (e.textContent.match(/(\d+)\s*$/) || e.textContent.match(/(\d+)(?!.*\d)/) || [0, 0])[1] : 0; }))); }
   ok(qty[0] > 0 && qty[0] < qty[1] * 0.85, `a plant added to such a bed fills only the open mulch (${qty[0]} instead of ${qty[1]})`);
+  await p.context().close();
+}
+
+/* the front door without a front walk, privacy planting on a narrow lot, sprinklers under a new patio, the first tick for a pollinator garden */
+async function rulesPart(b) {
+  const p = await open(b, 1280, 800), bad = [];
+  for (const house of ['rect', 'L', 'T']) {
+    await p.setup(); await p.step(2); await p.click(`[data-tile="${house}"]`); await p.step(3); await p.selectOption('[data-pj="fwalk"]', ''); await p.click('#pjPane .tile:has([data-starter="front"])'); await p.waitForTimeout(400); await p.click('#pjNext'); await p.waitForTimeout(500);
+    const s = await p.st(), w = ways(s, 1.25), h = s.items.find((i) => i.type === 'building' && (i.doors || []).some((d) => d.k === 'door')), d = h.doors.find((q) => q.k === 'door'), a = h.pts[d.e], c = h.pts[(d.e + 1) % h.pts.length], x = a[0] + (c[0] - a[0]) * d.t, y = a[1] + (c[1] - a[1]) * d.t, m = middle(h.pts);
+    const lawn = w.all((u, v) => v > Math.max(...h.pts.map((q) => q[1])) + 12); if (s.items.some((i) => i.type === 'path') || ![...w.at(x, y + (y > m[1] ? 3 : -3), 1.6)].some((k) => lawn.has(k) && w.size[k] > 300)) bad.push(house);
+  }
+  ok(!bad.length, 'without a front walk the front bed leaves a way out of the front door' + (bad.length ? ': closed in for ' + bad.join(', ') : ''));
+  /* an ordinary city lot: planting along the lines, and still a back yard */
+  await p.setup(); await p.step(1); await p.fill('[data-lot="w"]', '50'); await p.fill('[data-lot="d"]', '120'); await p.step(2); await p.fill('[data-house="w"]', '34'); await p.fill('[data-house="d"]', '38'); await p.selectOption('[data-pj="garage"]', 'none'); await p.step(3); await p.click('#pjPane .tile:has([data-starter="privacy"])'); await p.waitForTimeout(400); await p.click('#pjNext'); await p.waitForTimeout(500);
+  const n = await p.st(), top = Math.min(...n.items.find((i) => i.type === 'building').pts.map((q) => q[1])), planted = n.items.filter((i) => i.sl && i.type === 'bedShape' && !i.drift).reduce((q, i) => q + sizeOf(outline(i)), 0), share = planted / (50 * top);
+  const ever = n.items.filter((i) => i.sl && /etree|bshrub/.test(i.type)).length; ok(ever >= 3 && share > 0.15 && share < 0.55, `privacy planting on a 50 ft lot leaves a lawn: ${ever} evergreens, and beds on ${Math.round(share * 100)}% of the back yard`);
+  /* sprinklers and lights that end up under a new patio are named */
+  await p.setup(); await p.click('#pjCreate'); await p.waitForTimeout(400); const s = await p.st(), wall = Math.min(...s.items.filter((i) => i.type === 'building').flatMap((i) => i.pts.map((q) => q[1])));
+  for (let x = 20; x <= 64; x += 6) s.items.push({ id: 'sp' + x, type: 'spray', x, y: wall - 9, r: 12, arc: 360, dir: 0, ex: true }); s.items.push({ id: 'pl1', type: 'plight', x: 38, y: wall - 6, w: 1, h: 1, r: 5, rot: 0, ex: true });
+  await p.setInputFiles('#fileIn', { name: 'irr.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(s)) }); await p.waitForTimeout(500); await p.starter(); for (const k of KINDS) if (await p.isChecked(`[data-starter="${k}"]`) !== (k === 'patio')) await p.click(`#dlg .tile:has([data-starter="${k}"])`); await p.waitForTimeout(500);
+  const note = await p.textContent('#stNotes'); ok(/Patio garden: \d sprinkler heads? .*(is|are) under the new paving\. Move (it|them)\./.test(note), 'the dialog says which sprinklers and lights end up under the new patio: ' + note); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  /* a design started as a pollinator garden */
+  await p.click('#bNew'); await p.click('[data-new="custom"]'); await p.selectOption('#nfKind', 'pollinator'); await p.waitForTimeout(150); await p.click('#nfCreate'); await p.waitForTimeout(500); await p.starter(); await p.waitForTimeout(400);
+  const on = await p.$$eval('#dlg [data-starter]:checked', (l) => l.map((e) => e.dataset.starter).join()); ok(on === 'pollinator', `a pollinator garden opens the dialog with the pollinator layout ticked (${on})`);
   await p.context().close();
 }
 

@@ -2216,7 +2216,7 @@ function setBackground(pick) {
   if (!view.design) { view.design = true; $('tDesign').checked = true; }
   const next = { id: it ? it.id : uid(), type: turf ? 'lawnShape' : 'ground', pts, smooth: false, bg: true };
   if (turf) { next.sp = turf.id; curSp.lawnShape = turf.id; } else next.finish = pick;
-  if (it) { for (const k of ['label', 'op', 'hidden']) if (it[k] !== undefined && k !== 'hidden') next[k] = it[k]; state.items[state.items.indexOf(it)] = next; } else state.items.unshift(next);
+  if (it) { for (const k of ['label', 'op', 'hidden']) if (it[k] !== undefined && k !== 'hidden') next[k] = it[k]; if (it.ex && turf && it.type === 'lawnShape') next.ex = true; state.items[state.items.indexOf(it)] = next; } else state.items.unshift(next);
   if (tool !== 'select') setTool('select');
   renderPlan(); renderProps(); commit('Yard background: ' + bgName(next).toLowerCase());
   return next;

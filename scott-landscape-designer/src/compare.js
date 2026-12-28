@@ -55,7 +55,7 @@ function compareItems(side, ground) {
   return (g ? [g] : []).concat(all.filter((i) => !i.bg && isOld(i) && (!i.hidden || i.gone)).map((i) => (i.hidden ? Object.assign({}, i, { hidden: false }) : i)));
 }
 /* what the design adds or takes away */
-const compareNew = () => compareItems('after').filter((i) => canBeOld(i) && !isOld(i) && (!i.bg || (i.type === 'ground' && i.finish !== 'soil'))).concat(state.items.filter((i) => i.gone));
+const compareNew = () => compareItems('after').filter((i) => canBeOld(i) && !isOld(i) && (!i.bg || (i.type === 'ground' ? i.finish !== 'soil' : ['soil', 'paper'].includes(state.before)))).concat(state.items.filter((i) => i.gone));
 /* one side as SVG in feet. Its clip paths and masks get names of their own: the plan underneath has the same ones. */
 function compareMarkup(side, ground, u) {
   const keep = [SUN_MODE, view.sun, view.night];
