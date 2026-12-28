@@ -60,6 +60,7 @@ const LINE_ICO = {
   hand: '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11"/><path d="M11 10.5V4.5a1.5 1.5 0 0 1 3 0V11"/><path d="M14 10.5V6a1.5 1.5 0 0 1 3 0v6"/><path d="M8 12.5 6.6 11a1.6 1.6 0 0 0-2.3 2.2L8 18c1.5 2 3 3 5.5 3H14a5 5 0 0 0 5-5v-4.5a1.5 1.5 0 0 0-3 0"/>',
   label: '<path d="M5 6V4h14v2"/><path d="M12 4v16"/><path d="M9 20h6"/>',
   measure: '<path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/>',
+  lotline: '<path d="M4 7 17 4l3 13-11 3z" stroke-dasharray="3 2"/><circle cx="4" cy="7" r="1.6"/><circle cx="17" cy="4" r="1.6"/>',
   lotedit: '<path d="M4 6 18 4l2 13-12 3z" stroke-dasharray="3 2"/><circle cx="4" cy="6" r="1.6"/><circle cx="18" cy="4" r="1.6"/><circle cx="20" cy="17" r="1.6"/><circle cx="8" cy="20" r="1.6"/>',
   imgscale: '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M6 15 18 9"/><circle cx="6" cy="15" r="1.5"/><circle cx="18" cy="9" r="1.5"/>',
   buildlib: '<path d="M3 20h18"/><path d="M5 20V9l7-5 7 5v11"/><path d="M9 20v-6h6v6"/>',
@@ -99,6 +100,7 @@ const RAIL = [
 ];
 
 /* ------------------------------------------------------------------ state */
+const FAR = 2000, BIG = 600;       // lots go up to 2,000 ft a side; a single rectangle up to 600 ft
 let idSeq = 0;
 const uid = () => 'i' + Date.now().toString(36) + (idSeq++).toString(36) + Math.floor(Math.random() * 1296).toString(36);
 const scottWants = () => WANTS.map((t) => ({ t, d: false }));
@@ -120,11 +122,8 @@ const projName = () => (isScott() ? 'Scott Residence' : (state.site.name || 'My 
 const clientName = () => (isScott() ? 'The Scott family' : (state.site.client || ''));
 function fitRect() {
   if (isScott()) return FIT;
-  const st = state.site, m = 6, sw = 16, L = lot();
-  let x = L.x1 - m, y = L.y1 - m, x2 = L.x2 + m, y2 = L.y2 + m;
-  if (st.street === 'bottom') y2 = L.y2 + sw; if (st.street === 'top') y = L.y1 - sw;
-  if (st.street === 'left') x = L.x1 - sw; if (st.street === 'right') x2 = L.x2 + sw;
-  return { x, y, w: x2 - x, h: y2 - y };
+  const L = lot(), room = streetRoom(state.site), x = L.x1 - room.left, y = L.y1 - room.top;
+  return { x, y, w: L.x2 + room.right - x, h: L.y2 + room.bottom - y };
 }
 /* what prints in the title block and sheet header. The Scott lab has defaults; an own-yard design prints only what the student typed */
 const LAB_TITLE = { project: 'Scott Residence', client: 'The Scott family', company: 'AGPS 1024 · Arkansas Tech University' };
@@ -147,7 +146,7 @@ function setTitleField(k, v) {
 function wantList() { if (!Array.isArray(state.wants)) state.wants = []; return state.wants; }
 function buildingPolys() {
   const b = isScott() ? [{ poly: HOUSE, name: 'house' }, { poly: GARAGE, name: 'garage' }] : [];
-  for (const it of state.items) if (it.type === 'building' && !it.hidden) b.push({ poly: it.pts, name: it.label ? it.label.toLowerCase() : 'building', id: it.id });
+  for (const it of state.items) if (it.type === 'building' && !it.hidden) b.push({ poly: it.pts, name: it.label ? it.label.toLowerCase() : 'building', id: it.id, floors: it.floors || 1 });
   return b;
 }
 let state = blankState();
@@ -252,7 +251,7 @@ function flushProj() {
 function autosave(s, now) {
   const text = fullText(s);
   try { localStorage.setItem(STORE_KEY, text); } catch (e) { storageFull(e); }
-  projPending = { pid: state.pid, text, entry: { name: projName(), kind: isScott() ? 'scott' : 'custom', t: Date.now(), n: state.items.length, by: state.meta.name || '' } };
+  projPending = { pid: state.pid, text, entry: { name: projName(), kind: isScott() ? 'scott' : state.site.pro ? 'pro' : 'custom', t: Date.now(), n: state.items.length, by: state.meta.name || '' } };
   if (now) flushProj(); else { clearTimeout(projTimer); projTimer = setTimeout(flushProj, 700); }
 }
 /* nothing typed or drawn is lost if the tab is closed or put in the background mid-edit */
@@ -290,6 +289,7 @@ function cleanState(raw) {
       try { st.site.lotPts = r.lotPts.map((q) => [numOr(q[0], -2000, 4000), numOr(q[1], -2000, 4000)]); } catch (e) { /* keep the rectangle */ }
     }
     if (SCALES.includes(+r.scale)) st.site.scale = +r.scale;
+    cleanSite(st.site, r);
     const im = r.img;
     if (im && typeof im === 'object' && typeof im.src === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(im.src) && im.src.length < 6e6) {
       try { st.site.img = { src: im.src, x: numOr(im.x, -2000, 4000), y: numOr(im.y, -2000, 4000), w: numOr(im.w, 1, 6000), h: numOr(im.h, 1, 6000), op: numOr(im.op, 0.05, 1, 0.6) }; } catch (e) { /* drop a broken image */ }
@@ -304,7 +304,7 @@ function cleanState(raw) {
     const where = `Item ${i + 1}`;
     if (!r || typeof r !== 'object') throw new Error(`${where} in the file is damaged.`);
     const t = T[r.type];
-    if (!t) throw new Error(`${where} has a type this tool doesn't know ("${String(r.type).slice(0, 30)}").`);
+    if (!t || r.type === 'lotline') throw new Error(`${where} has a type this tool doesn't know ("${String(r.type).slice(0, 30)}").`);
     let id = typeof r.id === 'string' && r.id ? r.id.slice(0, 40) : uid();
     if (seen.has(id)) id = uid();
     seen.add(id);
@@ -313,19 +313,22 @@ function cleanState(raw) {
       if (t.kind === 'line' || t.kind === 'shape') {
         const min = t.kind === 'shape' ? 3 : 2;
         if (!Array.isArray(r.pts) || r.pts.length < min || r.pts.length > 500) throw 0;
-        it.pts = r.pts.map((p) => { if (!Array.isArray(p)) throw 0; return [numOr(p[0], -200, 300), numOr(p[1], -200, 300)]; });
+        it.pts = r.pts.map((p) => { if (!Array.isArray(p)) throw 0; return [numOr(p[0], -FAR, 2 * FAR), numOr(p[1], -FAR, 2 * FAR)]; });
         if (r.type === 'path') it.width = numOr(r.width, 1, 30, 4);
         if (r.type === 'stream') { it.width = numOr(r.width, 1, 20, 3); it.smooth = r.smooth === undefined ? true : !!r.smooth; }
         if (t.kind === 'shape') it.smooth = r.smooth === undefined ? !!t.d.smooth : !!r.smooth;
       } else {
-        it.x = numOr(r.x, -200, 300); it.y = numOr(r.y, -200, 300);
+        it.x = numOr(r.x, -FAR, 2 * FAR); it.y = numOr(r.y, -FAR, 2 * FAR);
         if (t.kind === 'circle') it.r = numOr(r.r, 0.25, 60, t.d.r);
-        if (t.kind === 'box') { it.w = numOr(r.w, 1, 200, t.d.w); it.h = numOr(r.h, 1, 200, t.d.h); it.rot = numOr(r.rot, -360, 360, 0); }
+        if (t.kind === 'box') { it.w = numOr(r.w, 1, BIG, t.d.w); it.h = numOr(r.h, 1, BIG, t.d.h); it.rot = numOr(r.rot, -360, 360, 0); }
         if (t.kind === 'text') { it.text = typeof r.text === 'string' ? r.text.slice(0, 200) : 'Label'; it.size = numOr(r.size, 0.5, 20, 2); }
       }
     } catch (e) { throw new Error(`${where} (${t.name.toLowerCase()}) has a missing or bad position or size.`); }
     if (typeof r.label === 'string' && r.label && t.kind !== 'text') it.label = r.label.slice(0, 120);
     if (r.type === 'bubble') it.zone = ZONES[r.zone] ? r.zone : 'private';
+    if (r.type === 'building') cleanBuilding(it, r);
+    if (typeof r.nm === 'string' && r.nm) it.nm = r.nm.slice(0, 40);
+    if (r.ex === true) it.ex = true;
     if (r.type === 'patio' || r.type === 'paveShape') it.finish = FINISHES[r.finish] ? r.finish : t.d.finish;
     if (r.type === 'ground') it.finish = GROUNDS[r.finish] ? r.finish : 'mulch';
     if (r.bg === true && (r.type === 'ground' || r.type === 'lawnShape') && !st.items.some((i) => i.bg)) it.bg = true;
@@ -387,6 +390,7 @@ css.textContent = `
 .dlg .fmt .btn{flex-direction:column;justify-content:center;min-height:60px;text-align:center;font-size:13px}
 .dlg .fmt .btn small{font-weight:400;color:var(--muted);font-size:12px}
 .dlg .fmt .btn.gold small{color:#3D3300}
+.dlg .newpick .btn{padding:10px 8px;gap:4px}
 .dlg .preview{background:#1A1B19;border:1px solid #000;padding:12px;border-radius:2px;margin-bottom:10px}
 .dlg .preview img{max-height:46vh;background:#fff;margin:0 auto}
 .dlg .keys{display:grid;grid-template-columns:1fr 1fr;gap:4px 24px}
@@ -667,19 +671,8 @@ function houseNotes() {
   return lab(54.5, 58.9, '2-STORY', 1) + lab(51.5, 77.4, 'FRONT DOOR', 0.85) + lab(53.5, 40.6, 'BACK DOOR', 0.85) + lab(68.5, 45.6, 'SLIDING DOORS', 0.85) + lab(80.2, 51.8, 'A/C', 0.85) + lab(71, 76.3, 'GAS', 0.75);
 }
 function customBase(o) {
-  const st = state.site, L = lot();
-  let s = '';
-  const sw = 9, g = '#E6E7E2';
-  const band = { bottom: [L.x1 - 4, L.y2 + 2, L.x2 - L.x1 + 8, sw], top: [L.x1 - 4, L.y1 - 2 - sw, L.x2 - L.x1 + 8, sw], left: [L.x1 - 2 - sw, L.y1 - 4, sw, L.y2 - L.y1 + 8], right: [L.x2 + 2, L.y1 - 4, sw, L.y2 - L.y1 + 8] }[st.street];
-  if (band) {
-    const [x, y, w, h] = band, vert = st.street === 'left' || st.street === 'right';
-    s += `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${g}"/>`;
-    s += vert ? `<path d="M${n(st.street === 'left' ? x + w : x)},${n(y)}V${n(y + h)}" stroke="${INK}" stroke-width="0.17"/>` : `<path d="M${n(x)},${n(st.street === 'top' ? y + h : y)}H${n(x + w)}" stroke="${INK}" stroke-width="0.17"/>`;
-    const name = esc((st.streetName || 'STREET').toUpperCase());
-    s += `<text x="${n(x + w / 2)}" y="${n(y + h / 2)}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="2.1" letter-spacing="0.3em" fill="${INK}"${vert ? ` transform="rotate(-90 ${n(x + w / 2)} ${n(y + h / 2)})"` : ''}>${name}</text>`;
-  }
-  s += `<path d="${ptsD(L.poly)}Z" fill="none" stroke="${INK}" stroke-width="0.19" stroke-dasharray="2.7 0.5 0.4 0.5 0.4 0.5" stroke-linejoin="round"/>`;
-  return s;
+  const yet = state.site.lotk && state.site.lotk.k === 'own' && !state.site.lotPts;   // the property line is still to be drawn
+  return roadMarkup(o) + `<path d="${ptsD(lotPoly())}Z" fill="none" stroke="${INK}" stroke-width="0.19"${yet ? ' stroke-opacity="0.35" stroke-dasharray="1.2 1.2"' : ' stroke-dasharray="2.7 0.5 0.4 0.5 0.4 0.5"'} stroke-linejoin="round"/>`;
 }
 function northArrow(x, y, size) {
   const st = arrowStyle();
@@ -696,18 +689,15 @@ function customSite() {
   const ftl = (v) => `${Math.floor(v)}'-${Math.round((v % 1) * 12)}"`;
   const sw = state.site.street;
   if (state.site.lotPts) {
-    const P = L.poly, N = P.length, cx = P.reduce((a, q) => a + q[0], 0) / N, cy = P.reduce((a, q) => a + q[1], 0) / N;
+    /* each side's length, outside the line; along a street it goes inside, clear of the sidewalk and the curb */
+    const on = streetSides(state.site, L.poly);
     let t = '';
-    for (let i = 0; i < N; i++) {
-      const a = P[i], b = P[(i + 1) % N], len = dist(a, b);
-      if (len < 2) continue;
-      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-      let nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len;
-      if ((mx - cx) * nx + (my - cy) * ny < 0) { nx = -nx; ny = -ny; }
-      let ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+    for (const e of lotSides(L.poly)) {
+      if (e.len < 2) continue;
+      let ang = e.ang * 180 / Math.PI;
       if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
-      const tx = mx + nx * 1.6, ty = my + ny * 1.6;
-      t += `<text x="${n(tx)}" y="${n(ty)}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-size="1.4" font-weight="500" fill="${INK}" paint-order="stroke" stroke="#fff" stroke-width="0.7" transform="rotate(${n(ang)} ${n(tx)} ${n(ty)})">${ftl(len)}</text>`;
+      const k = on[L.poly.findIndex((q) => dist(q, e.a) < 0.01)] ? -1.6 : 1.6, tx = e.mid[0] + e.out[0] * k, ty = e.mid[1] + e.out[1] * k;
+      t += `<text x="${n(tx)}" y="${n(ty)}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-size="1.4" font-weight="500" fill="${INK}" paint-order="stroke" stroke="#fff" stroke-width="0.7" transform="rotate(${n(ang)} ${n(tx)} ${n(ty)})">${e.r ? `R ${ftl(e.r)}` : ftl(e.len)}</text>`;
     }
     return t + northArrow(L.x2 - 4, L.y1 + 5, 2.4);
   }
@@ -754,6 +744,10 @@ function renderBase() {
   const t = esc(projName());
   document.querySelector('header.top h1').innerHTML = `Verdant Studio<span>${t}</span>`;
   document.title = `${projName()} · Verdant Studio`;
+  const pro = !isScott() && !!state.site.pro;
+  $('fSection').parentElement.hidden = pro;
+  $('bExport').querySelector('.bl').textContent = pro ? 'Export plan' : 'Export to turn in';
+  $('sbScale').textContent = `1 in = ${sheetFrame().scale} ft on 11×17`;
 }
 
 /* ------------------------------------------------------------------ rendering */
@@ -892,10 +886,15 @@ function renderOverlay() {
       const P = one.pts, N = P.length, segs = t.kind === 'shape' ? N : N - 1;
       for (let i = 0; i < segs; i++) { const a = P[i], b = P[(i + 1) % N]; s += handle((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 'm' + i, k, '#2C7BC0', 3.5); }
       P.forEach((p, i) => { s += handle(p[0], p[1], 'v' + i, k, '#fff', 5.5); });
+      if (one.type === 'building') (one.doors || []).forEach((d, i) => { const q = doorAt(one, d); s += handle(q.x, q.y, 'd' + i, k, '#FFCE00', 5); });
     }
   }
   if (hover && T[tool] && T[tool].kind !== 'line' && T[tool].kind !== 'shape' && !draft) {
     s += `<g opacity="0.55" pointer-events="none">${drawItem(newItem(tool, hover), drawOpts({ tags: false }))}</g>`;
+  }
+  if (hover && !draft && tool === 'building' && toolPreset.building && toolPreset.building.plan) {
+    const pl = housePlan(toolPreset.building.plan), at = view.snap ? hover.map((v) => Math.round(v * 2) / 2) : hover;
+    s += `<g opacity="0.55" pointer-events="none">${drawItem(Object.assign({ id: 'ghost', type: 'building', pts: houseOutline(pl).map((q) => [at[0] + q[0] - pl.w / 2, at[1] + q[1] - pl.d / 2]) }, toolPreset.building.more || {}), drawOpts({ tags: false }))}</g>`;
   }
   if (draft) {
     const pts = draft.pts.concat(hover ? [hover] : []);
@@ -932,9 +931,10 @@ function renderOverlay() {
 }
 function nameOf(it) {
   if (it.bg) return 'Yard background: ' + bgName(it);
-  const sp = spOf(it), base = sp && T[it.type].plant ? sp.cn : it.type === 'trellis' ? TRELLIS[trellisStyle(it)].name.replace(/ \(.*\)$/, '') : it.type === 'marker' ? `Tour station ${it.num || 1}` : T[it.type].name;
+  const sp = spOf(it), base = it.nm ? it.nm : sp && T[it.type].plant ? sp.cn : it.type === 'trellis' ? TRELLIS[trellisStyle(it)].name.replace(/ \(.*\)$/, '') : it.type === 'marker' ? `Tour station ${it.num || 1}` : T[it.type].name;
+  if (it.label && it.type === 'building') return it.label === it.label.toUpperCase() ? it.label[0] + it.label.slice(1).toLowerCase() : it.label;
   if (it.label) return `${base} “${it.label}”`;
-  if (it.type === 'marker') return base;
+  if (it.type === 'marker' || it.nm) return base;
   const same = state.items.filter((i) => i.type === it.type && (i.sp || '') === (it.sp || ''));
   return same.length > 1 ? `${base} ${same.indexOf(it) + 1}` : base;
 }
@@ -1000,6 +1000,8 @@ function hintFor(tl) {
   if (tl === 'select') return touch ? 'Tap to select. Drag to pan, pinch to zoom.' : 'Click to select, Shift-click to add more, drag empty space to box-select. Alt-drag copies. Right-click for more.';
   if (tl === 'hand') return 'Drag to move around the plan.';
   if (tl === 'measure') return 'Drag between two points to measure the distance in feet.';
+  if (tl === 'lotline') return `${click} each corner of the property line in order. ${click} the first corner again${touch ? '' : ', or double-click,'} to finish.`;
+  if (tl === 'building' && toolPreset.building && toolPreset.building.plan) return `${click} the plan where the middle of the building goes. Then set its size, roof and doors under Properties.`;
   if (tl === 'lotedit') return 'Drag the white corners to reshape the property line. Drag a blue dot to add a corner; Alt-click a corner to remove it. Esc or Done when finished.';
   if (tl === 'imgscale') return 'Drag along something on the image whose length you know, like a lot line or a house wall. Then type its real length.';
   if (tl === 'label') return `${click} where the label should go, then type it in Properties.`;
@@ -1017,7 +1019,7 @@ function hintFor(tl) {
 }
 function setTool(tl, keepPreset) {
   if (draft && tl !== tool) finishDraft();
-  if (!keepPreset) for (const k of ['annual', 'perennial', 'groundcover', 'bedShape']) delete toolPreset[k];   // a ready-made plot from the Garden tab is placed once; after that the bed tools start plain again
+  if (!keepPreset) for (const k of ['annual', 'perennial', 'groundcover', 'bedShape', 'building']) delete toolPreset[k];   // a ready-made plot from the Garden tab is placed once; after that the bed tools start plain again
   tool = tl;
   if (tl !== 'measure') measure = null;
   if (T[tl]) {
@@ -1284,12 +1286,13 @@ function renderProps() {
       plantOptions(cats, it.sp);
     h += fld(it.type.startsWith('lawn') ? 'Grass' : 'Plant', `<select data-f="sp" aria-label="Plant"${dis}>${opts}</select>`);
   }
-  if (t.kind === 'circle') h += `<div class="row3">${t.sys ? fld('Throw ft', numIn('throw', it.r, 3, 60, 1, 'Throw radius in feet')) : fld(it.type === 'birdbath' ? 'Size ft' : 'Spread ft', numIn('spread', it.r * 2, 0.5, 120, 0.5, 'Spread in feet'))}${fld('X ft', numIn('x', it.x, -50, 150, 0.5, 'X position'))}${fld('Y ft', numIn('y', it.y, -50, 150, 0.5, 'Y position'))}</div>`;
+  if (t.kind === 'circle') h += `<div class="row3">${t.sys ? fld('Throw ft', numIn('throw', it.r, 3, 60, 1, 'Throw radius in feet')) : fld(it.type === 'birdbath' ? 'Size ft' : 'Spread ft', numIn('spread', it.r * 2, 0.5, 120, 0.5, 'Spread in feet'))}${fld('X ft', numIn('x', it.x, -FAR, 2 * FAR, 0.5, 'X position'))}${fld('Y ft', numIn('y', it.y, -FAR, 2 * FAR, 0.5, 'Y position'))}</div>`;
   if (t.kind === 'box') {
-    h += `<div class="row3">${fld('Width ft', numIn('w', it.w, 1, 200, 0.5, 'Width in feet'))}${fld('Length ft', numIn('h', it.h, 1, 200, 0.5, 'Length in feet'))}${fld('Rotate °', numIn('rot', it.rot || 0, -360, 360, 5, 'Rotation in degrees'))}</div>`;
-    h += `<div class="row2">${fld('X ft', numIn('x', it.x, -50, 150, 0.5, 'X position'))}${fld('Y ft', numIn('y', it.y, -50, 150, 0.5, 'Y position'))}</div>`;
+    h += `<div class="row3">${fld('Width ft', numIn('w', it.w, 1, BIG, 0.5, 'Width in feet'))}${fld('Length ft', numIn('h', it.h, 1, BIG, 0.5, 'Length in feet'))}${fld('Rotate °', numIn('rot', it.rot || 0, -360, 360, 5, 'Rotation in degrees'))}</div>`;
+    h += `<div class="row2">${fld('X ft', numIn('x', it.x, -FAR, 2 * FAR, 0.5, 'X position'))}${fld('Y ft', numIn('y', it.y, -FAR, 2 * FAR, 0.5, 'Y position'))}</div>`;
   }
   if (FREEFORM[it.type]) h += `<div class="btnrow" style="margin-bottom:10px"><button type="button" class="btn" data-act="freeform"${dis}>Make freeform (drag corners to any shape)</button></div>`;
+  if (it.type === 'building' && !it.smooth) h += buildingProps(it, dis);
   if (t.kind === 'shape' && !it.bg) h += `<label class="check" style="margin-bottom:8px"><input type="checkbox" data-f="smooth" ${it.smooth ? 'checked' : ''}${dis}> Smooth curved edge</label><p class="muted" style="margin-bottom:8px">${Math.round(areaOf(it))} sq ft · ${polyLen(shapePoly(it.pts, it.smooth), true).toFixed(0)} ft of edging. Drag the white dots to reshape; drag a blue dot to add a point; Alt-click a point to remove it.</p>`;
   if (it.type === 'bubble') h += fld('Zone', `<select data-f="zone" aria-label="Zone"${dis}>${Object.entries(ZONES).map(([k, z]) => `<option value="${k}" ${it.zone === k ? 'selected' : ''}>${z.name}</option>`).join('')}</select>`);
   if (it.type === 'patio' || it.type === 'paveShape') h += fld('Surface', `<select data-f="finish" aria-label="Surface"${dis}>${Object.entries(FINISHES).map(([k, z]) => `<option value="${k}" ${(it.finish || t.d.finish) === k ? 'selected' : ''}>${z}</option>`).join('')}</select>`);
@@ -1336,6 +1339,7 @@ function renderProps() {
   if (t.kind === 'text') { h += fld('Text', `<input type="text" data-f="text" value="${esc(it.text || '')}" maxlength="200" aria-label="Label text"${dis}>`); h += fld('Text size ft', numIn('size', it.size, 0.5, 20, 0.25, 'Text size')); }
   else if (!t.note) h += fld(it.type === 'bubble' ? 'Label (blank shows the zone)' : 'Label', `<input type="text" data-f="label" value="${esc(it.label || '')}" placeholder="${t.tree ? 'e.g. Shade for patio' : 'Optional'}" maxlength="120" aria-label="Label"${dis}>`);
   h += `<div class="field"><label>Opacity ${Math.round((it.op ?? 1) * 100)}%${T[it.type].tree ? ' · lower it to see what is under the canopy' : ''}</label><input type="range" data-f="op" min="10" max="100" step="5" value="${Math.round((it.op ?? 1) * 100)}" aria-label="Opacity"${dis} style="height:auto;padding:0"></div>`;
+  if (layerOf(it) === 'design' && !t.note && t.kind !== 'text') h += `<label class="check" style="margin:2px 0 0"><input type="checkbox" data-f="exist" ${it.ex ? 'checked' : ''}${dis}> Already on the site (leave it out of the schedule and the cost)</label>`;
   h += `<label class="check" style="margin:2px 0 10px"><input type="checkbox" data-f="locked" ${it.locked ? 'checked' : ''}> Lock (can't be moved or changed)</label>`;
   h += `<div class="btnrow"><button type="button" class="btn" data-act="dup">Duplicate</button><button type="button" class="btn" data-act="fwd" title="Bring forward (Ctrl+])">Forward</button><button type="button" class="btn" data-act="bwd" title="Send backward (Ctrl+[)">Backward</button><button type="button" class="btn" data-act="front" title="Bring to front (Ctrl+Shift+])">To front</button><button type="button" class="btn" data-act="back" title="Send to back (Ctrl+Shift+[)">To back</button><button type="button" class="btn danger" data-act="del"${dis}>Delete</button></div>`;
   P.innerHTML = h;
@@ -1349,6 +1353,7 @@ function syncPropsValues() {
   if (k === 'circle') { set('spread', it.r * 2); set('throw', it.r); set('x', it.x); set('y', it.y); }
   if (k === 'box') { set('w', it.w); set('h', it.h); set('rot', it.rot || 0); set('x', it.x); set('y', it.y); }
 }
+for (const ev of ['input', 'change', 'click']) $('props').addEventListener(ev, buildingEvent);
 $('props').addEventListener('input', (e) => {
   const f = e.target.dataset.f, it = single();
   if (!f || !it || it.locked) return;
@@ -1356,10 +1361,10 @@ $('props').addEventListener('input', (e) => {
   switch (f) {
     case 'spread': if (ok) it.r = clamp(num / 2, 0.25, 60); break;
     case 'throw': if (ok) it.r = clamp(num, 3, 60); break;
-    case 'x': if (ok) it.x = clamp(num, -50, 150); break;
-    case 'y': if (ok) it.y = clamp(num, -50, 150); break;
-    case 'w': if (ok) it.w = clamp(num, 1, 200); break;
-    case 'h': if (ok) it.h = clamp(num, 1, 200); break;
+    case 'x': if (ok) it.x = clamp(num, -FAR, 2 * FAR); break;
+    case 'y': if (ok) it.y = clamp(num, -FAR, 2 * FAR); break;
+    case 'w': if (ok) it.w = clamp(num, 1, BIG); break;
+    case 'h': if (ok) it.h = clamp(num, 1, BIG); break;
     case 'rot': if (ok) it.rot = num % 360; break;
     case 'width': if (ok) it.width = clamp(num, 1, 30); break;
     case 'size': if (ok) it.size = clamp(num, 0.5, 20); break;
@@ -1382,6 +1387,7 @@ $('props').addEventListener('change', (e) => {
   const f = e.target.dataset.f, it = single();
   if (!f || !it) return;
   const v = e.target.value;
+  if (f === 'exist') { if (e.target.checked) it.ex = true; else delete it.ex; renderProps(); commit(it.ex ? 'Mark as already on the site' : 'Mark as new'); return; }
   if (f === 'locked') { if (e.target.checked) it.locked = true; else delete it.locked; renderProps(); renderPlan(); commit(it.locked ? 'Lock' : 'Unlock'); return; }
   if (it.locked) return;
   if (f === 'bgpick') { pickBackground(e.target.value); return; }
@@ -1682,8 +1688,10 @@ function finishDraft() {
   if (!d) return;
   const t = T[d.type], min = t.kind === 'shape' ? 3 : 2;
   if (d.pts.length < min) { renderOverlay(); $('hint').textContent = hintFor(tool); toast(`Needs at least ${min} points`); return; }
+  if (d.type === 'lotline') { setLotLine(d.pts); return; }
   const it = newItem(d.type, null);
   it.pts = d.pts;
+  if (it.type === 'building') buildingDrawn(it);
   proNewLine(it);
   addItem(it);
   sel = [it.id];
@@ -1730,8 +1738,8 @@ svg.addEventListener('pointerdown', (e) => {
     if (hEl && one && !one.locked) {
       const h = hEl.getAttribute('data-h');
       if (h[0] === 'v' && e.altKey) { removeVertex(one, +h.slice(1)); return; }
-      if (h[0] === 'm') { const i = +h.slice(1); one.pts.splice(i + 1, 0, [r1(p[0]), r1(p[1])]); drag = { mode: 'handle', h: 'v' + (i + 1), moved: true, label: 'Add point' }; renderOverlay(); return; }
-      drag = { mode: 'handle', h, moved: false, label: { r: 'Resize', size: 'Resize', rot: 'Rotate' }[h] || 'Move point' };
+      if (h[0] === 'm') { const i = +h.slice(1); if (one.doors) doorsAfterAdd(one, i, 0.5); one.pts.splice(i + 1, 0, [r1(p[0]), r1(p[1])]); drag = { mode: 'handle', h: 'v' + (i + 1), moved: true, label: 'Add point' }; renderOverlay(); return; }
+      drag = { mode: 'handle', h, moved: false, label: { r: 'Resize', size: 'Resize', rot: 'Rotate' }[h] || (h[0] === 'd' ? 'Move door' : 'Move point') };
       return;
     }
     const it = iEl ? byId(iEl.getAttribute('data-id')) : null;
@@ -1767,6 +1775,7 @@ function removeVertex(it, i) {
   const min = T[it.type].kind === 'shape' ? 3 : 2;
   if (it.pts.length <= min) { toast(`Needs at least ${min} points`); return; }
   it.pts.splice(i, 1);
+  if (it.doors) doorsAfterCut(it, i);
   renderItems([it.id]); renderProps(); commit('Delete point');
 }
 svg.addEventListener('pointermove', (e) => {
@@ -1821,12 +1830,13 @@ svg.addEventListener('pointermove', (e) => {
       drag.moved = true;
       const h = drag.h;
       if (h === 'r') it.r = clamp(r1(dist([it.x, it.y], p)), 0.25, 60);
-      else if (h === 'size') { const l = toLocal(it, p); it.w = clamp(r1(Math.abs(l[0]) * 2), 1, 200); it.h = clamp(r1(Math.abs(l[1]) * 2), 1, 200); }
+      else if (h === 'size') { const l = toLocal(it, p); it.w = clamp(r1(Math.abs(l[0]) * 2), 1, BIG); it.h = clamp(r1(Math.abs(l[1]) * 2), 1, BIG); }
       else if (h === 'rot') {
         let a = Math.atan2(p[1] - it.y, p[0] - it.x) * 180 / Math.PI + 90;
         a = e.shiftKey || view.snap ? Math.round(a / 15) * 15 : Math.round(a);
         if (a > 180) a -= 360;
         it.rot = a;
+      } else if (h[0] === 'd') { if (it.doors && it.doors[+h.slice(1)]) slideDoor(it, +h.slice(1), p);
       } else if (h[0] === 'v') { const i = +h.slice(1); if (it.pts[i]) { const q = snapPt(p, it.id, it.type); it.pts[i] = [r1(q[0]), r1(q[1])]; } }
       renderItems([it.id]); syncPropsValues();
       break;
@@ -1855,7 +1865,7 @@ function endPointer(e, cancelled) {
   if (d.mode === 'measure' && tool === 'imgscale' && !cancelled) askScale();
   if (d.mode === 'tap' && !cancelled) {
     const t = T[tool];
-    if (t && (t.kind === 'line' || t.kind === 'shape')) polyClick(d.p, e.clientX, e.clientY); else placeAt(d.p);
+    if (tool === 'building' && toolPreset.building && toolPreset.building.plan) placeBuilding(d.p); else if (t && (t.kind === 'line' || t.kind === 'shape')) polyClick(d.p, e.clientX, e.clientY); else placeAt(d.p);
   }
 }
 svg.addEventListener('pointerup', (e) => endPointer(e, false));
@@ -1886,7 +1896,7 @@ const MI = {};
 function mi(id, l, act, opts) { MI[id] = Object.assign({ id, l, act }, opts || {}); return MI[id]; }
 const MENUS = [
   ['File', [mi('new', 'New design…', () => showNew(), { k: 'Ctrl+Alt+N' }), mi('mine', 'My designs…', () => showMine()), mi('open', 'Open design file…', () => showOpen(), { k: 'Ctrl+O' }), mi('save', 'Save design file', () => saveDesign(), { k: 'Ctrl+S' }), '-',
-    mi('site', 'Lot and project settings…', () => showSiteSettings(), { en: () => !isScott() }), mi('lotedit', 'Edit property line shape', () => editLot(), { en: () => !isScott() }), mi('img', 'Import trace image…', () => pickImage(), { en: () => !isScott() }), '-',
+    mi('site', 'Lot and project settings…', () => showSiteSettings(), { en: () => !isScott() }), mi('lotshape', 'Change the lot shape…', () => showProject({ edit: true }), { en: () => !isScott() }), mi('lotedit', 'Edit property line shape', () => editLot(), { en: () => !isScott() }), mi('img', 'Import trace image…', () => pickImage(), { en: () => !isScott() }), '-',
     mi('export', 'Export to turn in…', () => $('bExport').click(), { k: 'Ctrl+E' }), mi('cost', 'Cost estimate and proposal…', () => { showTab('pCost'); const c = $('pCost'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'nearest' }); }), mi('clear', 'Start over (clear this plan)…', () => $('bClear').click())]],
   ['Edit', [mi('undo', 'Undo', undo, { k: 'Ctrl+Z', en: () => hIdx > 0 }), mi('redo', 'Redo', redo, { k: 'Ctrl+Y', en: () => hIdx < hist.length - 1 }), '-',
     mi('cut', 'Cut', () => copySel(true), { k: 'Ctrl+X', en: hasSel }), mi('copy', 'Copy', () => copySel(false), { k: 'Ctrl+C', en: hasSel }), mi('paste', 'Paste', paste, { k: 'Ctrl+V', en: () => clip.length > 0 }),
@@ -2034,7 +2044,8 @@ function runCheck() {
     }
     if (layerOf(it) !== 'design' || t.kind === 'text' || t.note) continue;
     const fp = t.kind === 'line' ? it.pts : t.sys && t.kind === 'circle' ? [[it.x, it.y]] : itemPoly(it);   // a sprinkler's throw may cross the line; the head may not
-    if (fp.some((q) => polyDist(q, L.poly) > 0.05)) issues.push({ id: it.id, msg: `${nameOf(it)} goes outside the property line.` });
+    const paving = it.type === 'paveShape' || it.type === 'path';
+    if (fp.some((q) => polyDist(q, L.poly) > 0.05 && !(paving && reachesStreet(q)))) issues.push({ id: it.id, msg: `${nameOf(it)} goes outside the property line.` });
     if (t.kind !== 'line' && !t.sys && it.type !== 'building' && it.type !== 'lawn' && it.type !== 'lawnShape' && it.type !== 'ground') {
       const [cx, cy] = itemCenter(it);
       if (scott && cx > DRIVE.x1 && cx < DRIVE.x2 && cy > DRIVE.y1 && cy < DRIVE.y2) issues.push({ id: it.id, msg: `${nameOf(it)} sits on the driveway.` });
@@ -2142,8 +2153,8 @@ function setBackground(pick) {
   renderPlan(); renderProps(); commit('Yard background: ' + bgName(next).toLowerCase());
   return next;
 }
-function bgPicker(attr, dis) {
-  const it = bgItem(), cur = !it ? '' : it.type === 'ground' ? it.finish : 'sp:' + it.sp, op = (v, l) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`;
+function bgPicker(attr, dis, pick) {
+  const it = bgItem(), cur = pick !== undefined ? pick : !it ? '' : it.type === 'ground' ? it.finish : 'sp:' + it.sp, op = (v, l) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`;
   const some = (ks) => ks.map((k) => op(k, GROUNDS[k].name)).join('');
   return `<select class="edgesel" ${attr} aria-label="Yard background"${dis || ''}>${op('', 'None (plain paper)')}<optgroup label="Grass">${PLANTS.filter((q) => q.t === 'turf').map((q) => op('sp:' + q.id, q.cn)).join('')}</optgroup><optgroup label="Beds and planting">${some(['mulch', 'flowers', 'cover', 'meadow', 'soil'])}</optgroup><optgroup label="Loose and paved">${some(['woodland', 'straw', 'gravel', 'sand', 'pavers', 'concrete'])}</optgroup></select>`;
 }
@@ -2164,7 +2175,7 @@ function takeoff() {
   const plants = {}, mats = {};
   const addM = (key, name, type, qty, unit, extra) => { mats[key] = mats[key] || { key, name, type, qty: 0, unit, extra: 0 }; mats[key].qty += qty; mats[key].extra += extra || 0; };
   for (const it of state.items) {
-    if (layerOf(it) !== 'design' || it.hidden || T[it.type].note) continue;
+    if (layerOf(it) !== 'design' || it.hidden || it.ex || T[it.type].note) continue;
     const t = T[it.type], sp = spOf(it), a = it.type === 'lawn' || it.type === 'lawnShape' || it.type === 'ground' ? lawnNet(it) : areaOf(it);
     if (isBedType(it.type)) {
       for (const m of bedMix(it)) {
@@ -2424,7 +2435,7 @@ $('clientList').addEventListener('dblclick', (e) => {
 /* ------------------------------------------------------------------ dialog, toast */
 const dlg = $('dlg');
 function openDialog(html) {
-  closeMenus();
+  closeMenus(); dlg.classList.remove('wide');
   $('dlgBody').innerHTML = html;
   if (!dlg.open) { try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); } }
   const first = $('dlgBody').querySelector('[autofocus]') || $('dlgBody').querySelector('button');
@@ -2743,7 +2754,7 @@ function exportDialog(err) {
   const fields = TITLE_FIELDS.filter(([k]) => (own ? k !== 'section' : true));
   const missing = own ? fields.filter(([k, , , req]) => req && !String(ti[k]).trim()).map(([k]) => k) : [];
   const open = wantList().filter((w) => !w.d).length;
-  openDialog(`<h3>Export to turn in</h3>
+  openDialog(`<h3>${own && state.site.pro ? 'Export the plan' : 'Export to turn in'}</h3>
     ${err ? `<p class="err" role="alert">${esc(err)}</p>` : ''}
     <div class="exgrid"><div>
       <div class="fieldlabel" style="margin-bottom:6px">Title block${own ? ' <span class="muted" style="text-transform:none;letter-spacing:0">(fields with * are needed)</span>' : ''}</div>
@@ -2818,19 +2829,23 @@ function switchTo(st, msg) {
   syncMeta(); setTool('select'); renderAll(); fit(); autosave(snapshot(), true);
   if (msg) toast(msg);
 }
+/* the lot of an open design that was made from a shape: its size and street side are changed with that shape */
+const shapedLot = (st) => !!(st && st.lotk && st.lotk.k !== 'rect' && st.lotk.k !== 'own' && lotFits(st));
 function siteFields(st) {
+  const fixed = shapedLot(st) ? ' disabled' : '';
   st = st || { name: 'My yard', client: '', w: 75, h: 120, street: 'bottom', north: 0, streetName: '' };
   const opt = (o, v) => Object.entries(o).map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('');
   return `<div class="row2">${fld('Project name', `<input id="nfName" value="${esc(st.name)}" maxlength="60">`)}${fld('Client / owner', `<input id="nfClient" value="${esc(st.client)}" maxlength="60" placeholder="Optional">`)}</div>
-    <div class="row2">${fld('Lot width (ft)', `<input id="nfW" type="number" min="10" max="2000" step="0.5" value="${n(st.w)}">`)}${fld('Lot depth (ft)', `<input id="nfH" type="number" min="10" max="2000" step="0.5" value="${n(st.h)}">`)}</div>
+    <div class="row2">${fld('Lot width (ft)', `<input id="nfW" type="number" min="10" max="2000" step="0.5" value="${n(st.w)}"${fixed}>`)}${fld('Lot depth (ft)', `<input id="nfH" type="number" min="10" max="2000" step="0.5" value="${n(st.h)}"${fixed}>`)}</div>
     <div class="field"><label>North arrow</label><div class="northrow"><span class="muted">North points</span><input id="nfNorth" type="number" min="0" max="359" step="1" value="${toNorthDeg(st.north)}" aria-label="North angle in degrees"><span class="muted">° clockwise from the top of the page</span>${northControl('nf', toNorthDeg(st.north))}</div></div>
     ${fld('Drawing scale', `<select id="nfScale"><option value="">Auto (largest that fits 11×17)</option>${SCALES.map((v) => `<option value="${v}" ${st.scale === v ? 'selected' : ''}>1 in = ${v} ft</option>`).join('')}</select>`)}
-    <div class="row2">${fld('Street side', `<select id="nfStreet">${opt(STREETS, st.street)}</select>`)}${fld('Street name', `<input id="nfStreetName" value="${esc(st.streetName || '')}" maxlength="40" placeholder="Optional">`)}</div>`;
+    <div class="row2">${fld('Street side', `<select id="nfStreet"${fixed}>${opt(STREETS, st.street)}</select>`)}${fld('Street name', `<input id="nfStreetName" value="${esc(st.streetName || '')}" maxlength="40" placeholder="Optional">`)}</div>
+    <label class="check" style="margin:0 0 8px"><input type="checkbox" id="nfWalk" ${st.walk ? 'checked' : ''}> Public sidewalk along the street</label>`;
 }
 function readSiteFields() {
   const w = parseFloat($('nfW').value), h = parseFloat($('nfH').value);
-  if (!(w >= 10 && w <= 2000 && h >= 10 && h <= 2000)) throw new Error('Enter a lot width and depth between 10 and 2,000 ft.');
-  return { kind: 'custom', name: $('nfName').value.trim().slice(0, 60) || 'My yard', client: $('nfClient').value.trim().slice(0, 60), w, h, street: $('nfStreet').value, north: toNorthDeg($('nfNorth').value), scale: SCALES.includes(+$('nfScale').value) ? +$('nfScale').value : undefined, streetName: $('nfStreetName').value.trim().slice(0, 40) };
+  if (!$('nfW').disabled && !(w >= 10 && w <= 2000 && h >= 10 && h <= 2000)) throw new Error('Enter a lot width and depth between 10 and 2,000 ft.');
+  return { kind: 'custom', name: $('nfName').value.trim().slice(0, 60) || 'My yard', client: $('nfClient').value.trim().slice(0, 60), w, h, street: $('nfStreet').value, north: toNorthDeg($('nfNorth').value), scale: SCALES.includes(+$('nfScale').value) ? +$('nfScale').value : undefined, streetName: $('nfStreetName').value.trim().slice(0, 40), ...($('nfWalk').checked ? { walk: true } : {}) };
 }
 /* starting checklists for the kinds of site a design can be for (the list stays fully editable) */
 const BRIEFS = {
@@ -2843,9 +2858,11 @@ const BRIEFS = {
 function showNew(err) {
   openDialog(`<h3>New design</h3>${err ? `<p class="err" role="alert">${esc(err)}</p>` : ''}
     <p class="muted">Your current design is kept in this browser. Find it again under File → My designs.</p>
-    <div class="fmt" style="grid-template-columns:1fr 1fr"><button type="button" class="btn" data-new="scott">Scott Residence lab<small>The AGPS 1024 project on the real base plan</small></button>
-      <button type="button" class="btn gold" data-new="custom" autofocus>My own yard or garden<small>Any site: a home lot, a teaching or production garden</small></button></div>
+    <div class="fmt newpick"><button type="button" class="btn" data-new="scott">Scott Residence lab<small>The AGPS 1024 project on the real base plan</small></button>
+      <button type="button" class="btn" data-new="pro">Professional project<small>For a client: any lot shape, any house shape</small></button>
+      <button type="button" class="btn" data-new="custom">My own yard or garden<small>A home lot, a teaching or production garden</small></button></div>
     <div id="newForm" hidden>${fld('What are you designing?', `<select id="nfKind">${Object.entries(BRIEFS).map(([k, b]) => `<option value="${k}">${b.name}</option>`).join('')}</select>`)}<p class="muted" id="nfKindNote" style="margin:-4px 0 8px">${BRIEFS.home.note}</p>${siteFields()}
+      <p class="muted" style="margin:0 0 8px">Is the lot or the house not a plain rectangle? <button type="button" class="btn" id="nfShapes">Pick other shapes…</button></p>
       <label class="check" style="margin:2px 0 8px"><input type="checkbox" id="nfHouse" checked> Start with a house outline (you can reshape it, or draw more buildings with the Building tool)</label>
       <div class="row2" id="nfHouseBox">${fld('House width along the street (ft)', '<input id="nfHW" type="number" min="5" max="500" value="40">')}${fld('House depth (ft)', '<input id="nfHD" type="number" min="5" max="500" value="30">')}
         ${fld('Setback from the street (ft)', '<input id="nfHS" type="number" min="0" max="1000" value="25">')}${fld('From the side lot line (ft)', '<input id="nfHX" type="number" min="0" max="1000" value="15">')}</div>
@@ -2858,7 +2875,12 @@ function showNew(err) {
     const st = blankState(); st.meta = Object.assign({}, state.meta); st.customPlants = clone(state.customPlants || []);
     closeDialog(); switchTo(st, 'New Scott Residence design');
   });
-  $('dlgBody').querySelector('[data-new="custom"]').addEventListener('click', () => { $('newForm').hidden = false; $('nfName').focus(); $('nfName').select(); });
+  $('dlgBody').querySelector('[data-new="pro"]').addEventListener('click', () => showProject());
+  $('dlgBody').querySelector('[data-new="custom"]').addEventListener('click', (e) => { $('newForm').hidden = false; $('dlgBody').querySelectorAll('[data-new]').forEach((b) => b.classList.toggle('gold', b === e.currentTarget)); $('nfName').focus(); $('nfName').select(); });
+  $('nfShapes').addEventListener('click', () => {
+    const v = (id) => $(id).value, num = (id, d) => (parseFloat(v(id)) > 0 ? parseFloat(v(id)) : d), side = v('nfStreet') === 'left' || v('nfStreet') === 'right', w = num('nfW', 75), h = num('nfH', 120), house = $('nfHouse').checked;
+    showProject({ own: true, fields: { step: 1, kind: v('nfKind'), name: v('nfName') === 'My yard' ? '' : v('nfName'), client: v('nfClient'), lot: lotPlan({ k: 'rect', w: side ? h : w, d: side ? w : h }), street: v('nfStreet'), streetName: v('nfStreetName'), walk: $('nfWalk').checked, north: v('nfNorth'), hk: house ? 'rect' : 'none', house: housePlan({ k: 'rect', w: num('nfHW', 40), d: num('nfHD', 30) }), garage: 'none', fence: $('nfFence').checked ? 'all' : '', fstyle: v('nfFenceStyle'), file: ($('nfImg').files && $('nfImg').files[0]) || null } });
+  });
   $('nfHouse').addEventListener('change', (e) => { $('nfHouseBox').hidden = !e.target.checked; });
   $('nfKind').addEventListener('change', (e) => { const b = BRIEFS[e.target.value]; $('nfKindNote').textContent = b.note; $('nfHouse').checked = e.target.value === 'home'; $('nfHouseBox').hidden = !$('nfHouse').checked; if (b.site && /^(My yard|.* garden)?$/.test($('nfName').value.trim())) $('nfName').value = b.site; });
   $('nfCreate').addEventListener('click', () => {
@@ -2868,12 +2890,12 @@ function showNew(err) {
     if ($('nfHouse').checked) {
       const hw = +$('nfHW').value || 40, hd = +$('nfHD').value || 30, sb = +$('nfHS').value || 0, sx = +$('nfHX').value || 0;
       const box = { bottom: [sx, site.h - sb - hd, sx + hw, site.h - sb], top: [sx, sb, sx + hw, sb + hd], left: [sb, sx, sb + hd, sx + hw], right: [site.w - sb - hd, sx, site.w - sb, sx + hw], none: [sx, sb, sx + hw, sb + hd] }[site.street];
-      const [x1, y1, x2, y2] = box.map(r1);
-      st.items.push({ id: uid(), type: 'building', pts: [[x1, y1], [x2, y1], [x2, y2], [x1, y2]], smooth: false, label: 'HOUSE' });
+      const [x1, y1, x2, y2] = box.map(r1), P = [[x1, y1], [x2, y1], [x2, y2], [x1, y2]], e = { bottom: 2, top: 0, left: 3, right: 1, none: 2 }[site.street];
+      st.items.push({ id: uid(), type: 'building', pts: P, smooth: false, label: 'HOUSE', plan: housePlan({ k: 'rect', w: x2 - x1, d: y2 - y1 }), doors: [{ k: 'door', e, t: 0.5, w: 3 }] });
     }
     if ($('nfFence').checked) {
       const fs = $('nfFenceStyle').value;
-      st.items.push({ id: uid(), type: 'fence', pts: fenceLotPts(site.street, site).map((p) => [r1(p[0]), r1(p[1])]), style: fs, height: FENCE_HEIGHT[fs] });
+      for (const run of lotRuns(site, [[0, 0], [site.w, 0], [site.w, site.h], [0, site.h]])) st.items.push({ id: uid(), type: 'fence', pts: run.map((p) => [r1(p[0]), r1(p[1])]), style: fs, height: FENCE_HEIGHT[fs] });
     }
     const file = $('nfImg').files && $('nfImg').files[0];
     closeDialog(); switchTo(st, `New design: ${site.name}`);
@@ -2882,12 +2904,18 @@ function showNew(err) {
 }
 function showSiteSettings() {
   if (isScott()) return;
-  openDialog(`<h3>Lot and project settings</h3>${siteFields(state.site)}<div class="btnrow" style="margin-bottom:6px"><button type="button" class="btn" id="nfShape">Edit property line shape…</button></div><div class="btnrow"><button type="button" class="btn gold" id="nfSave" autofocus>Save settings</button><button type="button" class="btn" data-close>Cancel</button></div>`);
+  openDialog(`<h3>Lot and project settings</h3>${siteFields(state.site)}${shapedLot(state.site) ? `<p class="muted" style="margin:0 0 8px">Lot shape: ${LOTS[state.site.lotk.k].name.toLowerCase()}. Use “Change the lot shape” for its sizes and street side.</p>` : ''}<div class="btnrow" style="margin-bottom:6px"><button type="button" class="btn" id="nfLot">Change the lot shape…</button><button type="button" class="btn" id="nfShape">Drag the corners…</button><button type="button" class="btn" id="nfDraw">Draw a new property line…</button></div><div class="btnrow"><button type="button" class="btn gold" id="nfSave" autofocus>Save settings</button><button type="button" class="btn" data-close>Cancel</button></div>`);
   $('nfShape').addEventListener('click', editLot);
+  $('nfLot').addEventListener('click', () => showProject({ edit: true }));
+  $('nfDraw').addEventListener('click', drawLot);
   $('nfSave').addEventListener('click', () => {
     let site;
     try { site = readSiteFields(); } catch (e) { toast(e.message); return; }
-    if (state.site.img) site.img = state.site.img;
+    const was = state.site;
+    if (was.img) site.img = was.img;
+    for (const k of ['pro', 'cul', 'lotk']) if (was[k] !== undefined) site[k] = was[k];
+    if (OUTWARD[was.street2] && OUTWARD[site.street] && Math.abs(OUTWARD[was.street2][0]) !== Math.abs(OUTWARD[site.street][0])) { site.street2 = was.street2; if (was.streetName2) site.streetName2 = was.streetName2; }
+    if (site.lotk && site.lotk.k === 'rect') { const side = site.street === 'left' || site.street === 'right'; site.lotk = lotPlan({ k: 'rect', w: side ? site.h : site.w, d: side ? site.w : site.h }); }
     if (state.site.lotPts) { const L = lot(), fx = site.w / (L.x2 || 1), fy = site.h / (L.y2 || 1); site.lotPts = state.site.lotPts.map((q) => [r1(q[0] * fx), r1(q[1] * fy)]); }
     state.site = site; closeDialog(); baseKey = ''; renderPlan(); fit(); commit('Change lot settings');
   });
@@ -2897,7 +2925,7 @@ function showMine() {
   const idx = readIndex(), rows = Object.entries(idx).sort((a, b) => b[1].t - a[1].t);
   const when = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   openDialog(`<h3>My designs</h3><p class="muted">Designs are kept in this browser on this computer. Use Save to keep a file you can move to another computer.</p>
-    <table>${rows.map(([id, r]) => `<tr><td><b>${esc(r.name)}</b>${id === state.pid ? ' <span class="muted">(open now)</span>' : ''}<br><span class="muted">${r.kind === 'scott' ? 'Scott Residence lab' : 'Own yard'} · ${r.n} item${r.n === 1 ? '' : 's'} · ${when(r.t)}</span></td>
+    <table>${rows.map(([id, r]) => `<tr><td><b>${esc(r.name)}</b>${id === state.pid ? ' <span class="muted">(open now)</span>' : ''}<br><span class="muted">${r.kind === 'scott' ? 'Scott Residence lab' : r.kind === 'pro' ? 'Client project' : 'Own yard'} · ${r.n} item${r.n === 1 ? '' : 's'} · ${when(r.t)}</span></td>
       <td style="text-align:right;white-space:nowrap">${id === state.pid ? '' : `<button type="button" class="btn" data-open="${esc(id)}">Open</button> <button type="button" class="btn danger" data-del="${esc(id)}">Delete</button>`}</td></tr>`).join('')}</table>
     <div class="btnrow"><button type="button" class="btn gold" id="mineNew">New design…</button><button type="button" class="btn" data-close autofocus>Close</button></div>`);
   $('mineNew').addEventListener('click', () => showNew());
@@ -2940,6 +2968,7 @@ function loadImageFile(file) {
       <p class="muted">Then drag the X and Y boxes under Properties to line the image up with your lot. Turn the image off under Layers before you export, if you like.</p>
       <div class="btnrow"><button type="button" class="btn gold" id="goScale" autofocus>Set scale</button><button type="button" class="btn" data-close>Later</button></div>`);
     $('goScale').addEventListener('click', () => { closeDialog(); select(null); setTool('imgscale'); });
+    if (jobs.length) $('dlgBody').querySelector('[data-close]').addEventListener('click', () => setTimeout(nextJob, 0));
   };
   img.onerror = () => { URL.revokeObjectURL(url); toast("That image couldn't be opened"); };
   img.src = url;
@@ -2957,14 +2986,14 @@ function askScale() {
     const f = L / dd;
     im.x = r1(a[0] + (im.x - a[0]) * f); im.y = r1(a[1] + (im.y - a[1]) * f); im.w = r1(im.w * f); im.h = r1(im.h * f);
     closeDialog(); measure = null; setTool('select'); baseKey = ''; renderPlan(); renderProps(); commit('Set image scale');
-    toast('Image scaled. Line it up with the X and Y boxes under Properties.');
+    if (jobs.length) nextJob(); else toast('Image scaled. Line it up with the X and Y boxes under Properties.');
   };
   $('scaleOk').addEventListener('click', apply);
   $('scaleLen').addEventListener('keydown', (e) => { if (e.key === 'Enter') apply(); });
 }
 function imageCard() {
   const im = !isScott() && state.site.img;
-  if (!im) return isScott() ? '' : `<div class="spcard" style="margin-top:12px;display:block"><b>Trace image</b><p class="muted" style="margin:4px 0 8px">Trace your own yard from a Google Maps screenshot or a property survey.</p><button type="button" class="btn" data-img-act="add">Import image…</button></div>`;
+  if (!im) return isScott() ? '' : `<div class="spcard" style="margin-top:12px;display:block"><b>Trace image</b><p class="muted" style="margin:4px 0 8px">Trace the yard from a Google Maps screenshot or a property survey.</p><button type="button" class="btn" data-img-act="add">Import image…</button></div>`;
   return `<div class="spcard" style="margin-top:12px;display:block"><b>Trace image</b>
     <div class="field" style="margin-top:6px"><label>Opacity</label><input type="range" data-img="op" min="0.1" max="1" step="0.05" value="${im.op}" aria-label="Image opacity" style="height:auto;padding:0"></div>
     <div class="row3">${fld('X ft', `<input type="number" data-img="x" step="0.5" value="${n(im.x)}">`)}${fld('Y ft', `<input type="number" data-img="y" step="0.5" value="${n(im.y)}">`)}${fld('Width ft', `<input type="number" data-img="w" min="1" step="0.5" value="${n(im.w)}">`)}</div>
@@ -2993,31 +3022,13 @@ $('bNew').addEventListener('click', () => showNew());
 
 
 
-/* a fence along every lot line except the street side; students can reshape it afterward */
-function fenceLotPts(street, L) {
-  if (L.poly && !isScott() && state.site.lotPts) {
-    const P = L.poly, N = P.length, dir = { bottom: [0, 1], top: [0, -1], left: [-1, 0], right: [1, 0] }[street];
-    if (!dir) return P.concat([P[0]]);
-    let best = 0, bestDot = -Infinity;
-    for (let i = 0; i < N; i++) {
-      const a = P[i], b = P[(i + 1) % N], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-      const d = mx * dir[0] + my * dir[1];
-      if (d > bestDot) { bestDot = d; best = i; }
-    }
-    const out = [];
-    for (let k = 1; k <= N; k++) out.push(P[(best + k) % N]);
-    return out;
-  }
-  const W = L.w, H = L.h;
-  return { bottom: [[0, H], [0, 0], [W, 0], [W, H]], top: [[0, 0], [0, H], [W, H], [W, 0]], left: [[0, 0], [W, 0], [W, H], [0, H]],
-    right: [[W, 0], [0, 0], [0, H], [W, H]] }[street] || [[0, 0], [W, 0], [W, H], [0, H], [0, 0]];
-}
+/* a fence along every lot line except the street sides; it can be reshaped afterward */
 function fenceLot(style) {
   const scott = isScott();
-  const pts = scott ? [[0, 107], [0, 0], [82, 0], [82, 107]] : fenceLotPts(state.site.street, lot());
-  const it = Object.assign({ id: uid(), type: 'fence', pts: pts.map((p) => [r1(p[0]), r1(p[1])]) }, lastFence, style ? { style, height: FENCE_HEIGHT[style] } : {});
+  const runs = scott ? [[[0, 107], [0, 0], [82, 0], [82, 107]]] : lotRuns(state.site, lotPoly());
+  const its = runs.map((pts) => addItem(Object.assign({ id: uid(), type: 'fence', pts: pts.map((p) => [r1(p[0]), r1(p[1])]) }, lastFence, style ? { style, height: FENCE_HEIGHT[style] } : {})));
   if (!view.design) { view.design = true; $('tDesign').checked = true; }
-  addItem(it); sel = [it.id];
+  sel = its.map((it) => it.id);
   setTool('select'); renderPlan(); renderProps(); showTab('pProps'); commit('Fence the property line');
   toast('Fence added along the property line. Pick its style under Properties.');
 }
@@ -3311,7 +3322,10 @@ const CATALOG = {
     ['Walks and paths', Object.keys(PATH_FINISHES).map((k) => ({ id: 'path-' + k, name: `${PATH_FINISHES[k]} walk`, tool: 'path', preset: { finish: k }, icon: 'path', iconPreset: { finish: k }, note: 'Click each corner, double-click to finish' }))],
     ['Lawn', [{ id: 'lawnfill', name: 'Lawn over the whole yard', action: () => fillLawn(), icon: 'lawnShape', note: 'One click. Beds, patios and walks sit on top of it' }, { id: 'lawndraw', name: 'Lawn, draw any shape', tool: 'lawnShape', icon: 'lawnShape', note: 'Click around the edge; points snap to the house, walks and beds' }, { id: 'lawnrect', name: 'Lawn, rectangle', tool: 'lawn', icon: 'lawn' }]],
     ['Sheds and greenhouses', [{ id: 'shed-8', name: 'Garden shed, 8 × 10 ft', tool: 'shed', preset: { w: 8, h: 10, style: 'gable', roof: 'shingle' }, icon: 'shed', note: 'Gable roof · doors at the ramp end' }, { id: 'shed-10', name: 'Garden shed, 10 × 12 ft', tool: 'shed', preset: { w: 10, h: 12, style: 'gable', roof: 'green' }, icon: 'shed', iconPreset: { roof: 'green' }, note: 'Green metal roof' }, { id: 'shed-barn', name: 'Barn-style shed, 12 × 16 ft', tool: 'shed', preset: { w: 12, h: 16, style: 'barn', roof: 'red' }, icon: 'shed', iconPreset: { style: 'barn', roof: 'red' }, note: 'Gambrel roof, for a mower and tools' }, { id: 'shed-lean', name: 'Lean-to shed, 4 × 8 ft', tool: 'shed', preset: { w: 4, h: 8, style: 'lean', roof: 'cedar' }, icon: 'shed', iconPreset: { style: 'lean', roof: 'cedar', w: 5 }, note: 'Fits against a fence or wall' }, { id: 'shed-green', name: 'Greenhouse, 8 × 12 ft', tool: 'shed', preset: { w: 8, h: 12, style: 'green' }, icon: 'shed', iconPreset: { style: 'green' }, note: 'Glass house for starting plants' }]],
-    ['Decks and buildings', [{ id: 'deck', name: 'Wood deck', tool: 'deck', icon: 'deck' }, { id: 'building', name: 'House, garage or shed (draw)', tool: 'building', icon: 'building', note: 'Click each corner' }]],
+    ['Deck', [{ id: 'deck', name: 'Wood deck', tool: 'deck', icon: 'deck' }]],
+    ['Houses and garages', [...Object.entries(HOUSES).map(([k, H]) => { const p = housePlan({ k }); return { id: 'house-' + k, name: `House, ${H.name[0].toLowerCase() + H.name.slice(1)}`, tool: 'building', preset: { plan: { k }, more: { label: 'HOUSE' } }, icon: 'building', iconPreset: houseIcon(p), note: `${p.w} × ${p.d} ft to start; change it under Properties` }; }),
+      ...Object.entries(CARS).map(([k, c]) => { const p = housePlan({ k: 'rect', w: c[0], d: c[1] }), doors = [{ k: 'garage', e: 2, t: 0.5, w: c[2] }]; return { id: 'garage-' + k, name: `Garage, ${{ 1: 'one car', 2: 'two cars', 3: 'three cars' }[k]}`, tool: 'building', preset: { plan: p, more: { label: 'GARAGE', doors } }, icon: 'building', iconPreset: houseIcon(p), note: `${c[0]} × ${c[1]} ft, ${c[2]} ft door` }; }),
+      { id: 'building', name: 'House, garage or shed (draw)', tool: 'building', icon: 'building', note: 'Click each corner, any shape' }]],
     ['Garden', [{ id: 'veg', name: 'Raised vegetable garden', tool: 'veg', icon: 'veg' }, { id: 'wood', name: 'Firewood stockpile', tool: 'wood', icon: 'wood' }, { id: 'birdbath', name: 'Bird bath / feeder', tool: 'birdbath', icon: 'birdbath' }]],
   ],
   garden: (() => {
@@ -3371,14 +3385,16 @@ function useEntry(id) {
   else if (e.preset) toolPreset[e.tool] = Object.assign({}, e.preset);
   if (e.smooth !== undefined) drawSmooth[e.tool] = e.smooth;
   if (sel.length) select(null);
+  if (e.tool === 'building' && !e.preset) delete toolPreset.building;
   setTool(e.tool, true); renderCatalog();
   const k = T[e.tool].kind;
-  toast(T[e.tool].note ? (e.tool === 'dim' ? 'Click the two ends of what you want to dimension' : 'Click what the note points at, then where the text should sit') : k === 'line' ? `Click each corner of the ${e.name.toLowerCase()}; double-click to finish` : k === 'shape' ? 'Click around the edge; click the first dot to close' : `Click the plan to place the ${e.name.toLowerCase()}`);
+  toast(e.tool === 'building' && e.preset ? `Click the plan to place the ${e.name.split(',')[0].toLowerCase()}` : T[e.tool].note ? (e.tool === 'dim' ? 'Click the two ends of what you want to dimension' : 'Click what the note points at, then where the text should sit') : k === 'line' ? `Click each corner of the ${e.name.toLowerCase()}; double-click to finish` : k === 'shape' ? 'Click around the edge; click the first dot to close' : `Click the plan to place the ${e.name.toLowerCase()}`);
 }
 function dropEntry(id, cx, cy) {
   const e = ENTRY[id];
   if (!e) return;
   const k = T[e.tool] && T[e.tool].kind;
+  if (e.tool === 'building' && e.preset) { toolPreset.building = clone(e.preset); if (sel.length) select(null); placeBuilding(toWorld(cx, cy)); return; }
   if (e.action || k === 'line' || k === 'shape') { useEntry(id); return; }
   if (tool !== 'select') setTool('select');
   if (e.preset) toolPreset[e.tool] = Object.assign({}, e.preset);

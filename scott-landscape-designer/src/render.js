@@ -187,7 +187,7 @@ const T = {
   birdbath:  { name: 'Bird bath / feeder', kind: 'circle', d: { r: 1.5 }, band: 4, tint: '#BCDDEE', op: 1 },
   bubble:    { name: 'Use-area bubble', kind: 'box', d: { w: 20, h: 14, zone: 'private' }, band: 0, layer: 'diagram' },
   arrow:     { name: 'Circulation arrow', kind: 'line', d: {}, band: 1, layer: 'diagram' },
-  building:  { name: 'Building (draw)', short: 'BUILDING', kind: 'shape', d: { smooth: false }, band: 0.5, tint: '#E4E1DA', op: 1 },
+  building:  { name: 'Building', short: 'BUILDING', kind: 'shape', d: { smooth: false }, band: 0.5, tint: '#E4E1DA', op: 1 },
   label:     { name: 'Label', kind: 'text', d: { size: 2 }, band: 7 },
 };
 for (const [k, t] of Object.entries(T)) { t.id = k; if (t.plant || k === 'lawn' || k === 'lawnShape') t.d.sp = t.d.sp || SP_DEFAULT[k]; }
@@ -987,11 +987,6 @@ function shapeRender(it, o, rng) {
     return `<path d="${d}" fill="none" stroke="${o.render ? '#D8D0BF' : INK}" stroke-width="${o.render ? 2.4 : n(o.u * 1.2)}" stroke-linejoin="round"/>` +
       (o.render ? `<path d="${d}" fill="none" stroke="#8E8676" stroke-width="2.5" stroke-opacity="0.35" stroke-linejoin="round" transform="translate(0 0)"/>` : '') +
       poolWater(d, o, rngFor(it.id), [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]) + `<path d="${d}" fill="none" stroke="${o.render ? '#3C82AE' : INK}" stroke-width="${n(o.u)}"/>`;
-  }
-  if (it.type === 'building') {
-    if (!o.render) return `<path d="${d}" fill="${o.color ? '#EFEEE9' : '#fff'}" stroke="${INK}" stroke-width="${n(Math.max(0.3, o.u * 2.6))}" stroke-linejoin="miter"/>`;
-    return (o.icon ? '' : castShadow(d, 1.6, 0.9, 0.3)) +
-      `<path d="${d}" fill="url(#ld-roof)" stroke="#2B2824" stroke-width="${n(Math.max(0.22, o.u * 1.8))}" stroke-linejoin="miter"/>`;
   }
   if (it.type === 'lawnShape') {
     const sp = spOf(it) || PLANT_BY_ID.cyda;
@@ -2301,7 +2296,7 @@ function drawItem(it, o) {
 function itemCenter(it) {
   const k = T[it.type].kind;
   if (k === 'line') return pointAlong(it.pts, polyLen(it.pts) / 2);
-  if (k === 'shape') { const p = shapePoly(it.pts, it.smooth); return [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length]; }
+  if (k === 'shape') { const p = shapePoly(it.pts, it.smooth); if (it.type === 'building') return innerPt(p); return [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length]; }
   return [it.x, it.y];
 }
 function itemLabel(it, o) {
@@ -2319,7 +2314,11 @@ function itemLabel(it, o) {
     s += `<g><rect x="${n(x - w / 2)}" y="${n(y - fs * 0.62)}" width="${n(w)}" height="${n(fs * 1.24)}" rx="0.25" fill="#fff" stroke="${INK}" stroke-width="0.08"/>` +
       `<text x="${n(x)}" y="${n(y)}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="${fs}" fill="${INK}">${code}</text></g>`;
   }
-  if (it.label) {
+  if (it.label && it.type === 'building') {
+    /* the halo is the roof's own color, so a ridge doesn't run through the letters and nothing looks stuck on */
+    const [x, y] = itemCenter(it), base = (ROOF_COLORS[it.rcol] || ROOF_COLORS.tan)[1], dark = o.render && (it.rcol === 'charcoal' || it.rcol === 'brown'), c = o.render ? shade(base, dark ? -0.12 : 0.16) : '#fff';
+    s += `<text x="${n(x)}" y="${n(y)}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="1.8" letter-spacing="0.1em" fill="${dark ? '#fff' : INK}" paint-order="stroke" stroke="${c}" stroke-width="0.8" stroke-linejoin="round">${esc(it.label)}</text>`;
+  } else if (it.label) {
     const fs = 1.45;
     let x, y;
     if (t.kind === 'circle') { x = it.x; y = it.y + it.r + fs * 0.9; } else if (t.kind === 'line') { [x, y] = itemCenter(it); y -= (it.width || 0) / 2 + fs * 1.1; } else { [x, y] = itemCenter(it); if (o.tags && sp) y -= fs * 1.4; }

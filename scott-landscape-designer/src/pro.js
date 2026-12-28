@@ -395,7 +395,7 @@ function viewModeEvent(e) {
 function sunObstacles() {
   const obs = [];
   const addPoly = (poly, h) => { const xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]); obs.push({ poly, h, x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) }); };
-  for (const b of buildingPolys()) addPoly(b.poly, b.name === 'garage' ? 11 : 13);
+  for (const b of buildingPolys()) addPoly(b.poly, (b.name === 'garage' ? 11 : 13) + 9 * ((b.floors || 1) - 1));
   for (const it of state.items) {
     if (it.hidden || layerOf(it) !== 'design') continue;
     const t = T[it.type], sp = spOf(it);
