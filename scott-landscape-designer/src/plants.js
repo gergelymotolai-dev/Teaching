@@ -6,6 +6,7 @@
  * v: a vegetable, herb or fruit crop (its own library group; planted in rows). row: row spacing (ft); yl: typical
  *    yield per plant (lb) for a home garden; sea: 'cool' or 'warm' season; fl on a crop is its fruit or flower color.
  * pol: valuable to pollinators; bl: when it blooms ('sp', 'su', 'fa', joined with /); host: the butterfly it feeds as a caterpillar.
+ * hd: how a dshrub form carries its flowers ('cone', 'spike', 'ball', 'fruit'); hb: how a bed plant grows, when it is not in HABIT (flora.js).
  * g: an ornamental grass (its own library group and tufted symbol; pl: 'haze' draws a soft cloud of bloom instead of plumes).
  */
 const PLANTS = [
@@ -41,12 +42,12 @@ const PLANTS = [
   { id: 'loch', t: 'bshrub', cn: "Loropetalum 'Purple Diamond'", bn: "Loropetalum chinense 'Purple Diamond'", w: 5, h: 5, sun: 'F/P', z: '7–10', f: 'shrub', c: '#6A3446', fl: '#D85A9A', note: 'Purple leaves and pink flowers.' },
   { id: 'abgr', t: 'bshrub', cn: 'Glossy abelia', bn: 'Abelia × grandiflora', w: 5, h: 5, sun: 'F/P', z: '6–9', f: 'fine', c: '#4E7A3D', fl: '#F3E6EE', note: 'Long summer bloom; butterflies.' },
   // ---- deciduous shrubs
-  { id: 'hyqu', t: 'dshrub', cn: 'Oakleaf hydrangea', bn: 'Hydrangea quercifolia', w: 6, h: 6, sun: 'P/S', z: '5–9', f: 'mophead', c: '#5C8A3E', fl: '#F6F2E4', note: 'Native; white flowers, red fall leaves.' },
+  { id: 'hyqu', t: 'dshrub', cn: 'Oakleaf hydrangea', bn: 'Hydrangea quercifolia', w: 6, h: 6, sun: 'P/S', z: '5–9', hd: 'cone', f: 'mophead', c: '#5C8A3E', fl: '#F6F2E4', note: 'Native; white flowers, red fall leaves.' },
   { id: 'hyma', t: 'dshrub', cn: 'Bigleaf hydrangea', bn: 'Hydrangea macrophylla', w: 5, h: 5, sun: 'P', z: '6–9', f: 'mophead', c: '#5F9042', fl: '#7E8FD6', note: 'Blue flowers in acid soil. Morning sun.' },
   { id: 'roko', t: 'dshrub', cn: 'Knock Out rose', bn: "Rosa 'Knock Out'", w: 4, h: 4, sun: 'F', z: '5–9', f: 'rose', c: '#4F7E3A', fl: '#D62F4E', note: 'Easy rose; blooms spring to frost.' },
-  { id: 'itvi', t: 'dshrub', cn: 'Virginia sweetspire', bn: "Itea virginica 'Henry's Garnet'", w: 5, h: 4, sun: 'F/P/S', z: '5–9', f: 'shrub', c: '#5E8C40', fl: '#FAF7EC', pol: true, bl: 'sp', note: 'Native; handles wet soil; red fall color.' },
+  { id: 'itvi', t: 'dshrub', cn: 'Virginia sweetspire', bn: "Itea virginica 'Henry's Garnet'", w: 5, h: 4, sun: 'F/P/S', z: '5–9', hd: 'spike', f: 'shrub', c: '#5E8C40', fl: '#FAF7EC', pol: true, bl: 'sp', note: 'Native; handles wet soil; red fall color.' },
   { id: 'caam', t: 'dshrub', cn: 'American beautyberry', bn: 'Callicarpa americana', w: 5, h: 5, sun: 'F/P', z: '6–10', f: 'berry', c: '#6E9A48', fl: '#9B4FB0', pol: true, bl: 'su', note: 'Native; purple berries that birds love.' },
-  { id: 'budo', t: 'dshrub', cn: 'Butterfly bush', bn: 'Buddleja davidii', w: 6, h: 6, sun: 'F', z: '5–9', f: 'shrub', c: '#7D9A6A', fl: '#8E63B8', pol: true, bl: 'su/fa', note: 'Draws butterflies and hummingbirds.' },
+  { id: 'budo', t: 'dshrub', cn: 'Butterfly bush', bn: 'Buddleja davidii', w: 6, h: 6, sun: 'F', z: '5–9', hd: 'spike', f: 'shrub', c: '#7D9A6A', fl: '#8E63B8', pol: true, bl: 'su/fa', note: 'Draws butterflies and hummingbirds.' },
   { id: 'spja', t: 'dshrub', cn: "Spirea 'Goldflame'", bn: "Spiraea japonica 'Goldflame'", w: 3, h: 3, sun: 'F', z: '4–9', f: 'fine', c: '#B4B44B', fl: '#E58AAE', note: 'Small; gold leaves and pink flowers.' },
   { id: 'vaas', t: 'dshrub', cn: 'Rabbiteye blueberry', bn: 'Vaccinium virgatum', w: 5, h: 6, sun: 'F', z: '7–9', f: 'berry', c: '#5B8A47', fl: '#3E5BA8', pol: true, bl: 'sp', note: 'Edible berries. Plant two varieties.' },
   // ---- perennials (beds)
@@ -83,7 +84,7 @@ const PLANTS = [
   { id: 'soru', t: 'perennial', cn: 'Goldenrod', bn: "Solidago rugosa 'Fireworks'", w: 2.5, h: 3, sun: 'F', z: '4–9', c: '#5E8B3A', fl: '#F2C21A', spc: 2, pol: true, bl: 'fa', note: 'Native; the fall fuel for bees and migrating monarchs. Does not cause hay fever.' },
   { id: 'syno', t: 'perennial', cn: 'New England aster', bn: 'Symphyotrichum novae-angliae', w: 2.5, h: 4, sun: 'F', z: '4–8', c: '#567F3C', fl: '#8A5BC0', spc: 2, pol: true, bl: 'fa', note: 'Native; purple fall bloom when little else is flowering.' },
   { id: 'sane', t: 'perennial', cn: "Salvia 'May Night'", bn: "Salvia nemorosa 'Mainacht'", w: 1.5, h: 1.5, sun: 'F', z: '4–9', c: '#5A8440', fl: '#4F3FA8', spc: 1.5, pol: true, bl: 'sp/su', note: 'Deep violet spikes from late spring; bees love it.' },
-  { id: 'ceoc', t: 'dshrub', cn: 'Buttonbush', bn: 'Cephalanthus occidentalis', w: 6, h: 6, sun: 'F/P', z: '5–9', f: 'shrub', c: '#5F8E46', fl: '#F3EFE2', pol: true, bl: 'su', note: 'Native shrub for wet spots; white pincushion flowers covered in bees and butterflies.' },
+  { id: 'ceoc', t: 'dshrub', cn: 'Buttonbush', bn: 'Cephalanthus occidentalis', w: 6, h: 6, sun: 'F/P', z: '5–9', hd: 'ball', f: 'shrub', c: '#5F8E46', fl: '#F3EFE2', pol: true, bl: 'su', note: 'Native shrub for wet spots; white pincushion flowers covered in bees and butterflies.' },
   { id: 'hean', t: 'annual', cn: 'Sunflower', bn: 'Helianthus annuus', w: 1.5, h: 6, sun: 'F', z: 'annual', c: '#5F8B3A', fl: '#F5C211', spc: 1.5, pol: true, bl: 'su/fa', note: 'Pollen and nectar for bees, then seed for birds.' },
   { id: 'cobi', t: 'annual', cn: 'Cosmos', bn: 'Cosmos bipinnatus', w: 1.5, h: 4, sun: 'F', z: 'annual', c: '#6F9A4E', fl: '#E77FB3', spc: 1, pol: true, bl: 'su/fa', note: 'Airy and easy from seed; blooms until frost.' },
   { id: 'laca', t: 'annual', cn: 'Lantana', bn: 'Lantana camara', w: 3, h: 2, sun: 'F', z: 'annual', c: '#4F7F38', fl: '#F08A24', spc: 2, pol: true, bl: 'su/fa', note: 'Thrives in heat; butterflies all summer.' },
@@ -134,7 +135,7 @@ const PLANTS = [
   { id: 'fran', t: 'perennial', v: true, cn: 'Strawberry', bn: 'Fragaria × ananassa', w: 1, h: 0.75, sun: 'F', z: '4–9', c: '#4E8A3C', fl: '#D8283A', spc: 1, row: 3, yl: 1, pol: true, bl: 'sp', note: 'Matted rows; berries in late April and May.' },
   { id: 'asof', t: 'perennial', v: true, cn: 'Asparagus', bn: 'Asparagus officinalis', w: 2, h: 5, sun: 'F', z: '3–8', c: '#6FA05A', spc: 1.5, row: 4, yl: 0.5, note: 'A permanent bed: harvest from the third spring, for 15 years.' },
   { id: 'rufr', t: 'dshrub', v: true, f: 'berry', cn: 'Thornless blackberry', bn: "Rubus 'Ouachita'", w: 4, h: 5, sun: 'F', z: '6–9', c: '#4F8438', fl: '#2E1F3E', yl: 10, pol: true, bl: 'sp', note: 'A University of Arkansas variety. Grow on a trellis; fruit in June.' },
-  { id: 'fica', t: 'dshrub', v: true, f: 'shrub', cn: 'Fig', bn: "Ficus carica 'Celeste'", w: 10, h: 10, sun: 'F', z: '7–10', c: '#4E8A44', fl: '#7A4A6A', yl: 25, note: 'Plant against a south wall; may die back in a hard winter.' },
+  { id: 'fica', t: 'dshrub', v: true, hd: 'fruit', f: 'shrub', cn: 'Fig', bn: "Ficus carica 'Celeste'", w: 10, h: 10, sun: 'F', z: '7–10', c: '#4E8A44', fl: '#7A4A6A', yl: 25, note: 'Plant against a south wall; may die back in a hard winter.' },
   // ---- ornamental grasses: big clumps are placed one by one (as shrubs); small ones are planted in beds
   { id: 'cose', t: 'dshrub', g: true, f: 'grass', cn: 'Pampas grass', bn: 'Cortaderia selloana', w: 6, h: 8, sun: 'F', z: '7–10', c: '#8FA868', fl: '#F4EEDC', note: 'Huge clump with white plumes; give it room, sharp leaf edges.' },
   { id: 'misi', t: 'dshrub', g: true, f: 'grass', cn: 'Maiden grass', bn: "Miscanthus sinensis 'Gracillimus'", w: 4, h: 6, sun: 'F', z: '5–9', c: '#7C9E58', fl: '#DCC9AE', note: 'Fine arching leaves; coppery plumes in fall. A soft screen.' },

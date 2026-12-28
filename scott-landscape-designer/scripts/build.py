@@ -1,8 +1,8 @@
 """Build dist/verdant-studio.html: one self-contained page that works offline
 (USB drive, Blackboard, any web server). Everything is inlined: fonts, jsPDF, data.
 
-Bundles src/plants.js (plant library), src/render.js (symbols and rendering) and
-src/app.js (the app) into one script scope, and injects it plus data/core.json
+Bundles src/plants.js (plant library), src/render.js (symbols and rendering),
+src/flora.js (plant drawings), src/pro.js (professional tools) and src/app.js (the app) into one script scope, and injects it plus data/core.json
 (base plan geometry) into src/template.html at the __APP__ and __CORE__ placeholders.
 
     python3 scripts/build.py
@@ -13,7 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 tpl = (SRC / "template.html").read_text()
 core = json.loads((ROOT / "data" / "core.json").read_text())
-parts = [(SRC / f).read_text() for f in ("plants.js", "render.js", "pro.js", "app.js")]
+parts = [(SRC / f).read_text() for f in ("plants.js", "render.js", "flora.js", "pro.js", "app.js")]
 app = "(function () {\n'use strict';\n" + "\n".join(parts) + "\n})();"
 
 VENDOR = SRC / "vendor"

@@ -34,18 +34,10 @@ function seasonSp(sp, se) {
 }
 const growF = (type, g) => (!g || !T[type].plant || T[type].kind !== 'circle' ? 1 : T[type].tree ? (g === 'p' ? 0.3 : 0.6) : (g === 'p' ? 0.45 : 0.85));
 /* a leafless crown: trunk, scaffold branches and twigs, with a faint outline of the summer spread */
-function bareCrown(r, o, rng, tree) {
-  const col = tree ? '#5E4C3A' : '#6E5A44';
-  let big = '', small = '';
-  const k = tree ? 6 + Math.floor(rng() * 3) : 9;
-  for (let i = 0; i < k; i++) {
-    const a = 2 * Math.PI * i / k + (rng() - 0.5) * 0.5, L = r * (0.6 + rng() * 0.32), bx = L * Math.cos(a), by = L * Math.sin(a), mx = L * 0.5 * Math.cos(a + 0.18), my = L * 0.5 * Math.sin(a + 0.18);
-    big += `M0,0Q${n(mx)},${n(my)} ${n(bx)},${n(by)}`;
-    for (let j = 0; j < 3; j++) { const t = 0.4 + j * 0.2, a2 = a + (j % 2 ? 0.7 : -0.7) + (rng() - 0.5) * 0.3, l2 = L * (0.42 - j * 0.07), sx = bx * t, sy = by * t; small += `M${n(sx)},${n(sy)}l${n(l2 * Math.cos(a2))},${n(l2 * Math.sin(a2))}`; }
-  }
-  const sh = o.icon ? '' : `<g transform="translate(${n(-0.14 * r - 0.2)} ${n(0.09 * r + 0.12)})" fill="none" stroke="#06120A" stroke-opacity="0.22" stroke-linecap="round"><path d="${big}" stroke-width="${n(r * 0.07)}"/><path d="${small}" stroke-width="${n(r * 0.035)}"/></g>`;
-  return `<circle r="${n(r)}" fill="#7A6A55" fill-opacity="0.07" stroke="#5E4C3A" stroke-opacity="0.35" stroke-width="${n(o.u * 0.6)}" stroke-dasharray="${n(o.u * 4)} ${n(o.u * 3)}"/>${sh}` +
-    `<g fill="none" stroke="${col}" stroke-linecap="round"><path d="${big}" stroke-width="${n(Math.max(0.08, r * 0.06))}"/><path d="${small}" stroke-width="${n(Math.max(0.05, r * 0.028))}"/></g><circle r="${n(Math.max(0.12, r * (tree ? 0.07 : 0.05)))}" fill="${col}"/>`;
+function bareCrown(r, o, rng, tree) {   // winter: a branching framework that forks and thins to fine twigs, sunlit on one side (so it shows on dark mulch too), over its own soft shadow
+  const col = tree ? '#5E4C3A' : '#6E5A44', w = Math.max(0.09, r * (tree ? 0.05 : 0.04)), wood = branching(r, tree ? 7 : 10, rng, tree ? 0.31 : 0.33, 3, w);
+  const sh = o.icon || SUN_MODE ? '' : `<g transform="translate(${n(-0.12 * r - 0.15)} ${n(0.08 * r + 0.1)})">${wood('#06120A', 0.16)}</g>`;
+  return `<circle r="${n(r * 0.93)}" fill="#7A6A55" fill-opacity="0.09"/>${sh}${wood(col)}<g transform="translate(${n(w * 0.12)} ${n(-w * 0.12)})">${wood('#BDA88C', 0.75, 0.5)}</g>` + lineP(dot(0, 0), col, Math.max(0.2, r * (tree ? 0.1 : 0.07))) + lineP(dot(r * 0.012, -r * 0.012), '#9A8468', Math.max(0.08, r * 0.04));
 }
 
 /* ------------------------------------------------------------------ dimensions and callouts */
@@ -449,7 +441,7 @@ function renderProOverlays() {
  * (state.prices, keyed like the takeoff). */
 const PLANT_PRICE = { dtree: [285, '2 in. caliper, B&B'], etree: [240, '6 to 7 ft tall'], bshrub: [38, '3 gal.'], dshrub: [34, '3 gal.'], grass: [19, '1 gal.'], perennial: [13, '1 gal.'], annual: [3.5, '4 in. pot'], groundcover: [6.5, '4 in. pot'], veg: [4, 'transplant or seed'], turf: [0.6, 'sod'] };
 const MAT_PRICE = [[/^mulch$/, 48, 'cu yd'], [/^edge-wood/, 16], [/^edge-stone/, 30], [/^edge-brick/, 24], [/^edge-/, 7],
-  [/^pave-concrete/, 9], [/^pave-pavers/, 19], [/^pave-(stone|flagstone)/, 25], [/^pave-brick/, 21], [/^pave-gravel/, 4.5], [/^pave-/, 15], [/^deck$/, 40],
+  [/^ground-flowers/, 5.5], [/^ground-cover/, 4.2], [/^ground-meadow/, 0.35], [/^ground-woodland/, 0.4], [/^ground-straw/, 0.55], [/^ground-soil/, 1.1], [/^ground-sand/, 1.3], [/^pave-concrete/, 9], [/^pave-pavers/, 19], [/^pave-(stone|flagstone)/, 25], [/^pave-brick/, 21], [/^pave-gravel/, 4.5], [/^pave-/, 15], [/^deck$/, 40],
   [/^path-concrete/, 9, 'area'], [/^path-(gravel|mulch)/, 4, 'area'], [/^path-/, 18, 'area'],
   [/^fence-privacy/, 34], [/^fence-picket/, 26], [/^fence-split/, 17], [/^fence-chain/, 19], [/^fence-iron/, 52], [/^fence-/, 30], [/^gate-2/, 950], [/^gate-/, 380],
   [/^shed-/, 4800], [/^stairs-/, 160], [/^wall-block/, 34, 'wall'], [/^wall-stone/, 48, 'wall'], [/^wall-seat/, 55, 'wall'], [/^wall-brick/, 42, 'wall'], [/^wall-/, 22, 'wall'],

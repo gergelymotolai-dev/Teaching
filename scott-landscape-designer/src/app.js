@@ -203,6 +203,7 @@ function fromSnapshot(s) {
 /* the full text of a snapshot, photo included, for saving */
 const fullText = (s) => (imgPool.size && s.indexOf('\\u0001img:') >= 0 ? JSON.stringify(fromSnapshot(s)) : s);
 function commit(label) {
+  if (tidyBg()) renderPlan();
   clearTimeout(commitTimer); commitTimer = null; stateRev++;
   const s = snapshot();
   if (hist[hIdx] && hist[hIdx].s === s) return;
@@ -326,6 +327,8 @@ function cleanState(raw) {
     if (typeof r.label === 'string' && r.label && t.kind !== 'text') it.label = r.label.slice(0, 120);
     if (r.type === 'bubble') it.zone = ZONES[r.zone] ? r.zone : 'private';
     if (r.type === 'patio' || r.type === 'paveShape') it.finish = FINISHES[r.finish] ? r.finish : t.d.finish;
+    if (r.type === 'ground') it.finish = GROUNDS[r.finish] ? r.finish : 'mulch';
+    if (r.bg === true && (r.type === 'ground' || r.type === 'lawnShape') && !st.items.some((i) => i.bg)) it.bg = true;
     if (r.type === 'path') it.finish = PATH_FINISHES[r.finish] ? r.finish : 'concrete';
     if (r.type === 'fence') { it.style = FENCE_STYLES[r.style] ? r.style : 'privacy'; it.height = numOr(r.height, 2, 12, FENCE_HEIGHT[it.style]); }
     if (r.type === 'stairs') it.style = STAIR_STYLES[r.style] ? r.style : 'stone';
@@ -551,6 +554,7 @@ nav.innerHTML = `<svg id="navSvg" preserveAspectRatio="xMidYMid meet" pointer-ev
 function navColor(it) {
   const t = T[it.type], sp = PLANT_BY_ID[it.sp];
   if (it.type === 'lawn' || it.type === 'lawnShape') return (sp && sp.c) || '#7DAA5B';
+  if (it.type === 'ground') return { mulch: '#7A5236', flowers: '#A8697A', cover: '#5E9A48', meadow: '#94AA58', woodland: '#8A6A44', straw: '#A9764A', soil: '#5E4634' }[it.finish] || (GROUNDS[it.finish] || GROUNDS.mulch).tint;
   if (t.plant && !t.bed) return (sp && sp.c) || t.tint || '#5E9C6B';
   if (isBedType(it.type)) return '#6B4A32';
   if (it.type === 'pondShape' || it.type === 'stream' || /^pool/.test(it.type) || it.type === 'hottub') return '#4F9FC4';
@@ -717,7 +721,7 @@ function imageMarkup() {
 function baseMarkup(o) {
   if (!isScott()) return customBase(o);
   const paved = o.render ? `<rect x="-5" y="112" width="92" height="9" fill="#B6B7B2"/><rect x="-5" y="112" width="92" height="9" fill="url(#ld-asphalt)"/><path d="M-5,112H87" stroke="#D9D6CE" stroke-width="0.5"/><path d="M-5,112.3H87" stroke="#3A3A38" stroke-opacity="0.35" stroke-width="0.12"/>` +
-    `<rect x="0" y="107" width="82" height="3.5" fill="url(#ld-concrete)" stroke="#77736A" stroke-width="0.1"/><path d="${ptsD(DRIVE_POLY)}Z" fill="url(#ld-concrete)" stroke="#77736A" stroke-width="0.12"/>` +
+    `<rect x="0" y="107" width="82" height="3.5" fill="url(#ld-concrete)" stroke="#77736A" stroke-width="0.1"/>${unrepeat('concrete', 'M0,107H82V110.5H0Z', [0, 107, 82, 110.5], o, 'walk')}<path d="${ptsD(DRIVE_POLY)}Z" fill="url(#ld-concrete)" stroke="#77736A" stroke-width="0.12"/>${unrepeat('concrete', ptsD(DRIVE_POLY) + 'Z', bbOf(DRIVE_POLY), o, 'drive')}` +
     `<text x="41" y="117.3" text-anchor="middle" font-family="${FONT}" font-weight="600" font-size="2" letter-spacing="0.3em" fill="#2A2A28">${esc((CORE.base.find((e) => /letter-spacing="0.3em"/.test(e)) || '').replace(/<[^>]+>/g, '') || 'STREET')}</text>` : '';
   return `<g transform="${CORE_T}">${BASE_LOT}${view.floor ? BASE_FLOOR : ''}</g>` + paved + (view.floor ? '' : cleanHouse(o));
 }
@@ -810,6 +814,7 @@ function syncLayer(g, cache, items, o) {
   for (const id of [...cache.keys()]) if (!want.has(id)) cache.delete(id);
 }
 function renderPlan() {
+  tidyBg();
   const o = drawOpts({ hit: true });
   syncLayer(gDesign, drawn.design, sortedItems('design').filter(proShown), o);
   syncLayer(gDiagram, drawn.diagram, sortedItems('diagram'), o);
@@ -875,7 +880,7 @@ function renderOverlay() {
     const bs = items.map(bbox), x1 = Math.min(...bs.map((b) => b.x1)), y1 = Math.min(...bs.map((b) => b.y1)), x2 = Math.max(...bs.map((b) => b.x2)), y2 = Math.max(...bs.map((b) => b.y2));
     s += `<rect x="${n(x1 - 6 / k)}" y="${n(y1 - 6 / k)}" width="${n(x2 - x1 + 12 / k)}" height="${n(y2 - y1 + 12 / k)}" fill="none" stroke="${SEL}" stroke-width="${n(1 / k)}"/>`;
   }
-  if (one && !one.locked) {
+  if (one && !one.locked && !one.bg) {
     const t = T[one.type];
     if (t.kind === 'circle') {
       const a = -Math.PI / 4;
@@ -926,6 +931,7 @@ function renderOverlay() {
   statusSel();
 }
 function nameOf(it) {
+  if (it.bg) return 'Yard background: ' + bgName(it);
   const sp = spOf(it), base = sp && T[it.type].plant ? sp.cn : it.type === 'trellis' ? TRELLIS[trellisStyle(it)].name.replace(/ \(.*\)$/, '') : it.type === 'marker' ? `Tour station ${it.num || 1}` : T[it.type].name;
   if (it.label) return `${base} “${it.label}”`;
   if (it.type === 'marker') return base;
@@ -1259,6 +1265,7 @@ function renderProps() {
   const it = items[0], t = T[it.type], sp = spOf(it), dis = it.locked ? ' disabled' : '';
   let h = `<p class="props-h"><span class="chip">${iconSVG(it.type, view.style, it.sp)}</span>${esc(t.name)}</p>`;
   const cats = spCats(it.type);
+  if (it.bg) h += fld('Yard background', bgPicker('data-f="bgpick"', dis)) + `<p class="muted" style="margin:-4px 0 8px">Covers the whole yard under everything else and follows the property line.</p><div class="btnrow" style="margin-bottom:10px"><button type="button" class="btn" data-act="unbg"${dis}>Make it a shape I can edit</button></div>`;
   if (isBedType(it.type)) {
     const mix = bedMix(it);
     const opts = (sel0) => plantOptions(cats, sel0), inRows = bedRowsOn(it);
@@ -1283,7 +1290,7 @@ function renderProps() {
     h += `<div class="row2">${fld('X ft', numIn('x', it.x, -50, 150, 0.5, 'X position'))}${fld('Y ft', numIn('y', it.y, -50, 150, 0.5, 'Y position'))}</div>`;
   }
   if (FREEFORM[it.type]) h += `<div class="btnrow" style="margin-bottom:10px"><button type="button" class="btn" data-act="freeform"${dis}>Make freeform (drag corners to any shape)</button></div>`;
-  if (t.kind === 'shape') h += `<label class="check" style="margin-bottom:8px"><input type="checkbox" data-f="smooth" ${it.smooth ? 'checked' : ''}${dis}> Smooth curved edge</label><p class="muted" style="margin-bottom:8px">${Math.round(areaOf(it))} sq ft · ${polyLen(shapePoly(it.pts, it.smooth), true).toFixed(0)} ft of edging. Drag the white dots to reshape; drag a blue dot to add a point; Alt-click a point to remove it.</p>`;
+  if (t.kind === 'shape' && !it.bg) h += `<label class="check" style="margin-bottom:8px"><input type="checkbox" data-f="smooth" ${it.smooth ? 'checked' : ''}${dis}> Smooth curved edge</label><p class="muted" style="margin-bottom:8px">${Math.round(areaOf(it))} sq ft · ${polyLen(shapePoly(it.pts, it.smooth), true).toFixed(0)} ft of edging. Drag the white dots to reshape; drag a blue dot to add a point; Alt-click a point to remove it.</p>`;
   if (it.type === 'bubble') h += fld('Zone', `<select data-f="zone" aria-label="Zone"${dis}>${Object.entries(ZONES).map(([k, z]) => `<option value="${k}" ${it.zone === k ? 'selected' : ''}>${z.name}</option>`).join('')}</select>`);
   if (it.type === 'patio' || it.type === 'paveShape') h += fld('Surface', `<select data-f="finish" aria-label="Surface"${dis}>${Object.entries(FINISHES).map(([k, z]) => `<option value="${k}" ${(it.finish || t.d.finish) === k ? 'selected' : ''}>${z}</option>`).join('')}</select>`);
   if (it.type === 'path') h += `<div class="row2">${fld('Width ft', numIn('width', it.width || 4, 1, 30, 0.5, 'Path width in feet'))}${fld('Surface', `<select data-f="finish" aria-label="Surface"${dis}>${Object.entries(PATH_FINISHES).map(([k, z]) => `<option value="${k}" ${(it.finish || 'concrete') === k ? 'selected' : ''}>${z}</option>`).join('')}</select>`)}</div>`;
@@ -1377,6 +1384,7 @@ $('props').addEventListener('change', (e) => {
   const v = e.target.value;
   if (f === 'locked') { if (e.target.checked) it.locked = true; else delete it.locked; renderProps(); renderPlan(); commit(it.locked ? 'Lock' : 'Unlock'); return; }
   if (it.locked) return;
+  if (f === 'bgpick') { pickBackground(e.target.value); return; }
   if (f === 'sp') {
     const sp = PLANT_BY_ID[v];
     if (sp) { it.sp = sp.id; if (T[it.type].kind === 'circle') it.r = Math.max(0.5, sp.w / 2); } else delete it.sp;
@@ -1412,7 +1420,7 @@ $('props').addEventListener('click', (e) => {
   if (al) { align(al.dataset.align); return; }
   const a = e.target.closest('[data-act]');
   if (!a) return;
-  ({ dup: duplicate, del: removeSel, front: () => reorder(2), fwd: () => reorder(1), bwd: () => reorder(-1), back: () => reorder(-2), lock: toggleLock, mixadd: mixAdd, freeform: makeFreeform })[a.dataset.act]();
+  ({ dup: duplicate, del: removeSel, front: () => reorder(2), fwd: () => reorder(1), bwd: () => reorder(-1), back: () => reorder(-2), lock: toggleLock, mixadd: mixAdd, freeform: makeFreeform, unbg: () => { const b = single(); if (!b || !b.bg) return; delete b.bg; renderPlan(); renderProps(); renderOverlay(); commit('Make background a shape'); toast('Drag the corner points to reshape it'); } })[a.dataset.act]();
 });
 
 /* ------------------------------------------------------------------ selection and edits */
@@ -1424,9 +1432,9 @@ function setSel(ids) {
 }
 function markObjSel() { if (tabOpen('pObjects')) for (const r of $('objList').querySelectorAll('[data-obj]')) { const on = sel.includes(r.dataset.obj); if ((r.getAttribute('aria-selected') === 'true') !== on) r.setAttribute('aria-selected', on); } }
 const select = (id) => setSel(id ? [id] : []);
-const editable = () => selItems().filter((i) => !i.locked);
+const editable = () => selItems().filter((i) => !i.locked && !i.bg);
 function removeSel() {
-  const items = editable();
+  const items = selItems().filter((i) => !i.locked);
   if (!items.length) { if (sel.length) toast('Unlock it first'); return; }
   const ids = new Set(items.map((i) => i.id));
   state.items = state.items.filter((i) => !ids.has(i.id));
@@ -1438,7 +1446,7 @@ function moveItem(it, dx, dy) {
   if (it.pts) it.pts = it.pts.map((p) => [r1(p[0] + dx), r1(p[1] + dy)]);
   else { it.x = r1(it.x + dx); it.y = r1(it.y + dy); }
 }
-function cloneItems(items, dx, dy) { const gmap = {}; return items.map((it) => { const c = clone(it); c.id = uid(); delete c.locked; if (c.grp) c.grp = gmap[c.grp] = gmap[c.grp] || uid(); moveItem(c, dx, dy); return c; }); }
+function cloneItems(items, dx, dy) { const gmap = {}; return items.map((it) => { const c = clone(it); c.id = uid(); delete c.locked; delete c.bg; if (c.grp) c.grp = gmap[c.grp] = gmap[c.grp] || uid(); moveItem(c, dx, dy); return c; }); }
 function duplicate() {
   const items = selItems();
   if (!items.length) return;
@@ -1461,7 +1469,7 @@ function paste() {
   sel = copies.map((c) => c.id);
   renderProps(); renderPlan(); commit('Paste');
 }
-function selectAll() { setSel(state.items.filter((i) => !i.locked && !i.hidden && (layerOf(i) === 'design' ? view.design && proShown(i) : view.diagram)).map((i) => i.id)); }
+function selectAll() { setSel(state.items.filter((i) => !i.locked && !i.bg && !i.hidden && (layerOf(i) === 'design' ? view.design && proShown(i) : view.diagram)).map((i) => i.id)); }
 /* dir: 2 to front, 1 forward, -1 backward, -2 to back. Forward/backward step past the next item that overlaps it */
 function reorder(dir) {
   const items = selItems().filter((i) => !i.locked);
@@ -1727,7 +1735,7 @@ svg.addEventListener('pointerdown', (e) => {
       return;
     }
     const it = iEl ? byId(iEl.getAttribute('data-id')) : null;
-    if (it && !it.locked) {
+    if (it && !it.locked && !it.bg) {   // the yard background never moves: dragging over it works like empty paper, clicking it selects it
       if (e.shiftKey) { setSel(sel.includes(it.id) ? sel.filter((x) => x !== it.id && !(it.grp && (byId(x) || {}).grp === it.grp)) : sel.concat(it.id)); return; }
       if (!sel.includes(it.id)) select(it.id);
       let moving = editable(), copied = false;
@@ -1739,7 +1747,7 @@ svg.addEventListener('pointerdown', (e) => {
       return;
     }
     if (e.pointerType === 'touch') { if (!e.shiftKey) select(null); drag = startPan(); return; }
-    drag = { mode: 'marquee', base: e.shiftKey ? sel.slice() : [] };
+    drag = { mode: 'marquee', base: e.shiftKey ? sel.slice() : [], bg: it && it.bg && !it.locked && !e.shiftKey ? it.id : null };
     marquee = { a: p, b: p };
     return;
   }
@@ -1793,7 +1801,7 @@ svg.addEventListener('pointermove', (e) => {
     case 'marquee': {
       marquee.b = p;
       const x1 = Math.min(marquee.a[0], p[0]), x2 = Math.max(marquee.a[0], p[0]), y1 = Math.min(marquee.a[1], p[1]), y2 = Math.max(marquee.a[1], p[1]);
-      const hit = state.items.filter((i) => !i.locked && !i.hidden && (layerOf(i) === 'design' ? view.design && proShown(i) : view.diagram)).filter((i) => { const b = bbox(i); return b.x1 < x2 && b.x2 > x1 && b.y1 < y2 && b.y2 > y1; }).map((i) => i.id);
+      const hit = state.items.filter((i) => !i.locked && !i.bg && !i.hidden && (layerOf(i) === 'design' ? view.design && proShown(i) : view.diagram)).filter((i) => { const b = bbox(i); return b.x1 < x2 && b.x2 > x1 && b.y1 < y2 && b.y2 > y1; }).map((i) => i.id);
       sel = [...new Set(drag.base.concat(hit))];
       renderOverlay();
       break;
@@ -1842,7 +1850,7 @@ function endPointer(e, cancelled) {
   if (d && d.mode === 'pan') settleView();
   if (!d) return;
   if ((d.mode === 'move' || d.mode === 'handle') && (d.moved || d.copied)) { snapMark = null; snapGuide = []; renderPlan(); commit(d.label); renderProps(); }
-  if (d.mode === 'marquee') { marquee = null; setSel(sel); }
+  if (d.mode === 'marquee') { const m = marquee, still = m && !cancelled && dist(m.a, m.b) * view.k < 4; marquee = null; setSel(still ? (d.bg ? [d.bg] : d.base) : sel); }
   if (d.mode === 'lot' && d.moved) { syncLotSize(); commit('Edit property line'); }
   if (d.mode === 'measure' && tool === 'imgscale' && !cancelled) askScale();
   if (d.mode === 'tap' && !cancelled) {
@@ -1893,7 +1901,7 @@ const MENUS = [
   ['Arrange', [mi('front', 'Bring to front', () => reorder(2), { k: 'Ctrl+Shift+]', en: hasSel }), mi('fwd', 'Bring forward', () => reorder(1), { k: 'Ctrl+]', en: hasSel }),
     mi('bwd', 'Send backward', () => reorder(-1), { k: 'Ctrl+[', en: hasSel }), mi('back', 'Send to back', () => reorder(-2), { k: 'Ctrl+Shift+[', en: hasSel }), '-',
     ...Object.keys(ALIGN_NAMES).map((k) => mi('al-' + k, ALIGN_NAMES[k], () => align(k), { en: () => editable().length > (k.startsWith('dist') ? 2 : 1) })), '-',
-    mi('fencelot', 'Fence the property line', () => fenceLot(), {}), mi('filllawn', 'Fill the yard with lawn', () => fillLawn(), {}), '-',
+    mi('fencelot', 'Fence the property line', () => fenceLot(), {}), mi('filllawn', 'Fill the yard with lawn', () => fillLawn(), {}), mi('yardbg', 'Yard background: grass, flower bed…', () => { toggleLib(true); setLibTab('build'); $('libList').scrollTop = 0; }, {}), '-',
     mi('repeat', 'Repeat in a row or grid…', () => repeatDialog(), { en: hasSel }), mi('fliph', 'Flip left to right', () => flipSel('h'), { en: hasSel }), mi('flipv', 'Flip top to bottom', () => flipSel('v'), { en: hasSel }),
     mi('group', 'Group', () => groupSel(true), { k: 'Ctrl+G', en: () => sel.length > 1 }), mi('ungroup', 'Ungroup', () => groupSel(false), { k: 'Ctrl+Shift+G', en: () => selItems().some((i) => i.grp) }), '-',
     mi('rot90', 'Rotate 90°', rotate90, { en: hasSel }), mi('lock', 'Lock / unlock', toggleLock, { k: 'Ctrl+L', en: hasSel })]],
@@ -2027,7 +2035,7 @@ function runCheck() {
     if (layerOf(it) !== 'design' || t.kind === 'text' || t.note) continue;
     const fp = t.kind === 'line' ? it.pts : t.sys && t.kind === 'circle' ? [[it.x, it.y]] : itemPoly(it);   // a sprinkler's throw may cross the line; the head may not
     if (fp.some((q) => polyDist(q, L.poly) > 0.05)) issues.push({ id: it.id, msg: `${nameOf(it)} goes outside the property line.` });
-    if (t.kind !== 'line' && !t.sys && it.type !== 'building' && it.type !== 'lawn' && it.type !== 'lawnShape') {
+    if (t.kind !== 'line' && !t.sys && it.type !== 'building' && it.type !== 'lawn' && it.type !== 'lawnShape' && it.type !== 'ground') {
       const [cx, cy] = itemCenter(it);
       if (scott && cx > DRIVE.x1 && cx < DRIVE.x2 && cy > DRIVE.y1 && cy < DRIVE.y2) issues.push({ id: it.id, msg: `${nameOf(it)} sits on the driveway.` });
       else if (!t.tree) { const b = bldg.find((q) => q.id !== it.id && inPoly([cx, cy], q.poly)); if (b) issues.push({ id: it.id, msg: `${nameOf(it)} sits on top of the ${b.name}.` }); }
@@ -2101,24 +2109,63 @@ function lawnNet(it) {
 }
 /* one lawn over the whole yard, at the bottom of the stack: beds, patios and walks sit on it, and the house,
  * driveway and sidewalk stay clear, so nobody has to trace the grass around everything */
-function fillLawn() {
-  const scott = isScott(), L = lot();
-  const pts = (scott ? [[0, 0], [82, 0], [82, 107], [0, 107]] : L.poly).map((p) => [r1(p[0]), r1(p[1])]);
-  const same = state.items.find((i) => i.type === 'lawnShape' && !i.smooth && JSON.stringify(i.pts) === JSON.stringify(pts));
-  if (same) { setTool('select'); select(same.id); toast('The yard already has a lawn over all of it'); return; }
-  const it = { id: uid(), type: 'lawnShape', pts, smooth: false, sp: PLANT_BY_ID[curSp.lawnShape] ? curSp.lawnShape : T.lawnShape.d.sp };
+/* ---- the yard background: one lawn or ground surface under everything, always the shape of the lot ---- */
+const bgItem = () => state.items.find((i) => i.bg) || null;
+const bgPts = () => (isScott() ? [[0, 0], [82, 0], [82, 107], [0, 107]] : lotPoly()).map((p) => [r1(p[0]), r1(p[1])]);
+const bgName = (it) => (it.type === 'ground' ? (GROUNDS[it.finish] || GROUNDS.mulch).name : ((spOf(it) || PLANT_BY_ID.cyda).cn));
+/* keeps the background at the bottom and fitted to the property line; true when it had to change something */
+function tidyBg() {
+  const it = bgItem();
+  if (!it) return false;
+  let ch = false;
+  if (state.items[0] !== it) { state.items = [it].concat(state.items.filter((i) => i !== it)); ch = true; }
+  const pts = bgPts();
+  if (JSON.stringify(it.pts) !== JSON.stringify(pts)) { it.pts = pts; ch = true; }
+  return ch;
+}
+/* pick: 'sp:<turf id>', a key of GROUNDS, or '' for plain paper */
+function setBackground(pick) {
+  const pts = bgPts(), js = JSON.stringify(pts), turf = pick.startsWith('sp:') ? PLANT_BY_ID[pick.slice(3)] : null;
+  let it = bgItem() || state.items.find((i) => i.type === 'lawnShape' && !i.smooth && JSON.stringify(i.pts) === js);   // a whole-yard lawn from an older design counts
+  if (it && it.locked) { toast('The background is locked. Unlock it first.'); renderOptCtx(); return null; }
+  if (!turf && !GROUNDS[pick]) {
+    if (!it) return null;
+    state.items = state.items.filter((i) => i !== it); sel = sel.filter((id) => id !== it.id);
+    renderPlan(); renderProps(); commit('Remove yard background'); toast('Background removed');
+    return null;
+  }
   if (!view.design) { view.design = true; $('tDesign').checked = true; }
-  state.items.unshift(it);
+  const next = { id: it ? it.id : uid(), type: turf ? 'lawnShape' : 'ground', pts, smooth: false, bg: true };
+  if (turf) { next.sp = turf.id; curSp.lawnShape = turf.id; } else next.finish = pick;
+  if (it) { for (const k of ['label', 'op', 'hidden']) if (it[k] !== undefined && k !== 'hidden') next[k] = it[k]; state.items[state.items.indexOf(it)] = next; } else state.items.unshift(next);
+  if (tool !== 'select') setTool('select');
+  renderPlan(); renderProps(); commit('Yard background: ' + bgName(next).toLowerCase());
+  return next;
+}
+function bgPicker(attr, dis) {
+  const it = bgItem(), cur = !it ? '' : it.type === 'ground' ? it.finish : 'sp:' + it.sp, op = (v, l) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`;
+  const some = (ks) => ks.map((k) => op(k, GROUNDS[k].name)).join('');
+  return `<select class="edgesel" ${attr} aria-label="Yard background"${dis || ''}>${op('', 'None (plain paper)')}<optgroup label="Grass">${PLANTS.filter((q) => q.t === 'turf').map((q) => op('sp:' + q.id, q.cn)).join('')}</optgroup><optgroup label="Beds and planting">${some(['mulch', 'flowers', 'cover', 'meadow', 'soil'])}</optgroup><optgroup label="Loose and paved">${some(['woodland', 'straw', 'gravel', 'sand', 'pavers', 'concrete'])}</optgroup></select>`;
+}
+function pickBackground(v) {
+  const it = setBackground(v);
+  if (it) toast(`${bgName(it)} under the whole yard. Everything else sits on top of it.`);
+}
+function fillLawn() {
+  const old = bgItem();
+  if (old && old.type === 'lawnShape') { setTool('select'); select(old.id); toast('The yard already has a lawn over all of it'); return; }
+  const it = setBackground('sp:' + (PLANT_BY_ID[curSp.lawnShape] ? curSp.lawnShape : T.lawnShape.d.sp));
+  if (!it) return;
   sel = [it.id];
-  setTool('select'); renderPlan(); renderProps(); showTab('pProps'); commit('Fill the yard with lawn');
-  toast(scott ? 'Lawn added under everything. It stays off the house, driveway and sidewalk; beds and patios sit on top.' : 'Lawn added under everything. Beds, patios and buildings sit on top of it.');
+  setTool('select'); renderPlan(); renderProps(); showTab('pProps');
+  toast(isScott() ? 'Lawn added under everything. It stays off the house, driveway and sidewalk; beds and patios sit on top.' : 'Lawn added under everything. Beds, patios and buildings sit on top of it.');
 }
 function takeoff() {
   const plants = {}, mats = {};
   const addM = (key, name, type, qty, unit, extra) => { mats[key] = mats[key] || { key, name, type, qty: 0, unit, extra: 0 }; mats[key].qty += qty; mats[key].extra += extra || 0; };
   for (const it of state.items) {
     if (layerOf(it) !== 'design' || it.hidden || T[it.type].note) continue;
-    const t = T[it.type], sp = spOf(it), a = it.type === 'lawn' || it.type === 'lawnShape' ? lawnNet(it) : areaOf(it);
+    const t = T[it.type], sp = spOf(it), a = it.type === 'lawn' || it.type === 'lawnShape' || it.type === 'ground' ? lawnNet(it) : areaOf(it);
     if (isBedType(it.type)) {
       for (const m of bedMix(it)) {
         const row = plants[m.sp.id] = plants[m.sp.id] || { sp: m.sp, qty: 0, area: 0, approx: true };
@@ -2132,6 +2179,12 @@ function takeoff() {
     if (isBedType(it.type) && EDGES[it.edge]) addM('edge-' + it.edge, EDGES[it.edge].replace('Raised: ', 'Raised bed wall, ').replace(' (flat)', ''), 'bedShape', bedPerimeter(it), 'lin ft');
     if (isBedType(it.type) && !bedRowsOn(it) && !(bedMix(it).length === 1 && bedMix(it)[0].sp.t === 'groundcover')) addM('mulch', 'Hardwood mulch, 3 in. deep', 'bedShape', a, 'sq ft', a * 0.25 / 27);
     if (it.type === 'patio' || it.type === 'paveShape') addM('pave-' + it.finish, `${FINISHES[it.finish] || 'Paving'} paving`, 'paveShape', a, 'sq ft');
+    if (it.type === 'ground') {
+      const g = GROUNDS[it.finish] || GROUNDS.mulch;
+      if (it.finish === 'mulch' || it.finish === 'flowers') addM('mulch', 'Hardwood mulch, 3 in. deep', 'bedShape', a, 'sq ft', a * 0.25 / 27);
+      if (FINISHES[it.finish]) addM('pave-' + it.finish, `${FINISHES[it.finish]} paving`, 'paveShape', a, 'sq ft');
+      else if (it.finish !== 'mulch') addM('ground-' + it.finish, { flowers: 'Mixed flowers, planted 18 in. apart', cover: 'Ground cover plants', meadow: 'Wildflower and native grass seed', woodland: 'Leaf litter / leaf mulch', straw: 'Pine straw', soil: 'Tilled garden soil with compost', sand: 'Sand' }[it.finish] || g.name, 'ground', a, 'sq ft');
+    }
     if (it.type === 'deck') addM('deck', 'Wood deck', 'deck', a, 'sq ft');
     if (it.type === 'path') addM('path-' + it.finish, `${PATH_FINISHES[it.finish] || 'Concrete'} walk`, 'path', polyLen(it.pts), 'lin ft', a);
     if (it.type === 'fence') { const fs = it.style || 'privacy'; addM('fence-' + fs + (it.height || 6), `${it.height || FENCE_HEIGHT[fs]} ft ${FENCE_STYLES[fs].toLowerCase()}`, 'fence', fenceRuns(it, { gates: state.items.filter((g) => g.type === 'gate' && !g.hidden) }).reduce((s2, r) => s2 + polyLen(r), 0), 'lin ft'); }
@@ -3108,7 +3161,9 @@ function renderOptCtx() {
   if (!box) return;
   const one = single();
   let h = '';
-  if (one && !one.locked && SURF_TYPES[one.type] && tool === 'select') {
+  if (tool === 'select' && ((one && one.bg) || !sel.length)) {
+    h = `<span class="optlabel">Yard background</span>${bgPicker('data-bgpick')}`;
+  } else if (one && !one.locked && SURF_TYPES[one.type] && tool === 'select') {
     h = surfaceChips(one.finish || T[one.type].d.finish, { type: one.type, attr: 'data-setfinish' }) + (FREEFORM[one.type] ? `<div class="seg shapeseg">${segBtn('free', 'Freeform', false, 'data-freeform')}</div>` : '');
   } else if (one && !one.locked && one.type === 'fence' && tool === 'select') {
     h = fenceChips(one.style || 'privacy', one.height || 6, 'data-setfence');
@@ -3155,6 +3210,7 @@ function edgePick(it) {
 }
 $('optCtx').addEventListener('change', (e) => {
   const one = single();
+  if (e.target.dataset.bgpick !== undefined) { pickBackground(e.target.value); return; }
   if (e.target.dataset.fheight !== undefined) {
     const v = +e.target.value;
     if (one && one.type === 'fence' && tool === 'select') { one.height = v; renderItems([one.id]); renderProps(); commit('Change fence height'); } else lastFence.height = v;
@@ -3238,6 +3294,9 @@ function bedPerimeter(it) {
 const FENCE_ENTRIES = Object.keys(FENCE_STYLES).map((k) => ({ id: 'fence-' + k, name: FENCE_STYLES[k], tool: 'fence', preset: { style: k, height: FENCE_HEIGHT[k] }, icon: 'fence', note: 'Click each corner, double-click to finish' }));
 const CATALOG = {
   build: [
+    ['Yard background', [{ id: 'bg-grass', name: 'Grass', action: () => pickBackground('sp:' + (PLANT_BY_ID[curSp.lawnShape] ? curSp.lawnShape : T.lawnShape.d.sp)), icon: 'lawn', note: 'One click, under everything. Pick the kind of grass in the top bar' },
+      ...Object.entries(GROUNDS).map(([k, g]) => ({ id: 'bg-' + k, name: g.name, action: () => pickBackground(k), icon: 'ground', iconPreset: { finish: k }, note: g.note })),
+      { id: 'bg-none', name: 'No background', action: () => { if (!bgItem()) toast('There is no background to remove'); pickBackground(''); }, icon: 'label', note: 'Back to plain paper' }]],
     ['Dimensions and notes', [{ id: 'dim', name: 'Dimension line', tool: 'dim', icon: 'dim', note: 'Click the two ends: the length writes itself and follows the ends' }, { id: 'callout', name: 'Callout note with arrow', tool: 'callout', icon: 'callout', note: 'Click a plant or feature, then where the text goes: it names what it points at' }]],
     ['Irrigation', [{ id: 'spray', name: 'Spray head, 12 ft', tool: 'spray', preset: { r: 12, arc: 360, dir: 0 }, icon: 'spray', note: 'Small lawns and beds · set the pattern in Properties' }, { id: 'spray-half', name: 'Spray head, half circle', tool: 'spray', preset: { r: 12, arc: 180, dir: 0 }, icon: 'spray', note: 'For edges: along a walk, wall or fence' }, { id: 'spray-qtr', name: 'Spray head, quarter circle', tool: 'spray', preset: { r: 12, arc: 90, dir: 45 }, icon: 'spray', iconPreset: { arc: 90, dir: 45 }, note: 'For corners' },
       { id: 'rotor', name: 'Rotor head, 30 ft', tool: 'rotor', preset: { r: 30, arc: 360, dir: 0 }, icon: 'rotor', note: 'Lawns wider than 25 ft' }, { id: 'rotor-half', name: 'Rotor head, half circle', tool: 'rotor', preset: { r: 30, arc: 180, dir: 0 }, icon: 'rotor', iconPreset: { arc: 180 }, note: 'Along the edge of a big lawn' },

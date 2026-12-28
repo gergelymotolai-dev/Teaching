@@ -71,7 +71,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../dist/verdant-studio.html');
   await p.click('#libList [data-sp="zema"]'); await click(75, 14);
   const corn = await newest(ids);
   ok(corn && corn.sp === 'zema' && !corn.mix, 'sweet corn picked from the library plants as a bed');
-  ok(await p.evaluate((id) => { const g = document.querySelector(`#gDesign [data-id="${id}"]`); return g && g.querySelectorAll('*').length > 20; }, corn.id), 'the corn bed draws its rows');
+  ok(await p.evaluate((id) => { const g = document.querySelector(`#gDesign [data-id="${id}"]`); return g && [...g.querySelectorAll('path')].reduce((k, q) => k + q.getAttribute('d').split('M').length - 1, 0) > 60; }, corn.id), 'the corn bed draws its rows');
   const card = (await p.textContent('#libInfo')).replace(/\s+/g, ' ');
   ok(/Sweet corn/.test(card) && /rows? /i.test(card) && /lb/.test(card) && await p.inputValue('#libCat') === 'veg', 'the crop card gives row spacing and yield, and the library stays on vegetables');
 
