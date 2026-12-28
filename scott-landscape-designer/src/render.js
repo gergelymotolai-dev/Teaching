@@ -1737,7 +1737,7 @@ function drawItem(it, o) {
     }
     g = `<g clip-path="url(#turfClip)">${g}${sh}</g>`;
   }
-  if (!o.icon) g += itemLabel(it, o);
+  if (!o.icon && !(o.words && it.type !== 'building' && layerOf(it) === 'design')) g += itemLabel(it, o);
   const op = it.op !== undefined ? it.op : (o.seeTrees && t.tree && !o.icon ? 0.5 : null);
   return `<g${o.hit ? ` data-id="${esc(it.id)}"` : ''}${it.hidden ? ' display="none"' : ''}${op !== null && op < 1 ? ` opacity="${op}"` : ''}>${g}</g>`;
 }
@@ -1794,7 +1794,24 @@ function placesFor(it) {
   const got = { key, list, r: circle ? it.r : 0 }; tagPlaces.set(it.id, got);
   return got;
 }
-function tagLayer(items, o) {
+/* The words of beds, patios and plants lie above everything that is drawn, or the shrubs in a bed would cover its name (o.words: drawItem leaves them out). A building keeps its name on its roof.
+ * Above them come the notes: dimensions, callouts and text, or a name would cover those. */
+const isNote = (it) => !!T[it.type].note || T[it.type].kind === 'text';
+const hasWord = (it) => it.label && !it.hidden && it.type !== 'building' && !isNote(it);
+/* a word belongs to its item: a click on it takes the item, unless that is locked. It stays solid when the item is made see-through, or nobody could read it */
+const wordTag = (it, o) => `<g${o.hit ? ` data-id="${esc(it.id)}"${it.locked ? ' pointer-events="none"' : ''}` : ''}>`;
+function wordDraw(it, o) {
+  let s = '';
+  try { s = itemLabel(it, o); } catch (e) { /* safeDraw has marked an item that can't be drawn */ }
+  return wordTag(it, o) + s + '</g>';
+}
+/* a list of items from the bottom up; over: what lies on the things and under the words */
+function stackItems(items, o, over = '') {
+  const draw = (l) => l.map((it) => drawItem(it, o)).join('');
+  return draw(items.filter((it) => !isNote(it))) + over + items.filter(hasWord).map((it) => wordDraw(it, o)).join('') + draw(items.filter(isNote));
+}
+/* the plant tags as [id, markup] */
+function tagList(items, o) {
   const over = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1])), full = [], crowns = [], things = [], todo = [];
   for (const it of items) try {
     if (it.hidden) continue;
@@ -1821,11 +1838,12 @@ function tagLayer(items, o) {
     if (!best) continue;
     full.push(best.box);
     const { x, y, f } = best;
-    out[i] = `<g${o.hit ? ` data-id="${esc(it.id)}"` : ''}><rect x="${n(x - f.w)}" y="${n(y - f.h - 0.03)}" width="${n(f.w * 2)}" height="${n(f.h * 2 + 0.06)}" rx="0.25" fill="#fff" stroke="${INK}" stroke-width="0.08"/>` +
-      f.rows.map((r, k) => `<text x="${n(x)}" y="${n(y - f.h + (k + 0.5) * TAG.line)}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="${TAG.fs}" fill="${INK}">${r}</text>`).join('') + '</g>';
+    out[i] = wordTag(it, o) + `<rect x="${n(x - f.w)}" y="${n(y - f.h - 0.03)}" width="${n(f.w * 2)}" height="${n(f.h * 2 + 0.06)}" rx="0.25" fill="#fff" stroke="${INK}" stroke-width="0.08"/>` +
+      f.rows.map((r, k) => `<text x="${n(x)}" y="${n(y - f.h + (k + 0.5) * TAG.line)}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="${TAG.fs}" fill="${INK}">${esc(r)}</text>`).join('') + '</g>';
   }
-  return out.join('');
+  return todo.map((q, i) => [q[0].id, out[i]]).filter((q) => q[1]);
 }
+const tagLayer = (items, o) => tagList(items, o).map((q) => q[1]).join('');
 
 /* icons for tools, library, schedule and the sheet key */
 const ICON = {
@@ -1861,23 +1879,24 @@ ICON.gpumpkin.cover = false;
 ICON.pondShape = { pts: [[-4.4, -2.6], [0.5, -3.8], [4.4, -1.6], [3.2, 3.2], [-1.6, 3.6], [-4.6, 0.8]], smooth: true, vb: [-6.2, -5.4, 12.4, 10.8] };
 ICON.stream = { pts: [[-5.4, 3.4], [-2.2, 0.4], [1.8, 1.4], [5.4, -3.2]], smooth: true, width: 2, vb: [-6, -4.6, 12, 9.2] };
 ICON.poolShape = { pts: [[-4.5, -3], [1, -4], [4.6, -1], [3.5, 3.6], [-2, 3.8], [-4.8, 1]], smooth: true, vb: [-6, -5.2, 12, 10.4] };
-function iconItem(type, sp) {
+/* look: what sets one row of the material list apart from another of the same type, such as its paving or its edging */
+function iconItem(type, sp, look) {
   const spec = ICON[type] || {};
   const it = Object.assign({ id: 'icon-' + type + (sp || ''), type, x: 0, y: 0, rot: 0 }, clone(spec));
   delete it.vb;
   if (sp) it.sp = sp; else if (T[type].d.sp && !it.sp) it.sp = T[type].d.sp;
-  return { it, vb: spec.vb || CIRCLE_VB };
+  return { it: Object.assign(it, look), vb: spec.vb || CIRCLE_VB };
 }
 /* standalone <svg> icon (uses the page's shared defs) */
-function iconSVG(type, style, sp) {
-  const { it, vb } = iconItem(type, sp);
+function iconSVG(type, style, sp, look) {
+  const { it, vb } = iconItem(type, sp, look);
   const o = { u: vb[2] / 40 * 1.1, render: style === 'render', color: style !== 'bw', icon: true };
   return `<svg viewBox="${vb.join(' ')}" aria-hidden="true" focusable="false">${drawItem(it, o)}</svg>`;
 }
 /* icon placed into an SVG sheet at (cx,cy) inside a bw x bh box */
-function iconAt(type, cx, cy, bw, bh, style, sp) {
-  const { it, vb } = iconItem(type, sp);
+function iconAt(type, cx, cy, bw, bh, style, sp, look) {
+  const { it, vb } = iconItem(type, sp, look);
   const sc = Math.min(bw / vb[2], bh / vb[3]);
-  const o = { u: 1.1 / sc, render: style === 'render', color: style !== 'bw', icon: true };
+  const o = { u: 1.1 / Math.max(sc, Math.min(bw / vb[2], 18 / vb[3])), render: style === 'render', color: style !== 'bw', icon: true };   // in a low row the ink gets thinner with the picture
   return `<g transform="translate(${n(cx - (vb[0] + vb[2] / 2) * sc)} ${n(cy - (vb[1] + vb[3] / 2) * sc)}) scale(${n(sc * 1000) / 1000})">${drawItem(it, o)}</g>`;
 }

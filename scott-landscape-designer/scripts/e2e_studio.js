@@ -35,7 +35,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../dist/verdant-studio.html');
   const items = async () => (await saved()).items;
   const ofType = async (t) => (await items()).filter((i) => i.type === t);
   const esc = async () => { await p.keyboard.press('Escape'); await p.waitForTimeout(120); };
-  const design = () => p.evaluate(() => document.getElementById('gDesign').innerHTML);
+  const design = () => p.evaluate(() => document.getElementById('gDesign').innerHTML + document.getElementById('gNotes').innerHTML);
   const menu = async (i, id) => { await p.click(`[data-menu="${i}"]`); await p.click(`.menu.open [data-m="${id}"]`); await p.waitForTimeout(300); };
   const issues = async () => { await p.click('[data-pane="pCheck"]'); await p.click('#bCheck'); await p.waitForTimeout(250); return p.textContent('#issues'); };
 
@@ -163,9 +163,20 @@ const FILE = 'file://' + path.resolve(__dirname, '../dist/verdant-studio.html');
   await p.screenshot({ path: D + 'studio-sunmap.png' });
   await p.uncheck('#vmMap'); await p.uncheck('#vmSun'); await p.waitForTimeout(400);
   ok(await design() === summer && await p.evaluate(() => document.getElementById('gSun').innerHTML) === '', 'turning the sun study off restores the plan');
+  const vp = p.viewportSize(); await p.setViewportSize({ width: 1280, height: 620 }); await p.waitForTimeout(200);
+  for (const [m, id] of [['vsun', 'vmSun'], ['vseason', 'vmSeason']]) {
+    await p.evaluate(() => { document.getElementById('pLayers').scrollTop = 9999; }); await p.click('[data-menu="2"]'); await p.click(`.menu.open [data-m="${m}"]`); await p.waitForTimeout(250);
+    ok(await p.evaluate((i) => { const e = document.getElementById(i), r = e.getBoundingClientRect(), t = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return t === e || e.contains(t); }, id), `on a small laptop screen the View menu brings its setting into view (${id})`);
+  }
+  await p.uncheck('#vmSun'); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(300);
+  for (const [m, id] of [['vsun', 'vmSun'], ['vseason', 'vmSeason']]) {
+    await p.evaluate(() => scrollTo(0, 0)); await p.click('[data-menu="2"]'); await p.click(`.menu.open [data-m="${m}"]`); await p.waitForTimeout(250);
+    ok(await p.evaluate((i) => { const r = document.getElementById(i).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }, id), `and on a phone, where the settings stand below the plan (${id})`);
+  }
+  await p.evaluate(() => scrollTo(0, 0)); if (await p.isChecked('#vmSun')) await p.uncheck('#vmSun'); await p.evaluate(() => scrollTo(0, 0)); await p.setViewportSize(vp); await p.waitForTimeout(400);
 
   // ---------------------------------------------------------------- plan layers
-  const count = () => p.evaluate(() => document.querySelectorAll('#gDesign > [data-id]').length);
+  const count = () => p.evaluate(() => document.querySelectorAll('#gDesign > [data-id], #gNotes > [data-id]').length);
   const all = await count();
   await p.uncheck('#vmIrr'); await p.waitForTimeout(300);
   ok(await count() === all - 6, 'Irrigation layer off hides the heads, pipes, valve and drip zone');
@@ -191,6 +202,15 @@ const FILE = 'file://' + path.resolve(__dirname, '../dist/verdant-studio.html');
   await p.fill('#cost [data-est="labor"]', '40'); await p.press('#cost [data-est="labor"]', 'Tab'); await p.waitForTimeout(400);
   s = await saved();
   ok(s.est.labor === 40 && await total() < t1, 'the labor percentage can be changed');
+  /* a column of prices in one go: after a number the next field can be clicked, or reached with Tab, and what is typed goes there, not to the tools */
+  const each = p.locator('#cost [data-price]'), N0 = (await items()).length, was3 = await Promise.all([0, 1, 2].map((i) => each.nth(i).inputValue()));
+  await each.nth(0).click(); await p.keyboard.type('41'); await each.nth(1).click(); await p.waitForTimeout(80); await p.keyboard.type('15'); await p.keyboard.press('Tab'); await p.waitForTimeout(80); await p.keyboard.type('7.5'); await p.keyboard.press('Enter'); await p.waitForTimeout(80); await p.keyboard.press('ArrowUp'); await p.waitForTimeout(80); await p.keyboard.press('ArrowUp'); await p.waitForTimeout(80);
+  const got3 = await Promise.all([0, 1, 2].map((i) => each.nth(i).inputValue())), keys3 = await Promise.all([0, 1, 2].map((i) => each.nth(i).getAttribute('data-price'))); s = await saved();
+  ok(got3[0] === '41' && got3[1] === '15' && +got3[2] > 8 && keys3.every((k, i) => String(s.prices[k]) === got3[i]), 'three prices typed one after the other, by click, by Tab, by the arrow keys: ' + got3);
+  ok((await items()).length === N0 && await p.evaluate(() => document.querySelector('[data-tool="select"]').getAttribute('aria-pressed') === 'true'), 'and the digits picked no tool');
+  await each.nth(0).click(); await p.keyboard.type('42'); const [csv1] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }).catch(() => null), p.click('[data-cost="csv"]')]); ok(!!csv1, 'a button right after a number works at the first click');
+  await each.nth(0).click(); await p.keyboard.type('43'); await p.click('#bUndo'); await p.waitForTimeout(120); ok(await each.nth(0).inputValue() === '42', 'Undo right after a number takes that number back');
+  for (let i = 0; i < 3; i++) { await each.nth(i).fill(was3[i]); await p.keyboard.press('Enter'); await p.waitForTimeout(80); }
   const [dp] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('[data-cost="pdf"]')]);
   await dp.saveAs(D + 'studio-proposal.pdf');
   ok(/-proposal\.pdf$/.test(dp.suggestedFilename()) && fs.readFileSync(D + 'studio-proposal.pdf').subarray(0, 5).toString() === '%PDF-' && fs.statSync(D + 'studio-proposal.pdf').size > 30000, 'the proposal saves as a PDF, offline');

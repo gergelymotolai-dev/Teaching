@@ -152,6 +152,10 @@ async function oldPart(b) {
   ok(g1.length > 0 && g1.every((i) => i.ex) && g2.every((i) => i.gone), `the ${g1.length} gate in a fence goes with it, as already there and as removed`);
   const pipe = await g.st(); pipe.items.push({ id: 'irr1', type: 'spray', x: 20, y: 20, r: 10, arc: 360, dir: 0, ex: true }); await g.setInputFiles('#fileIn', { name: 'i.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pipe)) }); await g.waitForTimeout(600); await row({ id: 'irr1' });
   ok(await g.isChecked('[data-f="exist"]') && !(await g.locator('[data-f="gone"]').count()), 'a sprinkler has no "Will be removed": the before view never shows pipes');
+  /* the name of a bed lies above the plants in it, as on the plan */
+  const nb = await g.st(), bed = nb.items.find((i) => i.sl === 'front' && i.type === 'bedShape' && !i.drift); bed.label = 'Entry bed'; await g.setInputFiles('#fileIn', { name: 'n.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(nb)) }); await g.waitForTimeout(600); await g.show();
+  const nm = await g.evaluate(() => ['#baB', '#baA'].map((q) => { const w = [...document.querySelectorAll(q + ' svg text')].filter((e) => /entry bed/i.test(e.textContent)), pl = [...document.querySelectorAll(q + ' svg g[transform^="translate"]')].pop(); return [w.length, w.length && pl ? !!(pl.compareDocumentPosition(w[0]) & 4) : null]; }));
+  ok(nm[0][0] === 0 && nm[1][0] === 1 && nm[1][1] === true, 'the name of a new bed shows once, above the plants, and only after');
   await g.context().close();
 }
 
@@ -221,6 +225,11 @@ async function filesPart(b) {
   ok(line >= 14, 'the picture shows the line where it was set');
   const n2 = await save('#baPdf', 'compare.pdf'), pdf = fs.readFileSync(D + 'compare.pdf').toString('latin1'), mb = (pdf.match(/MediaBox\s*\[([^\]]+)\]/) || [0, ''])[1].trim().split(/\s+/).map(Number);
   ok(n2 === 'garcia-sons-lot-7-before-after.pdf' && Math.round(mb[2]) === 1224 && Math.round(mb[3]) === 792 && (pdf.match(/\/Type\s*\/Page\b/g) || []).length === 1, `Save PDF: one 17 × 11 in page (${mb[2]} × ${mb[3]} pt)`);
+  /* where files can't be saved the picture comes in a window of its own, above this one, and so do its messages */
+  await p.evaluate(() => { window.claude = {}; }); await p.click('#baPng'); await p.waitForSelector('#bJsonFb', { timeout: 30000 }); await p.click('#bJsonFb'); await p.click('#bCopy'); await p.waitForTimeout(150);
+  const cp = await p.evaluate(() => { const t = document.getElementById('toast'), r = t.getBoundingClientRect(); t.style.pointerEvents = 'auto'; const top = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); t.style.pointerEvents = ''; return { text: t.textContent, seen: t.classList.contains('show') && top === t }; });
+  ok(cp.seen && /Copied|copy it/.test(cp.text), 'a message can be seen above two open windows: ' + JSON.stringify(cp)); await p.click('#dlg [data-close]'); await p.waitForTimeout(100); await p.evaluate(() => { delete window.claude; });
+  ok(await p.isOpen() && await p.evaluate(() => !!document.getElementById('toast').closest('#ba')), 'and stays in view when the upper one closes');
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   /* a page of its own in the proposal */
   await p.click('[data-pane="pCost"]'); await p.waitForTimeout(250);

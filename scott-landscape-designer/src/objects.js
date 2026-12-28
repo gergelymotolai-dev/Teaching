@@ -1299,10 +1299,13 @@ function fenceParts(pts, gap) {
   }
   return { posts, panels };
 }
+/* small pictures: a white fence or gate needs an outline to show on pale paper */
+const iconEdge = (o, st, q) => (o.icon && st === 'picket' ? `<g stroke="#7E8478" stroke-width="0.3" stroke-linejoin="round">${q}</g>` : '');
 RDRAW.fence = (it, o) => {
   const st = FENCE_LOOK[it.style] ? it.style : 'privacy', Q = FENCE_LOOK[st], runs = fenceRuns(it, o), fine = polyLen(it.pts) < 900, K = new Laid(), rng = rngFor(it.id + 'f');
   for (const run of runs) { const f = fenceParts(run, Q.gap); for (const [F, a, b] of f.panels) layPanel(K, st, F, a, b, rng, fine); for (const [p, u] of f.posts) layPost(K, 5, p, u, st); }
-  return (o.icon ? '' : runs.map((r) => castBand(r, 0.3, Math.min(8, it.height || Q.high), Q.op)).join('')) + K.out();
+  const laid = K.out();
+  return (o.icon ? iconEdge(o, st, laid) : runs.map((r) => castBand(r, 0.3, Math.min(8, it.height || Q.high), Q.op)).join('')) + laid;
 };
 RDRAW.gate = (it, o) => {
   const w = it.w, st = FENCE_LOOK[it.style] ? it.style : 'privacy', two = it.leaves === 2, s = it.flip ? -1 : 1, open = 30 * Math.PI / 180, Lf = (two ? w / 2 : w) - 0.2;
@@ -1316,8 +1319,9 @@ RDRAW.gate = (it, o) => {
     for (const x of [0.1, F.L - 0.12]) { const k = FENCE_LOOK[st].post * 0.4; K.fill(5, slab(F, x - 0.035, x + 0.035, -k, k), '#3A3D40'); K.dot(6, F.at(x, 0), '#A3A9AD', 0.045); }   // hinge strap and latch
   }
   for (const e of [-1, 1]) layPost(K, 7, [e * w / 2, 0], [1, 0], st, 1.2);
+  const laid = K.out();
   return (sh ? `<path d="${sh}" fill="#0E1408" fill-opacity="${FENCE_LOOK[st].op}" stroke="#0E1408" stroke-opacity="${FENCE_LOOK[st].op}" stroke-width="0.2" stroke-linejoin="round" filter="url(#ld-softw)"/>` : '') +
-    `<path d="${arcs}" fill="none" stroke="#141A10" stroke-opacity="0.4" stroke-width="0.05" stroke-dasharray="0.3 0.25"/>` + K.out();
+    `<path d="${arcs}" fill="none" stroke="#141A10" stroke-opacity="0.4" stroke-width="0.05" stroke-dasharray="0.3 0.25"/>` + iconEdge(o, st, laid) + laid;
 };
 
 /* ---- walls and raised bed edges */

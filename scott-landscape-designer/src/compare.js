@@ -62,9 +62,9 @@ function compareMarkup(side, ground, u) {
   SUN_MODE = view.sun = view.night = false;
   try {
     const items = compareItems(side, ground), photo = ground === 'photo' && basePhoto(), lotD = ptsD(lotPoly()) + 'Z';
-    const o = drawOpts({ u: u || 0.125, items, tags: false, seeTrees: false, water: items.filter((i) => i.type === 'pondShape' || i.type === 'stream'), gates: items.filter((i) => i.type === 'gate') });
+    const o = drawOpts({ u: u || 0.125, items, tags: false, words: true, seeTrees: false, water: items.filter((i) => i.type === 'pondShape' || i.type === 'stream'), gates: items.filter((i) => i.type === 'gate') });
     if (side === 'before') o.grow = '';
-    const draw = () => items.map((it) => drawItem(it, o)).join('');
+    const draw = () => stackItems(items, o);
     let s = `<g${view.style === 'bw' ? ' filter="url(#ba-gray)"' : ''}>${view.style === 'bw' ? '<filter id="ba-gray"><feColorMatrix type="saturate" values="0"/></filter>' : ''}${baseMarkup(o)}</g>`;   // under a photo too: it may end before the street
     if (photo) {
       s += `<image href="${photo.src}" x="${n(photo.x)}" y="${n(photo.y)}" width="${n(photo.w)}" height="${n(photo.h)}" preserveAspectRatio="none"/>` + (side === 'after' ? `<path d="${lotD}" fill="#fff"/>` + draw() : '') +

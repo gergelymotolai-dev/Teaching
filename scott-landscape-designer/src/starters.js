@@ -338,7 +338,7 @@ const PLANTINGS = {
   easy: {
     F: { shade: 'qush gibi quph', small: 'lain ceca', screen: 'ilns juvi', tall: 'abgr caam', low: 'ilvn', flower: 'abgr caam', grass: 'muca pavi', back: 'baau peat', mid: 'ecpu ruhi', front: 'hesd cove', edge: 'limu' },
     P: { shade: 'acru', small: 'ceca amar', screen: 'ilns thgg', tall: 'abgr hyqu', low: 'ilvn', flower: 'abgr itvi', grass: 'peal', back: 'pedi pymu', mid: 'hesd', front: 'limu', edge: 'opja' },
-    S: { tall: 'hyqu', low: 'ilvn', flower: 'itvi hyqu', front: 'limu caos', edge: 'opja' },
+    S: { tall: 'hyqu', low: 'ilvn', flower: 'itvi hyqu', mid: 'chla', front: 'limu caos', edge: 'opja' },
   },
 };
 /* choose(role, x, y, skip) gives the plants for a job at a spot, best first, by the sun it gets there */
@@ -717,7 +717,7 @@ function privacy(Y, choose, notes) {
     put.push({ x: s[0], y: s[1], r: q.R, g: q.g }); if (!q.g && tree) addTree(Y, { sp: q.sp, x: s[0], y: s[1], r: q.R }); else Y.add(q.sp.t, { x: s[0], y: s[1], r: q.R, sp: q.sp.id });
   }
   if (!ever) return void notes.push('Privacy planting doesn’t fit: there is no open stretch along the side or back line for evergreens.');
-  if (ever < 3) notes.push(`Privacy planting: there is room for only ${ever < 2 ? 'one evergreen' : 'two evergreens'} beside the other plantings.`);
+  if (ever < 3) notes.push(`Privacy planting: there is room for only ${ever < 2 ? 'one evergreen' : 'two evergreens'}.`);
   /* a corner of the lot with plants on both of its sides is planted as well: a band along the lines, up to the nearest plant each way */
   const E = lotEdges(Y), own = put.map((q) => { let d = 99, e = -1; E.forEach((w, i) => { const D = segDist([q.x, q.y], w.a, w.b); if (D < d) { d = D; e = i; } }); return e; }), nooks = [];
   E.forEach((w, i) => E.forEach((z, j) => {
@@ -823,7 +823,7 @@ function starterPicked(e, pick) {
 function planSmall(st) {
   const keep = state, o = { u: 0.125, render: true, color: true, water: st.items.filter((i) => i.type === 'pondShape' || i.type === 'stream'), gates: st.items.filter((i) => i.type === 'gate' && !i.hidden), season: '', grow: '' };
   state = st;
-  try { return { F: fitRect(), svg: baseMarkup(o) + st.items.filter((i) => layerOf(i) === 'design' && !T[i.type].note).map((it) => drawItem(it, o)).join('') }; } finally { state = keep; }
+  try { return { F: fitRect(), svg: ownIds(baseMarkup(o) + st.items.filter((i) => layerOf(i) === 'design' && !T[i.type].note).map((it) => drawItem(it, o)).join(''), 'sm-') }; } finally { state = keep; }   // the plan behind the window has clip paths of the same names
 }
 /* what a layout brings, in words: "2 trees, 31 shrubs, 6 planted beds and a patio" */
 function starterSum(items) {

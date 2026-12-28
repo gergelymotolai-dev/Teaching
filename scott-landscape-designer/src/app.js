@@ -381,10 +381,10 @@ const svg = $('plan');
 svg.setAttribute('xmlns', NS);
 svg.innerHTML = DEFS +
   `<defs id="turfDefs"></defs><rect id="sheetShade" fill="#000" fill-opacity="0.28"/><rect id="sheetRect" fill="#fff"/>` +
-  `<g id="gImg" pointer-events="none"></g><g id="gBase" pointer-events="none"></g><g id="gGrid" pointer-events="none"></g><g id="gDesign"></g><g id="gSun" pointer-events="none"></g><g id="gTags"></g>` +
+  `<g id="gImg" pointer-events="none"></g><g id="gBase" pointer-events="none"></g><g id="gGrid" pointer-events="none"></g><g id="gDesign"></g><g id="gSun" pointer-events="none"></g><g id="gWords"></g><g id="gNotes"></g><g id="gTags"></g>` +
   `<g id="gSite" pointer-events="none"></g>` +
   `<g id="gDiagram"></g><g id="gNight" pointer-events="none"></g><g id="gOver"></g>`;
-const gImg = $('gImg'), gBase = $('gBase'), gGrid = $('gGrid'), gSite = $('gSite'), gDesign = $('gDesign'), gDiagram = $('gDiagram'), gOver = $('gOver');
+const gImg = $('gImg'), gBase = $('gBase'), gGrid = $('gGrid'), gSite = $('gSite'), gDesign = $('gDesign'), gDiagram = $('gDiagram'), gNotes = $('gNotes'), gOver = $('gOver');
 const css = document.createElement('style');
 css.textContent = `
 #plan.sel [data-id]{cursor:move}
@@ -454,8 +454,11 @@ css.textContent = `
 .mixrow select{flex:1;min-width:0;height:28px;padding:3px 6px;border:1px solid var(--line-2);border-radius:2px;background:var(--well);color:var(--text)}
 .mixrow input{width:52px;height:28px;padding:3px 5px;border:1px solid var(--line-2);border-radius:2px;background:var(--well);color:var(--text)}
 .yours{font-family:var(--display);font-size:9.5px;font-weight:600;letter-spacing:.08em;color:#1A1A1A;background:var(--gold);border-radius:2px;padding:0 4px;margin-left:4px;vertical-align:1px}
+.plant .pn .yours{display:inline-block;font-size:9.5px;color:#1A1A1A}
 .dlg .sunpick{display:flex;gap:14px;flex-wrap:wrap}.dlg .sunpick label{display:flex;gap:5px;align-items:center;font-size:14px;text-transform:none;letter-spacing:0;color:var(--text);font-weight:400}
 .dlg input[type=color]{height:30px;padding:2px;width:100%}
+.dlg .field input[type=checkbox]{width:15px;height:15px;padding:0;margin:0;flex:none;accent-color:var(--green-hi)}
+.dlg .field label.check{align-items:center;font-size:14px;text-transform:none;letter-spacing:0;color:var(--text)}
 .want{display:flex;align-items:flex-start;gap:4px}
 .want .check{flex:1;min-width:0}
 .want .wb{display:flex;opacity:0;transition:opacity .12s}
@@ -816,10 +819,10 @@ function safeDraw(it, o) {
 const drawFails = new Set();
 /* keep a layer's DOM in step with its items, touching only what changed: unchanged symbols keep their nodes
  * (so placing one plant no longer rebuilds the other two hundred) */
-const drawn = { design: new Map(), diagram: new Map() };
+const drawn = { design: new Map(), notes: new Map(), diagram: new Map(), words: new Map(), tags: new Map() };
 const parseBox = document.createElementNS(NS, 'g');
-function syncLayer(g, cache, items, o) {
-  const next = items.map((it) => [it.id, safeDraw(it, o)]), want = new Set(next.map((x) => x[0]));
+function syncLayer(g, cache, next) {   // next: [id, markup] of everything in the layer, from the bottom up
+  const want = new Set(next.map((x) => x[0]));
   const have = new Map();
   for (const el of [...g.children]) { const id = el.getAttribute('data-id'); if (id === null || !want.has(id) || have.has(id)) { el.remove(); if (id !== null && !want.has(id)) cache.delete(id); } else have.set(id, el); }
   let ref = g.firstElementChild;
@@ -838,39 +841,43 @@ function syncLayer(g, cache, items, o) {
 }
 function renderPlan() {
   tidyBg();
-  const o = drawOpts({ hit: true });
-  syncLayer(gDesign, drawn.design, sortedItems('design').filter(proShown), o);
-  syncLayer(gDiagram, drawn.diagram, sortedItems('diagram'), o);
-  renderTags(o);
+  const o = drawOpts({ hit: true, words: true });
+  const show = (g, cache, items) => syncLayer(g, cache, items.map((it) => [it.id, safeDraw(it, o)])), l = sortedItems('design').filter(proShown);
+  show(gDesign, drawn.design, l.filter((it) => !isNote(it)));
+  show(gNotes, drawn.notes, l.filter(isNote));
+  show(gDiagram, drawn.diagram, sortedItems('diagram'));
+  renderWords(o);
   renderNav();
   renderBase();
   gBase.style.display = view.base ? '' : 'none';
   gSite.style.display = '';
   gImg.style.display = view.img ? '' : 'none';
   gGrid.innerHTML = view.grid ? gridMarkup() : '';
-  gDesign.style.display = view.design ? '' : 'none';
+  gDesign.style.display = gNotes.style.display = view.design ? '' : 'none';
   gDiagram.style.display = view.diagram ? '' : 'none';
   gBase.style.filter = gSite.style.filter = view.style === 'bw' ? 'grayscale(1)' : '';
   renderProOverlays();
   renderOverlay();
 }
-function renderTags(o) {
-  const g = $('gTags'), s = o.tags && view.design ? tagLayer(sortedItems('design').filter(proShown), o) : '';
-  if (g.dataset.on || s) { g.innerHTML = s; if (s) g.dataset.on = '1'; else delete g.dataset.on; }
+/* the names and the plant tags, above the plan */
+function renderWords(o) {
+  const l = view.design ? sortedItems('design').filter(proShown) : [];
+  syncLayer($('gWords'), drawn.words, l.filter(hasWord).map((it) => [it.id, wordDraw(it, o)]));
+  syncLayer($('gTags'), drawn.tags, o.tags ? tagList(l, o) : []);
 }
 /* fast path while dragging: redraw only the items that changed */
 function renderItems(ids) {
-  const o = drawOpts({ hit: true });
+  const o = drawOpts({ hit: true, words: true });
   if (ids.some((id) => { const it = byId(id); return it && (it.type === 'pondShape' || it.type === 'stream'); })) ids = [...new Set(ids.concat(o.water.map((w) => w.id)))];   // a stream and its pond redraw together
   if (ids.some((id) => { const it = byId(id); return it && it.type === 'gate'; })) ids = [...new Set(ids.concat(state.items.filter((i) => i.type === 'fence').map((i) => i.id)))];   // a gate moves the opening in its fence
   for (const id of ids) {
     const it = byId(id), el = svg.querySelector(`[data-id="${CSS.escape(id)}"]`);
     if (!it || !el) continue;
-    const html = safeDraw(it, o), cache = drawn[layerOf(it)];
+    const html = safeDraw(it, o), cache = drawn[isNote(it) ? 'notes' : layerOf(it)];
     if (cache.get(id) === html) continue;
     el.outerHTML = html; cache.set(id, html);
   }
-  if (o.tags) renderTags(o);
+  renderWords(o);
   if (view.sun || view.night) renderProOverlays();
   renderOverlay();
 }
@@ -1110,6 +1117,13 @@ function renderLibControls() {
   $('libTags').innerHTML = `<button type="button" data-pol aria-pressed="${libPol}" title="Plants that feed bees, butterflies and hummingbirds">Pollinator plants (${PLANTS.filter((p) => p.pol).length})</button>`;
   $('libSun').innerHTML = [['', 'Any light'], ['F', 'Full sun'], ['P', 'Part shade'], ['S', 'Shade']].map(([k, l]) => `<button type="button" data-sun="${k}" aria-pressed="${libSun === k}">${l}</button>`).join('');
 }
+/* the plant search takes the words in any order, with or without hyphens and spaces, crepe for crape and roses for rose */
+const plainWords = (t) => t.toLowerCase().replace(/crepe/g, 'crape').replace(/[^a-z0-9]+/g, ' ').trim();
+const singular = (w) => (w.length < 4 ? w : w.replace(/ies$/, 'y').replace(/(o|x|ss|ch|sh)es$/, '$1').replace(/([^su])s$/, '$1'));
+function plantFinder(text) {
+  const words = plainWords(text).split(' '), ones = words.map((w) => singular(w) + ' '), run = singular(words.join(''));   // peas finds pea, not peach: one of them has to end a word
+  return (p) => { const t = plainWords(`${p.cn} ${p.bn} ${p.note || ''}`) + ' '; return words.every((w, i) => t.includes(w) || t.includes(ones[i])) || (run.length > 5 && t.replace(/ /g, '').includes(run)); };
+}
 function renderLib() {
   $('lib').classList.toggle('collapsed', !view.lib);
   if (typeof markLibButtons === 'function') markLibButtons();
@@ -1117,9 +1131,9 @@ function renderLib() {
   if (libTab !== 'plants') { renderCatalog(); return; }
   $('libCat').value = libCat;
   $('libSun').querySelectorAll('[data-sun]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.sun === libSun));
-  const q = libQ.trim().toLowerCase();
+  const found = plantFinder(libQ);
   $('libTags').querySelectorAll('[data-pol]').forEach((b) => b.setAttribute('aria-pressed', libPol));
-  const list = PLANTS.filter((p) => (libCat === 'all' || catOf(p) === libCat) && (!libPol || p.pol) && (!libSun || p.sun.includes(libSun)) && (!q || (p.cn + ' ' + p.bn + ' ' + p.note).toLowerCase().includes(q)));
+  const list = PLANTS.filter((p) => (libCat === 'all' || catOf(p) === libCat) && (!libPol || p.pol) && (!libSun || p.sun.includes(libSun)) && found(p));
   let h = '';
   for (const [cat, name] of LIB_CATS) {
     const rows = list.filter((p) => catOf(p) === cat);
@@ -1275,6 +1289,12 @@ function showTab(pane) {
 }
 /* scroll the dock so an opened panel can be seen: on a laptop it may start below the edge */
 function revealPane(pane) { if (innerWidth > 1000) $(pane).scrollIntoView({ block: 'nearest' }); }
+/* the Show tab with one of its settings in view, for the menu entries that lead there */
+function showControl(id) {
+  showTab('pLayers'); revealPane('pLayers');
+  const p = $('pLayers'); p.scrollTop += $(id).getBoundingClientRect().top - p.getBoundingClientRect().top - 22;
+  if (innerWidth <= 1000) $(id).scrollIntoView({ block: 'center' });   // there the panels stand below the plan
+}
 const tabOpen = (pane) => !$(pane).hidden;
 
 /* ------------------------------------------------------------------ properties */
@@ -1295,9 +1315,38 @@ function speciesCard(sp) {
   return `<div class="spcard"><span class="thumb">${plantThumb(sp)}</span><div><b>${esc(sp.cn)}</b><i>${esc(sp.bn)}</i>
     <small>${sp.t === 'turf' ? 'Lawn grass' : `Mature ${sp.w}′ W × ${sp.h}′ H`} · ${sp.sun.split('/').map((s) => SUN_NAMES[s]).join(', ')} · ${sp.z === 'annual' ? 'Annual' : 'Zones ' + sp.z}</small><small>${esc(sp.note)}</small></div></div>`;
 }
+/* No panel is drawn anew under a click. What was typed is taken over as soon as the pointer goes down somewhere else; a panel drawn at that moment takes away the button or field that is being clicked, so the click is lost, and the digits typed next pick tools. The same goes for the Tab key.
+ * So the drawing waits until the click is over, and the cursor stays in the field it went to. The drawing of a panel with buttons or fields starts with: if (waits(box, draw)) return; */
+let left = null, held = null, keyed = false;   // the field that is being left, what the pointer is down on, and whether the last thing used was the keyboard
+const waiting = new Map(), DOWN = ['pointerdown', 'mousedown'], UP = ['pointerup', 'mouseup', 'pointercancel', 'keydown'];   // a finger leaves the field only with the mousedown that follows its pointerup; the list of a select keeps the end of a click to itself
+const fieldKey = (el) => el.id || [...el.attributes].filter((a) => a.name.startsWith('data-')).map((a) => a.name + '=' + a.value).join();
+for (const ev of [...DOWN, ...UP]) document.addEventListener(ev, (e) => { held = DOWN.includes(ev) ? e.target : null; keyed = ev === 'keydown'; }, true);
+document.addEventListener('change', (e) => { const t = e.target; left = t.type === 'number' || (keyed && /^(select-one|checkbox)$/.test(t.type)) ? t : null; if (t === held && t.tagName === 'SELECT') held = null; }, true);
+window.addEventListener('change', (e) => { left = null; if (e.target.type === 'number') e.target.defaultValue = e.target.value; });   // taken over: from now on undo means the plan, not the digits
+/* the cursor goes back into a field that was drawn anew */
+function backIn(box, key, cursor) {
+  const el = key && [...box.querySelectorAll('input,select,textarea,button')].find((q) => fieldKey(q) === key);
+  if (!el || el === document.activeElement) return;
+  el.focus({ preventScroll: true });
+  if (el.type === 'number') { el.select(); if (cursor) cursorIn = el; }
+}
+function waits(box, draw) {
+  if (!(left && box.contains(left)) && !(held && box.contains(held))) { waiting.delete(draw); return false; }
+  const mine = {}, byHand = held;
+  waiting.set(draw, mine);
+  const go = () => setTimeout(() => {
+    if (waiting.get(draw) !== mine) return;   // drawn meanwhile
+    const at = box.contains(document.activeElement) ? document.activeElement : null, k = at && fieldKey(at), cursor = at === cursorIn;
+    if (byHand && at && at.tagName === 'SELECT') { at.addEventListener('blur', go, { once: true }); return; }   // its list is open
+    draw(); backIn(box, k, cursor);
+  });
+  if (held) { const up = () => { UP.forEach((ev) => document.removeEventListener(ev, up, true)); go(); }; UP.forEach((ev) => document.addEventListener(ev, up, true)); } else go();
+  return true;
+}
 function renderProps() {
   renderOptCtx();
   const P = $('props'), items = selItems();
+  if (waits(P, renderProps)) return;
   if (!items.length) {
     P.innerHTML = `<p class="muted">Pick a tool on the left, or a plant in the library, and click the plan to place it.</p>
       <p class="muted" style="margin-top:8px">Click anything you placed to move, resize or change it. Drag across empty space to select several. Right-click for more.</p>` + starterCard() + imageCard();
@@ -1398,7 +1447,7 @@ function renderProps() {
 function syncPropsValues() {
   const it = single();
   if (!it) return;
-  const set = (f, v) => { const el = $('props').querySelector(`[data-f="${f}"]`); if (el && document.activeElement !== el) el.value = n(v); };
+  const set = (f, v) => { const el = $('props').querySelector(`[data-f="${f}"]`); if (el && document.activeElement !== el) el.value = el.defaultValue = n(v); };
   const k = T[it.type].kind;
   if (k === 'circle') { set('spread', it.r * 2); set('throw', it.r); set('x', it.x); set('y', it.y); }
   if (k === 'box') { set('w', it.w); set('h', it.h); set('rot', it.rot || 0); set('x', it.x); set('y', it.y); }
@@ -1425,12 +1474,13 @@ $('props').addEventListener('input', (e) => {
     default: return;
   }
   renderItems([it.id]);
-  commitSoon(f === 'label' || f === 'text' ? 'Edit label' : 'Edit ' + ({ spread: 'size', w: 'size', h: 'size', rot: 'rotation', x: 'position', y: 'position' }[f] || f));
+  commitSoon(f === 'label' || f === 'text' ? 'Edit label' : 'Edit ' + ({ spread: 'size', w: 'size', h: 'size', rot: 'rotation', x: 'position', y: 'position', op: 'opacity', num: 'number' }[f] || f));
 });
 $('props').addEventListener('change', (e) => {
   const it0 = single();
   if (it0 && !it0.locked && (e.target.dataset.mix !== undefined || e.target.dataset.mixw !== undefined)) {
     const mix = mixOf(it0), i = +(e.target.dataset.mix ?? e.target.dataset.mixw);
+    if (!mix[i]) return;
     if (e.target.dataset.mix !== undefined) mix[i].sp = e.target.value; else { mix[i].w = clamp(parseFloat(e.target.value) || 1, 1, 100); balance(mix, i); }
     setMix(it0, mix); renderItems([it0.id]); renderProps(); commit('Change bed plants'); return;
   }
@@ -1718,9 +1768,12 @@ function gateSnap(it) {
 }
 /* gates that follow their fence's style pick up a change to it */
 function syncGates() { for (const g of state.items) if (g.type === 'gate' && !g.ownStyle && !g.locked) gateSnap(g); }
-function placeAt(p) {
-  const t = T[tool];
+let lastPut = { t: 0, p: [0, 0] };
+function placeAt(p, near = 5) {
+  const t = T[tool], now = performance.now();
   if (!t || t.kind === 'line' || t.kind === 'shape') return;
+  if (t.stay && now - lastPut.t < 380 && dist(p, lastPut.p) * view.k < near) return;   // a double click plants once, not two trees on one spot
+  lastPut = { t: now, p };
   if (view.snap) p = [Math.round(p[0] * 2) / 2, Math.round(p[1] * 2) / 2];
   const it = newItem(tool, p);
   if (it.type === 'gate') toast(gateSnap(it) ? 'Gate set into the fence. It takes the fence\'s style; drag it along the fence to move the opening.' : 'Drag the gate onto a fence and it snaps into the line.');
@@ -1782,6 +1835,8 @@ addEventListener('error', (e) => { if (e.error) recover(e.error); });
 addEventListener('unhandledrejection', (e) => recover(e.reason));
 svg.addEventListener('pointerdown', (e) => {
   closeMenus();
+  const at = document.activeElement;
+  if (at && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName)) at.blur();   // takes over what is typed there while the thing it belongs to is still selected
   if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
   try { svg.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   pointers.set(e.pointerId, [e.clientX, e.clientY]);
@@ -1932,7 +1987,7 @@ function endPointer(e, cancelled) {
   if (d.mode === 'measure' && tool === 'imgscale' && !cancelled) askScale();
   if (d.mode === 'tap' && !cancelled) {
     const t = T[tool];
-    if (tool === 'building' && toolPreset.building && toolPreset.building.plan) placeBuilding(d.p); else if (t && (t.kind === 'line' || t.kind === 'shape')) polyClick(d.p, e.clientX, e.clientY); else placeAt(d.p);
+    if (tool === 'building' && toolPreset.building && toolPreset.building.plan) placeBuilding(d.p); else if (t && (t.kind === 'line' || t.kind === 'shape')) polyClick(d.p, e.clientX, e.clientY); else placeAt(d.p, e.pointerType === 'mouse' ? 5 : 12);   // a finger comes down farther from where it was
   }
 }
 svg.addEventListener('pointerup', (e) => endPointer(e, false));
@@ -1972,7 +2027,7 @@ const MENUS = [
   ['View', [mi('zin', 'Zoom in', () => zoomCenter(1.3), { k: 'Ctrl +' }), mi('zout', 'Zoom out', () => zoomCenter(1 / 1.3), { k: 'Ctrl −' }), mi('zfit', 'Fit plan', fit, { k: 'Ctrl+0' }), mi('z100', 'Actual print size', zoomActual, { k: 'Ctrl+1' }), '-',
     mi('srender', 'Rendered plan', () => setStyle('render'), { ck: () => view.style === 'render' }), mi('scolor', 'Color line drafting', () => setStyle('color'), { ck: () => view.style === 'color' }), mi('sbw', 'Black & white drafting', () => setStyle('bw'), { ck: () => view.style === 'bw' }), '-',
     mi('vgrid', '10 ft grid', () => toggleView('tGrid'), { ck: () => view.grid }), mi('vsite', 'Notes & labels', () => toggleView('tSite'), { ck: () => view.site }), mi('vutil', 'Utility lines', () => toggleView('tUtil'), { ck: () => view.util, en: isScott }), mi('vtags', 'Plant tags', () => toggleView('tTypes'), { ck: () => view.tags }), mi('vdiag', 'Functional diagram', () => toggleView('tDiagram'), { ck: () => view.diagram }),
-    mi('vnight', 'Night view (landscape lighting)', () => setViewMode('night', !view.night), { ck: () => view.night }), mi('vsun', 'Sun and shade study', () => { setViewMode('sun', !view.sun); if (view.sun) showTab('pLayers'); }, { ck: () => view.sun }), mi('vseason', 'Seasons and plant growth…', () => showTab('pLayers')), mi('vba', 'Before and after…', () => showCompare(), { not: isScott }),
+    mi('vnight', 'Night view (landscape lighting)', () => setViewMode('night', !view.night), { ck: () => view.night }), mi('vsun', 'Sun and shade study', () => { setViewMode('sun', !view.sun); if (view.sun) showControl('vmSun'); }, { ck: () => view.sun }), mi('vseason', 'Seasons and plant growth…', () => showControl('vmSeason')), mi('vba', 'Before and after…', () => showCompare(), { not: isScott }),
     mi('vfloor', 'House floor plan detail', () => toggleView('tFloor'), { ck: () => view.floor, en: isScott }),
     mi('vsnap', 'Snap', () => { $('optSnap').checked = !view.snap; $('optSnap').dispatchEvent(new Event('change')); }, { ck: () => view.snap }), mi('vlib', 'Plant library', () => toggleLib(), { ck: () => view.lib })]],
   ['Arrange', [mi('front', 'Bring to front', () => reorder(2), { k: 'Ctrl+Shift+]', en: hasSel }), mi('fwd', 'Bring forward', () => reorder(1), { k: 'Ctrl+]', en: hasSel }),
@@ -2043,6 +2098,8 @@ document.addEventListener('keydown', (e) => {
   const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable;
   if (document.querySelector('dialog[open]')) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  /* in a list, a checkbox or a number just as it was drawn there is nothing typed to take back: undo means the plan */
+  const nothing = tag === 'select' || (tag === 'input' && (/^(checkbox|radio|range|color)$/.test(e.target.type) || (e.target.type === 'number' && e.target.value === e.target.defaultValue)));
   if (e.key === 'Escape') {
     if (document.querySelector('.menu.open') || ctx.classList.contains('open')) { closeMenus(); return; }
     if (typing) { e.target.blur(); return; }
@@ -2056,7 +2113,7 @@ document.addEventListener('keydown', (e) => {
   if (mod && e.altKey && k === 'n') { e.preventDefault(); showNew(); return; }
   if (mod && k === 'o') { e.preventDefault(); showOpen(); return; }
   if (mod && k === 'e') { e.preventDefault(); $('bExport').click(); return; }
-  if (typing) return;
+  if (typing && !(nothing && mod && (k === 'z' || k === 'y'))) return;
   if (e.key === ' ' && !(e.target.closest && e.target.closest('button,a,summary,label'))) {
     e.preventDefault();
     if (!spaceDown) { spaceDown = true; svg.classList.add('space'); }
@@ -2065,7 +2122,7 @@ document.addEventListener('keydown', (e) => {
   if (mod) {
     const acts = { z: () => (e.shiftKey ? redo() : undo()), y: redo, d: duplicate, c: () => copySel(false), x: () => copySel(true), v: paste, a: selectAll, l: toggleLock, g: () => groupSel(!e.shiftKey),
       '=': () => zoomCenter(1.3), '+': () => zoomCenter(1.3), '-': () => zoomCenter(1 / 1.3), 0: fit, 1: zoomActual, ']': () => reorder(e.shiftKey ? 2 : 1), '[': () => reorder(e.shiftKey ? -2 : -1), '}': () => reorder(2), '{': () => reorder(-2) };
-    if (acts[k]) { e.preventDefault(); acts[k](); }
+    if (acts[k]) { e.preventDefault(); acts[k](); if (typing && !e.target.isConnected) backIn(document, fieldKey(e.target)); }
     return;
   }
   if (e.key === 'Enter' && draft) { e.preventDefault(); finishDraft(); return; }
@@ -2109,6 +2166,7 @@ function heartOf(it) {
 }
 function runCheck() {
   checkRun = true;
+  if (waits($('issues'), runCheck)) return;
   const issues = [];
   const bldg = buildingPolys(), L = lot(), scott = isScott();
   const trees = state.items.filter((i) => T[i.type].tree && !i.hidden);
@@ -2121,7 +2179,7 @@ function runCheck() {
       const dh = bldg.length ? Math.min(...bldg.map((b) => polyDist(p, b.poly))) : Infinity;
       if (dh < 15) issues.push({ id: it.id, msg: `${nameOf(it)}: the trunk is only ${dh.toFixed(1)} ft from the ${scott ? 'house' : 'building'}. Keep trees 15–20 ft from the side and 12–15 ft from a corner.` });
       for (const w of scott ? WIRES : []) {
-        if (segDist(p, w.a, w.b) < it.r) issues.push({ id: it.id, msg: `${nameOf(it)}: the canopy reaches ${w.name}${sp && sp.h > w.h ? `, and it grows ${sp.h} ft tall (the wire is ${w.h} ft up)` : ''}. Move it, or use a small tree under 25 ft.${view.util ? '' : ' Turn on Utility lines under Layers to see the wires.'}` });
+        if (segDist(p, w.a, w.b) < it.r) issues.push({ id: it.id, msg: `${nameOf(it)}: the canopy reaches ${w.name}${sp && sp.h > w.h ? `, and it grows ${sp.h} ft tall (the wire is ${w.h} ft up)` : ''}. Move it, or use a small tree under 25 ft.${view.util ? '' : ' Turn on View → Utility lines to see the wires.'}` });
       }
     }
     if (layerOf(it) !== 'design' || t.kind === 'text' || t.note) continue;
@@ -2259,7 +2317,7 @@ function fillLawn() {
 }
 function takeoff() {
   const plants = {}, mats = {}, lab = isScott();   // the lab counts the way it always did, so classes stay comparable
-  const addM = (key, name, type, qty, unit, extra) => { mats[key] = mats[key] || { key, name, type, qty: 0, unit, extra: 0 }; mats[key].qty += qty; mats[key].extra += extra || 0; };
+  const addM = (key, name, type, qty, unit, extra, look) => { mats[key] = mats[key] || { key, name, type, qty: 0, unit, extra: 0, look }; mats[key].qty += qty; mats[key].extra += extra || 0; };
   for (const it of state.items) {
     if (layerOf(it) !== 'design' || it.hidden || it.ex || T[it.type].note) continue;
     const t = T[it.type], sp = spOf(it), a = it.type === 'lawn' || it.type === 'lawnShape' || it.type === 'ground' ? lawnNet(it) : !lab && ((it.type === 'bedShape' && !it.drift) || it.type === 'paveShape' || it.type === 'patio') ? lawnNet(it, (o) => COVERS(o) && !o.drift) : areaOf(it);
@@ -2276,25 +2334,25 @@ function takeoff() {
       if (t.kind === 'circle') row.qty += 1;
       else { row.area += a; if (sp.t !== 'turf') { row.qty += Math.max(1, Math.round(a / ((sp.spc || 1.5) ** 2 * 0.866))); row.approx = true; } }
     }
-    if (isBedType(it.type) && EDGES[it.edge]) addM('edge-' + it.edge, EDGES[it.edge].replace('Raised: ', 'Raised bed wall, ').replace(' (flat)', ''), 'bedShape', bedPerimeter(it), 'lin ft');
-    if (isBedType(it.type) && !it.drift && !bedRowsOn(it) && !(bedMix(it).length === 1 && bedMix(it)[0].sp.t === 'groundcover')) addM('mulch', 'Hardwood mulch, 3 in. deep', 'bedShape', a, 'sq ft', a * 0.25 / 27);
-    if (it.type === 'patio' || it.type === 'paveShape') addM('pave-' + it.finish, `${FINISHES[it.finish] || 'Paving'} paving`, 'paveShape', a, 'sq ft');
+    if (isBedType(it.type) && EDGES[it.edge]) addM('edge-' + it.edge, EDGES[it.edge].replace('Raised: ', 'Raised bed wall, ').replace(' (flat)', ''), 'bedShape', bedPerimeter(it), 'lin ft', 0, { sp: '', edge: it.edge });
+    if (isBedType(it.type) && !it.drift && !bedRowsOn(it) && !(bedMix(it).length === 1 && bedMix(it)[0].sp.t === 'groundcover')) addM('mulch', 'Hardwood mulch, 3 in. deep', 'bedShape', a, 'sq ft', a * 0.25 / 27, { sp: '' });
+    if (it.type === 'patio' || it.type === 'paveShape') addM('pave-' + it.finish, `${FINISHES[it.finish] || 'Paving'} paving`, 'paveShape', a, 'sq ft', 0, { finish: it.finish });
     if (it.type === 'ground') {
       const g = GROUNDS[it.finish] || GROUNDS.mulch;
-      if (it.finish === 'mulch' || it.finish === 'flowers') addM('mulch', 'Hardwood mulch, 3 in. deep', 'bedShape', a, 'sq ft', a * 0.25 / 27);
-      if (FINISHES[it.finish]) addM('pave-' + it.finish, `${FINISHES[it.finish]} paving`, 'paveShape', a, 'sq ft');
-      else if (it.finish !== 'mulch') addM('ground-' + it.finish, { flowers: 'Mixed flowers, planted 18 in. apart', cover: 'Ground cover plants', meadow: 'Wildflower and native grass seed', woodland: 'Leaf litter / leaf mulch', straw: 'Pine straw', soil: 'Tilled garden soil with compost', sand: 'Sand' }[it.finish] || g.name, 'ground', a, 'sq ft');
+      if (it.finish === 'mulch' || it.finish === 'flowers') addM('mulch', 'Hardwood mulch, 3 in. deep', 'bedShape', a, 'sq ft', a * 0.25 / 27, { sp: '' });
+      if (FINISHES[it.finish]) addM('pave-' + it.finish, `${FINISHES[it.finish]} paving`, 'paveShape', a, 'sq ft', 0, { finish: it.finish });
+      else if (it.finish !== 'mulch') addM('ground-' + it.finish, { flowers: 'Mixed flowers, planted 18 in. apart', cover: 'Ground cover plants', meadow: 'Wildflower and native grass seed', woodland: 'Leaf litter / leaf mulch', straw: 'Pine straw', soil: 'Tilled garden soil with compost', sand: 'Sand' }[it.finish] || g.name, 'ground', a, 'sq ft', 0, { finish: it.finish });
     }
     if (it.type === 'deck') addM('deck', 'Wood deck', 'deck', a, 'sq ft');
-    if (it.type === 'path') addM('path-' + it.finish, `${PATH_FINISHES[it.finish] || 'Concrete'} walk`, 'path', polyLen(it.pts), 'lin ft', a);
-    if (it.type === 'fence') { const fs = it.style || 'privacy'; addM('fence-' + fs + (it.height || 6), `${it.height || FENCE_HEIGHT[fs]} ft ${FENCE_STYLES[fs].toLowerCase()}`, 'fence', fenceRuns(it, { gates: state.items.filter((g) => g.type === 'gate' && !g.hidden) }).reduce((s2, r) => s2 + polyLen(r), 0), 'lin ft'); }
-    if (it.type === 'shed') addM('shed-' + it.style + it.w + 'x' + it.h, `${SHED_STYLES[it.style] || 'Shed'}, ${n(it.w)} × ${n(it.h)} ft`, 'shed', 1, 'ea');
-    if (it.type === 'stairs') addM('stairs-' + it.style + it.w, `${STAIR_STYLES[it.style] || 'Steps'}, ${n(it.w)} ft wide`, 'stairs', stairSteps(it), 'steps');
-    if (it.type === 'gate') addM('gate-' + (it.leaves || 1) + it.style + it.w, `${n(it.w)} ft ${(it.leaves || 1) === 2 ? 'double' : 'single'} gate, ${(FENCE_STYLES[it.style] || 'wood').replace(' fence', '').toLowerCase()}`, 'gate', 1, 'ea');
-    if (it.type === 'wall') addM('wall-' + it.style + it.height, `${WALL_STYLES[it.style] || 'Garden wall'}, ${ftIn(it.height || 1.5)} tall`, 'wall', polyLen(wallLine(it)), 'lin ft');
+    if (it.type === 'path') addM('path-' + it.finish, `${PATH_FINISHES[it.finish] || 'Concrete'} walk`, 'path', polyLen(it.pts), 'lin ft', a, { finish: it.finish });
+    if (it.type === 'fence') { const fs = it.style || 'privacy'; addM('fence-' + fs + (it.height || 6), `${it.height || FENCE_HEIGHT[fs]} ft ${FENCE_STYLES[fs].toLowerCase()}`, 'fence', fenceRuns(it, { gates: state.items.filter((g) => g.type === 'gate' && !g.hidden) }).reduce((s2, r) => s2 + polyLen(r), 0), 'lin ft', 0, { style: fs }); }
+    if (it.type === 'shed') addM('shed-' + it.style + it.w + 'x' + it.h, `${SHED_STYLES[it.style] || 'Shed'}, ${n(it.w)} × ${n(it.h)} ft`, 'shed', 1, 'ea', 0, { style: it.style, roof: it.roof });
+    if (it.type === 'stairs') addM('stairs-' + it.style + it.w, `${STAIR_STYLES[it.style] || 'Steps'}, ${n(it.w)} ft wide`, 'stairs', stairSteps(it), 'steps', 0, { style: it.style });
+    if (it.type === 'gate') addM('gate-' + (it.leaves || 1) + it.style + it.w, `${n(it.w)} ft ${(it.leaves || 1) === 2 ? 'double' : 'single'} gate, ${(FENCE_STYLES[it.style] || 'wood').replace(' fence', '').toLowerCase()}`, 'gate', 1, 'ea', 0, { style: it.style, leaves: it.leaves || 1 });
+    if (it.type === 'wall') addM('wall-' + it.style + it.height, `${WALL_STYLES[it.style] || 'Garden wall'}, ${ftIn(it.height || 1.5)} tall`, 'wall', polyLen(wallLine(it)), 'lin ft', 0, { style: it.style });
     if (it.type === 'pondShape') { addM('pond', 'Natural pond (liner, water area)', 'pondShape', a, 'sq ft'); addM('pondrock', 'Boulder edging for pond', 'pondShape', polyLen(shapePoly(it.pts, it.smooth), true), 'lin ft'); }
     if (it.type === 'stream') addM('stream', `Stream bed, ${it.width || 3} ft wide`, 'stream', polyLen(it.smooth ? wallLine(it) : it.pts), 'lin ft', a);
-    if (it.type === 'lights') addM('lights-' + it.style, `${LIGHT_STYLES[it.style] || 'String lights'} (${lightBulbs(it)} bulbs)`, 'lights', polyLen(wallLine(it)), 'lin ft');
+    if (it.type === 'lights') addM('lights-' + it.style, `${LIGHT_STYLES[it.style] || 'String lights'} (${lightBulbs(it)} bulbs)`, 'lights', polyLen(wallLine(it)), 'lin ft', 0, { style: it.style });
     if (it.type === 'veg') addM('veg', 'Raised vegetable beds', 'veg', a, 'sq ft');
     if (it.type === 'wood') addM('wood', 'Firewood stockpile', 'wood', 1, 'ea');
     if (it.type === 'birdbath') addM('bird', 'Bird bath / feeder', 'birdbath', 1, 'ea');
@@ -2303,7 +2361,7 @@ function takeoff() {
       addM('pool', 'Swimming pool (water area)', it.type, wa, 'sq ft');
     } else if (t.furn) addM('furn-' + it.type, t.name, it.type, 1, 'ea');
     proTakeoff(it, addM, a);
-    if (it.type === 'trellis') { const tc = trellisCounts(it), st = trellisStyle(it); addM('trellis-' + st, TRELLIS[st].name, 'trellis', tc.len, 'lin ft'); addM('trellis-posts', 'Trellis posts', 'trellis', tc.posts, 'ea'); addM('trellis-crop-' + st, TRELLIS[st].crop, 'trellis', tc.vines, 'ea'); }
+    if (it.type === 'trellis') { const tc = trellisCounts(it), st = trellisStyle(it), look = { style: st }; addM('trellis-' + st, TRELLIS[st].name, 'trellis', tc.len, 'lin ft', 0, look); addM('trellis-posts', 'Trellis posts', 'trellis', tc.posts, 'ea', 0, look); addM('trellis-crop-' + st, TRELLIS[st].crop, 'trellis', tc.vines, 'ea', 0, look); }
   }
   const order = LIB_CATS.map((c) => c[0]);
   const plantRows = Object.values(plants).sort((a, b) => order.indexOf(catOf(a.sp)) - order.indexOf(catOf(b.sp)) || a.sp.cn.localeCompare(b.sp.cn));
@@ -2330,7 +2388,7 @@ function renderSched() {
   }
   if (mats.length) {
     h += '<tr class="grp"><td colspan="3">Materials</td></tr>';
-    h += mats.map((m) => `<tr><td><span class="chip" style="width:26px;height:20px">${iconSVG(m.type, view.style)}</span></td><td>${esc(m.name)}</td><td class="n">${fmtMat(m)}</td></tr>`).join('');
+    h += mats.map((m) => `<tr><td><span class="chip" style="width:26px;height:20px">${iconSVG(m.type, view.style, null, m.look)}</span></td><td>${esc(m.name)}</td><td class="n">${fmtMat(m)}</td></tr>`).join('');
   }
   $('sched').innerHTML = h + '</tbody></table><p class="muted" style="margin-top:8px">≈ bed counts come from the plant spacing. Mulch volume is for 3 in. deep.</p>';
 }
@@ -2342,7 +2400,7 @@ const LOCK = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10"
 const UNLOCK = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>';
 function renderObjects() {
   $('objBadge').textContent = state.items.length || '';
-  if (!tabOpen('pObjects')) return;
+  if (!tabOpen('pObjects') || waits($('objList'), renderObjects)) return;
   const rowHtml = (it) => `<div class="obj" data-obj="${esc(it.id)}" aria-selected="${sel.includes(it.id)}" role="option" tabindex="0" title="Drag up or down to restack. Alt+arrow keys also move it.">
     <span class="grip" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></svg></span>
     <span class="chip">${iconSVG(it.type, view.style, it.sp)}</span><span class="on">${esc(nameOf(it))}${it.gone ? ' <small>before only</small>' : ''}</span>
@@ -2417,7 +2475,7 @@ $('objList').addEventListener('keydown', (e) => {
   }
 });
 function renderHist() {
-  if (!tabOpen('pHist')) return;
+  if (!tabOpen('pHist') || waits($('histList'), renderHist)) return;
   $('histList').innerHTML = hist.map((h, i) => `<button type="button" class="hist${i === hIdx ? ' cur' : ''}${i > hIdx ? ' future' : ''}" data-hist="${i}"><span class="hn">${i + 1}</span>${esc(i === 0 ? 'Open' : h.label)}</button>`).reverse().join('');
 }
 $('histList').addEventListener('click', (e) => { const b = e.target.closest('[data-hist]'); if (b) { jumpTo(+b.dataset.hist); renderHist(); } });
@@ -2452,7 +2510,7 @@ function setStyle(s) {
 $('styleSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-style]'); if (b) setStyle(b.dataset.style); });
 $('optSnap').addEventListener('change', (e) => { view.snap = e.target.checked; $('hint').textContent = hintFor(tool); saveView(); toast(view.snap ? 'Snap on' : 'Snap off'); });
 const META = { fName: 'name', fSection: 'section', fDate: 'date' };
-function syncMeta() { for (const [id, k] of Object.entries(META)) $(id).value = state.meta[k] || ''; renderClient(); }
+function syncMeta() { for (const [id, k] of Object.entries(META)) $(id).value = state.meta[k] || ''; renderClient(true); }
 for (const [id, k] of Object.entries(META)) {
   $(id).setAttribute('maxlength', 80);
   $(id).addEventListener('input', (e) => { state.meta[k] = e.target.value.slice(0, 80); commitSoon('Edit title block'); });
@@ -2462,19 +2520,21 @@ const IC = {
   up: '<path d="m6 15 6-6 6 6"/>', down: '<path d="m6 9 6 6 6-6"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>', del: '<path d="M6 6l12 12M18 6 6 18"/>',
 };
 let editingWant = -1;
-function renderClient() {
-  const wl = wantList(), last = wl.length - 1;
+/* fresh: the list of another design */
+function renderClient(fresh) {
+  if (fresh !== true && waits($('clientList'), renderClient)) return;
+  const wl = wantList(), last = wl.length - 1, typed = fresh !== true && $('wantNew') ? $('wantNew').value : '', at = $('clientList').contains(document.activeElement) ? fieldKey(document.activeElement) : '';
   const btn = (act, i, label, dis) => `<button type="button" class="iconbtn" data-wact="${act}" data-wi="${i}" aria-label="${label}" title="${label}"${dis ? ' disabled style="visibility:hidden"' : ''}><svg viewBox="0 0 24 24">${IC[act]}</svg></button>`;
   let h = wl.map((w, i) => editingWant === i
-    ? `<div class="want"><input class="wedit" id="wantEdit" value="${esc(w.t)}" maxlength="120" aria-label="Edit wish"><button type="button" class="btn" data-wact="save" data-wi="${i}">Save</button></div>`
+    ? `<div class="want"><input class="wedit" id="wantEdit" value="${esc(w.t)}" maxlength="120" aria-label="Edit wish"><button type="button" class="btn" data-wact="save" data-wi="${i}" tabindex="-1">Save</button></div>`
     : `<div class="want"><label class="check"><input type="checkbox" data-want="${i}" ${w.d ? 'checked' : ''}> <span data-wedit="${i}" title="Double-click to edit">${esc(w.t)}</span></label>
        <span class="wb">${btn('up', i, 'Move up', i === 0)}${btn('down', i, 'Move down', i === last)}${btn('edit', i, 'Edit')}${btn('del', i, 'Remove')}</span></div>`).join('');
   if (!wl.length) h += `<p class="muted" style="margin:4px 0 8px">${isScott() ? 'The list is empty.' : 'List what the owner wants from the yard.'} Add each wish below, then check it off when it is on the plan.</p>`;
   h += `<div class="want" style="margin-top:6px"><input class="wedit" id="wantNew" placeholder="${isScott() ? 'Add a wish, e.g. Apple trees' : 'e.g. Shade for the patio'}" maxlength="120" aria-label="New wish"><button type="button" class="btn" id="wantAdd">Add</button></div>`;
   const changed = isScott() && (wl.length !== WANTS.length || wl.some((w, i) => w.t !== WANTS[i]));
   if (changed) h += `<button type="button" class="btn" id="wantReset" style="margin-top:8px">Reset to the Scott family's list</button>`;
-  $('clientList').innerHTML = h;
-  const add = () => { const v = $('wantNew').value.trim(); if (!v) return; wl.push({ t: v.slice(0, 120), d: false }); renderClient(); commit('Add client want'); $('wantNew').focus(); };
+  $('clientList').innerHTML = h; $('wantNew').value = typed;
+  const add = () => { const v = $('wantNew').value.trim(); if (!v) return; wl.push({ t: v.slice(0, 120), d: false }); $('wantNew').value = ''; renderClient(); commit('Add client want'); $('wantNew').focus(); };
   $('wantAdd').addEventListener('click', add);
   $('wantNew').addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
   if ($('wantReset')) $('wantReset').addEventListener('click', () => {
@@ -2485,8 +2545,8 @@ function renderClient() {
   if (ed) {
     ed.focus(); ed.select();
     ed.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveWant(); if (e.key === 'Escape') { e.stopPropagation(); editingWant = -1; renderClient(); } });
-    ed.addEventListener('blur', () => setTimeout(() => { if (editingWant !== -1) saveWant(); }, 0));
-  }
+    ed.addEventListener('blur', () => setTimeout(() => { if (editingWant !== -1 && ed.isConnected) saveWant(); }, 0));
+  } else backIn($('clientList'), at);
 }
 function saveWant() {
   const ed = $('wantEdit'), i = editingWant;
@@ -2506,7 +2566,8 @@ $('clientList').addEventListener('click', (e) => {
   if (!b) return;
   e.preventDefault();
   const i = +b.dataset.wi, wl = wantList();
-  if (b.dataset.wact === 'save') { saveWant(); return; }
+  if (editingWant !== -1) saveWant();
+  if (b.dataset.wact === 'save') return;
   if (b.dataset.wact === 'edit') { editingWant = i; renderClient(); return; }
   if (b.dataset.wact === 'del') { wl.splice(i, 1); renderClient(); commit('Remove client want'); return; }
   const j = b.dataset.wact === 'up' ? i - 1 : i + 1;
@@ -2517,7 +2578,7 @@ $('clientList').addEventListener('click', (e) => {
 $('clientList').addEventListener('dblclick', (e) => {
   const t = e.target.closest('[data-wedit]');
   if (!t) return;
-  e.preventDefault(); editingWant = +t.dataset.wedit; renderClient();
+  e.preventDefault(); if (editingWant !== -1) saveWant(); editingWant = +t.dataset.wedit; renderClient();
 });
 
 
@@ -2540,22 +2601,37 @@ dlg.addEventListener('pointerdown', (e) => { dlgDown = e.target; });
 dlg.addEventListener('click', (e) => {
   if (e.target.closest('[data-tile],[data-planting],[data-nq]')) dlgTyped = true;
   if (e.target.closest('[data-close]')) closeDialog();
-  else if (e.target === dlg && dlgDown === dlg) { if (dlgHolds()) toast('Click Cancel to close this window without saving.'); else closeDialog(); }
+  else if (e.target === dlg && dlgDown === dlg) { if (dlgHolds()) toast('Click Cancel to close this window without saving.', true); else closeDialog(); }
 });
 dlg.addEventListener('cancel', (e) => {
   if (e.target !== dlg || !dlgHolds() || Date.now() - dlgAsked < 6000) return;
-  e.preventDefault(); dlgAsked = Date.now(); toast('Press Esc again to close this window. What you entered will be lost.');
+  e.preventDefault(); dlgAsked = Date.now(); toast('Press Esc again to close this window. What you entered will be lost.', true);
 });
 /* a preview is as heavy as the plan and its parts have the plan's ids: it goes when its dialog is closed */
-dlg.addEventListener('close', () => { if (dlg.open) return; dlg.querySelectorAll('.pjsheet').forEach((e) => { e.innerHTML = ''; }); if (dlg.contains($('toast'))) toastHome(); });
+dlg.addEventListener('close', () => { if (dlg.open) return; dlg.querySelectorAll('.pjsheet').forEach((e) => { e.innerHTML = ''; }); if (dlg.contains($('toast'))) { if ($('toast').dataset.win) $('toast').classList.remove('show'); toastHome(); } });
+/* the first click into a number, or into the plant search, marks what is there, so typing replaces it; the next click sets the cursor. A drag over the digits marks those */
+let pressed = {}, cursorIn = null, took = 0;
+document.addEventListener('pointerdown', (e) => { pressed = { on: document.activeElement, x: e.clientX, y: e.clientY }; }, true);
+document.addEventListener('focusout', () => { cursorIn = null; });
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  if (t.type === 'number' || t.id === 'libSearch') {
+    if (t !== cursorIn && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 4) { t.select(); if (t === pressed.on) setTimeout(() => { if (document.activeElement === t) t.select(); }); }   // reached with Tab before: there the browser sets its cursor only after the click
+    cursorIn = t;
+  }
+  /* the second click of a double click would undo the first: close the window that New has just opened, skip a step of the setup, untick a layout, close a menu */
+  const more = e.detail === 2 || (e.detail > 2 && e.timeStamp - took < 600);   // and the third, but not every click of someone who clicks on quickly
+  if (more && (t === dlg || t.closest('#pjNext,.tile,[data-menu]'))) { e.stopPropagation(); e.preventDefault(); } else took = e.timeStamp;
+}, true);
 let toastTimer;
 /* a message has to be inside a window that covers the app, or the window covers the message */
 const toastBox = $('toast').parentElement;
-function toastHome() { toastBox.appendChild($('toast')); }
-function toast(msg) {
-  const t = $('toast'), box = baOpen() ? baEl : dlg.open ? dlg : toastBox;
+function toastHome() { (baOpen() ? baEl : toastBox).appendChild($('toast')); }
+/* win: the message is about the open window and goes away with it */
+function toast(msg, win) {
+  const t = $('toast'), box = dlg.open ? dlg : baOpen() ? baEl : toastBox;
   if (t.parentElement !== box) box.appendChild(t);
-  t.textContent = msg; t.classList.add('show');
+  t.textContent = msg; t.dataset.win = win ? '1' : ''; t.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), Math.max(2200, String(msg).length * 60));   // long enough to read
 }
 function showKeys() {
@@ -2696,7 +2772,7 @@ function planLayers(o) {
   if (view.img) s += imageMarkup();
   if (view.base) s += `<g${view.style === 'bw' ? ' filter="url(#gray)"' : ''}>${baseMarkup(o)}</g>`;
   if (view.grid) s += gridMarkup();
-  if (view.design) { const l = sortedItems('design').filter(proShown); s += l.map((it) => drawItem(it, o)).join('') + ov.sun + (o.tags ? tagLayer(l, o) : ''); }
+  if (view.design) { const l = sortedItems('design').filter(proShown), q = Object.assign({}, o, { words: true }); s += stackItems(l, q, ov.sun) + (o.tags ? tagLayer(l, q) : ''); }
   s += siteMarkup();
   if (view.diagram) s += sortedItems('diagram').map((it) => drawItem(it, o)).join('');
   return s + ov.night;
@@ -2773,16 +2849,18 @@ function sheetSchedule(KY) {
       });
     });
   }
-  const extras = mats.map((m) => ({ type: m.type, name: m.name, q: fmtMat(m) }));
+  const extras = mats.map((m) => ({ type: m.type, name: m.name, q: fmtMat(m), look: m.look }));
   const types = new Set(state.items.filter((i) => !i.hidden && (layerOf(i) === 'design' ? view.design && proShown(i) : view.diagram)).map((i) => i.type));
   if (types.has('bubble')) extras.push({ type: 'bubble', name: 'Use area (functional diagram)', q: '' });
   if (types.has('arrow')) extras.push({ type: 'arrow', name: 'Circulation', q: '' });
   if (!extras.length) s += body(688, KY + 32, 'No hardscape placed yet.', 11, 'fill="#4A4A4A"');
-  const mrh = Math.min(22, (avail + 8) / Math.max(1, extras.length));
+  const need = Math.max(1, ...extras.map((m) => textWidth(m.name, 1) * 0.85 + textWidth(m.q, 1, '700')));
+  const [one, two] = [1, 2].map((c) => { const per = Math.max(1, Math.ceil(extras.length / c)), h = Math.min(22, (avail + 8) / per); return { per, h, w: c > 1 ? 152 : 320, fs: Math.min(10.5, h * 0.55, c > 1 ? 110 / need : 99) }; });
+  const li = extras.length > 9 && two.fs > one.fs ? two : one;   // many materials: two columns, where that makes the letters larger
   extras.forEach((m, i) => {
-    const y = KY + 20 + i * mrh, fs = Math.min(10.5, mrh * 0.55);
-    s += iconAt(m.type, 700, y + mrh / 2, 24, Math.min(18, mrh - 3), view.style);
-    s += body(720, y + mrh / 2 + fs * 0.35, m.name, fs, `fill="${INK}"${squeeze(m.name, 278 - textWidth(m.q, fs, '700'), fs)}`) + body(1008, y + mrh / 2 + fs * 0.35, m.q, fs, `font-weight="700" text-anchor="end" fill="${INK}"`);
+    const x = 688 + Math.floor(i / li.per) * 168, y = KY + 20 + (i % li.per) * li.h, h = Math.min(18, li.h - 3), fs = li.fs, mid = y + li.h / 2;
+    s += iconAt(m.type, x + 12, mid, 24, h, view.style, null, m.look);
+    s += body(x + 32, mid + fs * 0.35, m.name, fs, `fill="${INK}"${squeeze(m.name, li.w - 42 - textWidth(m.q, fs, '700'), fs)}`) + body(x + li.w, mid + fs * 0.35, m.q, fs, `font-weight="700" text-anchor="end" fill="${INK}"`);
   });
   return s;
 }
@@ -3018,9 +3096,10 @@ function showNew(err) {
   $('dlgBody').querySelector('[data-new="pro"]').addEventListener('click', () => showProject());
   $('dlgBody').querySelector('[data-new="custom"]').addEventListener('click', (e) => { $('newForm').hidden = false; $('dlgBody').querySelectorAll('[data-new]').forEach((b) => b.classList.toggle('gold', b === e.currentTarget)); $('nfName').focus(); $('nfName').select(); });
   $('nfShapes').addEventListener('click', () => {
-    const v = (id) => $(id).value, num = (id, d) => (parseFloat(v(id)) > 0 ? parseFloat(v(id)) : d), side = v('nfStreet') === 'left' || v('nfStreet') === 'right', w = num('nfW', 75), h = num('nfH', 120), house = $('nfHouse').checked;
+    const typed = dlgTyped, v = (id) => $(id).value, num = (id, d) => (parseFloat(v(id)) > 0 ? parseFloat(v(id)) : d), side = v('nfStreet') === 'left' || v('nfStreet') === 'right', w = num('nfW', 75), h = num('nfH', 120), house = $('nfHouse').checked;
     const own = (id, was) => (house && v(id) !== was && parseFloat(v(id)) >= 0 ? parseFloat(v(id)) : null), sx = own('nfHX', '15');   // where the house stands, if that was changed; the setup counts from the left seen from the street
     showProject({ own: true, fields: { step: 1, kind: v('nfKind'), name: v('nfName') === 'My yard' ? '' : v('nfName'), client: v('nfClient'), lot: lotPlan({ k: 'rect', w: side ? h : w, d: side ? w : h }), street: v('nfStreet'), streetName: v('nfStreetName'), walk: $('nfWalk').checked, north: v('nfNorth'), hk: house ? 'rect' : 'none', house: housePlan({ k: 'rect', w: num('nfHW', 40), d: num('nfHD', 30) }), setback: own('nfHS', '25'), side: sx === null || !/top|right/.test(v('nfStreet')) ? sx : Math.max(0, (side ? h : w) - sx - num('nfHW', 40)), garage: 'none', fence: $('nfFence').checked ? 'all' : '', fstyle: v('nfFenceStyle'), file: ($('nfImg').files && $('nfImg').files[0]) || null } });
+    dlgTyped = typed;   // the setup holds what was entered here
   });
   $('nfHouse').addEventListener('change', (e) => { $('nfHouseBox').hidden = !e.target.checked; });
   $('nfKind').addEventListener('change', (e) => { const b = BRIEFS[e.target.value]; $('nfKindNote').textContent = b.note; $('nfHouse').checked = e.target.value === 'home'; $('nfHouseBox').hidden = !$('nfHouse').checked; if (b.site && /^(My yard|.* garden)?$/.test($('nfName').value.trim())) $('nfName').value = b.site; });
@@ -3046,9 +3125,10 @@ function showNew(err) {
 function showSiteSettings() {
   if (isScott()) return;
   openDialog(`<h3>Lot and project settings</h3>${siteFields(state.site)}${shapedLot(state.site) ? `<p class="muted" style="margin:0 0 8px">Lot shape: ${LOTS[state.site.lotk.k].name.toLowerCase()}. Use “Change the lot shape” for its sizes and street side.</p>` : ''}<div class="btnrow" style="margin-bottom:6px"><button type="button" class="btn" id="nfLot">Change the lot shape…</button><button type="button" class="btn" id="nfShape">Drag the corners…</button><button type="button" class="btn" id="nfDraw">Draw a new property line…</button></div><div class="btnrow"><button type="button" class="btn gold" id="nfSave" autofocus>Save settings</button><button type="button" class="btn" data-close>Cancel</button></div>`);
-  $('nfShape').addEventListener('click', editLot);
-  $('nfLot').addEventListener('click', () => showProject({ edit: true }));
-  $('nfDraw').addEventListener('click', drawLot);
+  const then = (go) => () => { if (dlgTyped) { $('nfSave').click(); if (dlg.open) return; } go(); };   // what was entered here is saved first
+  $('nfShape').addEventListener('click', then(() => editLot()));
+  $('nfLot').addEventListener('click', then(() => showProject({ edit: true })));
+  $('nfDraw').addEventListener('click', then(() => drawLot()));
   $('nfSave').addEventListener('click', () => {
     let site;
     try { site = readSiteFields(); } catch (e) { toast(e.message); return; }
@@ -3106,7 +3186,7 @@ function loadImageFile(file) {
     baseKey = ''; renderPlan(); renderProps(); commit('Import trace image');
     openDialog(`<h3>Set the image scale</h3><p>The image is placed across your lot, but not at true scale yet.</p>
       <ol><li>Click <b>Set scale</b>.</li><li>Drag along something in the image whose length you know: a lot line from your survey, or a house wall you measured.</li><li>Type its real length in feet.</li></ol>
-      <p class="muted">Then drag the X and Y boxes under Properties to line the image up with your lot. Turn the image off under Layers before you export, if you like.</p>
+      <p class="muted">Then drag the X and Y boxes under Properties to line the image up with your lot. Turn the image off in the Show tab before you export, if you like.</p>
       <div class="btnrow"><button type="button" class="btn gold" id="goScale" autofocus>Set scale</button><button type="button" class="btn" data-close>Later</button></div>`);
     $('goScale').addEventListener('click', () => { closeDialog(); select(null); setTool('imgscale'); });
     if (jobs.length) $('dlgBody').querySelector('[data-close]').addEventListener('click', () => setTimeout(nextJob, 0));
@@ -3260,7 +3340,8 @@ function showPlantForm(editId) {
   $('cpSave').addEventListener('click', () => {
     const cn = $('cpCn').value.trim();
     if (!cn) { toast('Give the plant a common name'); $('cpCn').focus(); return; }
-    const sun = [...$('dlgBody').querySelectorAll('[data-cpsun]')].filter((x) => x.checked).map((x) => x.dataset.cpsun).join('/') || 'F';
+    const sun = [...$('dlgBody').querySelectorAll('[data-cpsun]')].filter((x) => x.checked).map((x) => x.dataset.cpsun).join('/');
+    if (!sun) { toast('Tick at least one kind of light'); return; }
     const raw = { id: cur ? cur.id : 'u' + uid(), t: $('cpT').value, cn, bn: $('cpBn').value, w: $('cpW').value, h: $('cpH').value, sun, z: $('cpZ').value, c: $('cpC').value, fl: $('cpNoFl').checked ? '' : $('cpFl').value, spc: $('cpSpc').value, note: $('cpNote').value };
     const [plant] = cleanCustomPlants([raw]);
     if (!plant) { toast("That plant couldn't be saved"); return; }
@@ -3311,7 +3392,7 @@ function fenceChips(cur, height, attr) {
 }
 function renderOptCtx() {
   const box = $('optCtx');
-  if (!box) return;
+  if (!box || waits(box, renderOptCtx)) return;
   const one = single();
   let h = '';
   if (tool === 'select' && ((one && one.bg) || !sel.length)) {

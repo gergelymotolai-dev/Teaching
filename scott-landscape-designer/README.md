@@ -8,6 +8,14 @@ A professional-style landscape design tool (modeled on PRO Landscape): rendered 
 
 It also designs gardens. The **Garden** tab of the library has ready-planted vegetable beds and row-crop plots, a giant pumpkin patch, grape, muscadine and blackberry trellises, pollinator and monarch beds, bee hives and bee houses, a hoop house, cold frame, compost bins and rain barrels, and teaching pieces (outdoor classroom, signs, numbered tour stations). The schedule estimates plant counts and harvest for crops and shows a bloom calendar for pollinator plants.
 
+Any yard can be designed with it, not only the lab's:
+
+- **Professional project** (New → Professional project): choose the shape and size of the lot (rectangle, corner lot, wedge, cul-de-sac, L-shaped, flag lot, angled sides, or drawn by hand), the shape of the house, its roof and garage, the driveway, front walk and fence. A preview shows the plan as you choose.
+- **Starter layouts**: front yard, patio garden, kitchen garden, pollinator garden and privacy planting, fitted to the yard, with classic, native or easy-care plants. Everything in them can be changed afterwards.
+- **Before and after**: the yard as it is today and the new design, with a line to drag between them or side by side; saved as a picture, a PDF or a page of the client's proposal.
+
+The last two are not offered in the Scott Residence lab: that plan is the students' own work.
+
 It has the working tools of commercial landscape software (Help → Professional tools lists where each one is):
 
 - **Dimensions and callout notes** that read their own length and name what they point at.
@@ -22,12 +30,16 @@ Open `dist/verdant-studio.html` in any browser. Press `?` in the app for keyboar
 
 ## Giving it to students
 
-The HTML file is fully self-contained (about 1 MB): fonts, the PDF maker and the base plan are all inside it. It needs no internet connection.
+The HTML file is fully self-contained (about 1.6 MB): fonts, the PDF maker and the base plan are all inside it. It needs no internet connection.
 
-- **USB drive or computer:** copy `verdant-studio.html` anywhere and double-click it. Chrome, Edge, Firefox and Safari all work.
+- **USB drive or computer:** copy `verdant-studio.html` anywhere and double-click it. It is tested in Chrome, and Edge is built on the same engine; Firefox and Safari should work too, but have not been tested.
 - **Blackboard:** upload the same file as a course file. Tell students to download it and open it from their computer. If they open it inside Blackboard instead, it still runs, but Blackboard may block the Save and Export downloads; the app then explains this and offers a copy/save-image fallback.
 - **Personal use:** *New* (or File → New design) starts either another Scott Residence lab design or **My own yard or garden**: say what the site is for (a home landscape, a teaching or demonstration garden, a vegetable production garden, a pollinator garden, a community garden; the garden choices start with a goal checklist you can edit), enter the lot size, street side and north direction, start with a house outline, and optionally import a Google Maps screenshot or survey to trace (then *Set scale* by dragging along a known length). The Building tool draws more structures. The export sheet uses the project name, the client and a scale that fits the lot. File → My designs switches between designs kept in the browser.
 - Work autosaves in the browser on that computer only. On a shared or lab computer, students should use **Save** to keep a `.json` design file (on their USB drive, for example) and **Open** to continue later.
+
+## The tutorial video
+
+*Verdant Studio: how to make these yard designs* is a six-minute video. It builds one yard step by step and shows the settings of seven more. A script makes it with the real program, so it can be made again after a change: see `video/README.md`. The video itself is a file of its own and is not in this folder.
 
 ## Hand it to Claude Code
 

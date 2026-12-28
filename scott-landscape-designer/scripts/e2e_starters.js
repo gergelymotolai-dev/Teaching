@@ -131,6 +131,7 @@ async function dialogPart(b) {
   await p.click('.tile:has([data-starter="front"])'); await p.waitForTimeout(250);
   ok(await p.isDisabled('#stAdd') && /Pick one/.test(await p.textContent('#stNote')), 'with nothing ticked there is nothing to add');
   for (const k of ['patio', 'kitchen']) await p.click(`.tile:has([data-starter="${k}"])`);
+  ok(await p.evaluate(() => new Set([...document.querySelectorAll('#dlgBody .picks .tile')].map((e) => getComputedStyle(e).outlineStyle)).size === 1), 'no layout has a frame as if it were chosen when the window opens with a mouse click');
   await p.click('[data-planting="easy"]'); await p.waitForTimeout(500); await p.screenshot({ path: D + 'starters-dialog.png' });
   await p.click('#stAdd'); await p.waitForTimeout(500);
   const s = await p.st(), mine = s.items.filter((i) => i.sl);
@@ -192,15 +193,17 @@ async function fitPart(b, half) {
 /* the native choice keeps its word, in sun and in shade: only plants of the region */
 const NATIVE = 'acru quph qush ceca cofl amar magg juvi ilvn itvi hyqu caam vaas muca pavi scsc chla syno baau phpa ecpu soru lisp ruhi astu cove phsu pedi pymu modi eupu cyda'.split(' ');
 async function nativePart(b) {
-  const p = await open(b, 1280, 800), odd = new Set(), seen = new Set();
+  const p = await open(b, 1280, 800), odd = new Set(), seen = new Set(), twice = [];
   for (const [lot, house, street, north] of [['rect', 'rect', 'bottom', '90'], ['corner', 'L', 'left', '0'], ['cul', 'U', 'top', '200'], ['rect', 'H', 'bottom', '180']]) {
     await p.setup(); await p.step(1); await p.click(`[data-tile="${lot}"]`); await p.selectOption('[data-pj="street"]', street); await p.fill('#pjNorth', north);
     await p.step(2); await p.click(`[data-tile="${house}"]`); await p.step(3);
     for (const k of ['front', 'patio', 'pollinator', 'privacy']) await p.click(`#pjPane .tile:has([data-starter="${k}"])`);
-    await p.click('#pjPane [data-planting="native"]'); await p.waitForTimeout(500); await p.click('#pjNext'); await p.waitForTimeout(500);
+    await p.click('#pjPane [data-planting="native"]'); await p.waitForTimeout(500);
+    twice.push(...await p.evaluate(() => { const l = [...document.querySelectorAll('[id]')].map((e) => e.id); return l.filter((k, i) => l.indexOf(k) !== i); })); await p.click('#pjNext'); await p.waitForTimeout(500);
     for (const i of (await p.st()).items.filter((q) => q.sl)) for (const sp of (i.mix || (i.sp ? [i] : [])).map((m) => m.sp)) { seen.add(sp); if (!NATIVE.includes(sp)) odd.add(sp); }
   }
   ok(!odd.size && seen.size > 15, `"Native plants" brings native plants only, in sun and in shade (${seen.size} kinds)` + (odd.size ? ': ' + [...odd].join(', ') : ''));
+  ok(!twice.length, 'the preview shares no clip path with the plan behind it: after a corner lot, a cul-de-sac was cut with the old sidewalk' + (twice.length ? ': ' + twice.slice(0, 4) : ''));
   /* a privacy planting that finds room for one or two evergreens says so */
   await p.setup(); await p.step(3); for (const k of KINDS) await p.click(`#pjPane .tile:has([data-starter="${k}"])`);
   for (const style of ['classic', 'native', 'easy']) {
@@ -223,7 +226,8 @@ async function editPart(b) {
   const shrub = by((i) => i.type === 'bshrub')[0];
   await p.tap(shrub.x, shrub.y);
   ok(await p.locator('#gOver [data-h]').count() >= 1 && /spread/i.test(await p.textContent('#props')), 'a click on a shrub of the layout selects that shrub');
-  await p.keyboard.press('ArrowRight'); await p.waitForTimeout(500);
+  await p.keyboard.press('ArrowRight');
+  await p.waitForFunction(([id, x]) => Math.abs(JSON.parse(localStorage.getItem('scottDesign.v1')).items.find((i) => i.id === id).x - x) > 0.01, [shrub.id, shrub.x], { timeout: 5000 }).catch(() => {});   // a nudge is saved a moment later
   ok(Math.abs((await p.st()).items.find((i) => i.id === shrub.id).x - shrub.x - 1) < 0.06, 'it moves like any other plant');
   await p.keyboard.press('Delete'); await p.waitForTimeout(250);
   ok(!(await p.st()).items.some((i) => i.id === shrub.id), 'and can be deleted');

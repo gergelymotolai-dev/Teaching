@@ -326,7 +326,7 @@ function proField(it, f, v, e) {
 }
 function proTakeoff(it, addM, a) {
   if (it.type === 'wire') addM('wire', 'Low-voltage cable, 12-2', 'wire', polyLen(it.pts), 'lin ft');
-  if (it.type === 'pipe') addM(it.main ? 'pipe-main' : 'pipe-lat', it.main ? 'Irrigation main line, 1 in. PVC' : 'Irrigation lateral pipe, 3/4 in.', 'pipe', polyLen(it.pts), 'lin ft');
+  if (it.type === 'pipe') addM(it.main ? 'pipe-main' : 'pipe-lat', it.main ? 'Irrigation main line, 1 in. PVC' : 'Irrigation lateral pipe, 3/4 in.', 'pipe', polyLen(it.pts), 'lin ft', 0, { main: it.main });
   if (it.type === 'spray' || it.type === 'rotor') addM('head-' + it.type, it.type === 'rotor' ? 'Rotor heads' : 'Pop-up spray heads', it.type, 1, 'ea');
   if (it.type === 'drip') addM('drip', 'Drip irrigation zone', 'drip', a, 'sq ft');
 }
@@ -371,7 +371,7 @@ function sunNote() {
 }
 function renderViewModes() {
   const el = $('viewModes');
-  if (!el) return;
+  if (!el || waits(el, renderViewModes)) return;
   const pick = (id, opts, cur) => `<select id="${id}">${Object.entries(opts).map(([k, l]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const chk = (id, on, label) => `<label class="check"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}> <span>${label}</span></label>`;
   let h = `<div class="fieldlabel">Presentation</div><div class="row2">${fld('Season', pick('vmSeason', SEASON_NAMES, view.season || ''))}${fld('Plant size', pick('vmGrow', { '': 'Mature', y5: 'At 5 years', p: 'At planting' }, view.grow || ''))}</div>` +
@@ -477,7 +477,7 @@ function estimate() {
 }
 function renderCost() {
   const el = $('cost');
-  if (!el) return;
+  if (!el || waits(el, renderCost)) return;
   const e = estimate();
   if (!e.rows.length) { el.innerHTML = '<p class="muted">Nothing placed yet. The estimate prices everything on the plan as you design.</p>'; return; }
   let h = '<table class="sched cost"><thead><tr><th>Item</th><th style="text-align:right">Qty</th><th style="text-align:right">Each $</th><th style="text-align:right">Total</th></tr></thead><tbody>', g = '';

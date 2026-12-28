@@ -46,6 +46,17 @@ fs.mkdirSync(D, { recursive: true });
   await p.click('[data-pane="pWants"]'); await p.click('#wantReset');
   w = await wants();
   ok(w.length === 7 && w[1].t === 'Recreation area', 'reset to the Scott family list');
+  // a click as slow as a person's still counts when it leaves a wish that is being typed: the list is drawn again only afterwards
+  const slow = async (sel) => { const r = await p.locator(sel).first().boundingBox(); await p.mouse.move(r.x + Math.min(r.width / 2, 30), r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(90); await p.mouse.up(); await p.waitForTimeout(120); };
+  await p.dblclick('[data-wedit="0"]'); await p.fill('#wantEdit', 'Typed, then a tick'); await slow('[data-want="3"]');
+  w = await wants(); ok(w[0].t === 'Typed, then a tick' && w[3].d, 'a wish typed, then another one ticked: both count');
+  await p.dblclick('[data-wedit="0"]'); await p.fill('#wantEdit', 'Typed, then Edit'); await p.hover('.want:nth-child(3)'); await slow('[data-wact="edit"][data-wi="2"]');
+  ok((await wants())[0].t === 'Typed, then Edit' && await p.inputValue('#wantEdit') === w[2].t, 'a wish typed, then on to edit another one'); await p.press('#wantEdit', 'Escape');
+  await p.dblclick('[data-wedit="0"]'); await p.fill('#wantEdit', 'Typed, then a new one'); await slow('#wantNew'); await p.keyboard.type('A swing'); await p.hover('.want:nth-child(2)'); await slow('[data-wact="down"][data-wi="1"]');
+  ok((await wants())[0].t === 'Typed, then a new one' && await p.inputValue('#wantNew') === 'A swing', 'letters typed next go to the new wish, and stay there when the list changes'); await slow('#wantAdd');
+  w = await wants(); ok(w.length === 8 && w[7].t === 'A swing' && await p.inputValue('#wantNew') === '', 'Add takes it');
+  await p.dblclick('[data-wedit="4"]'); await p.fill('#wantEdit', 'Typed, then Tab'); await p.keyboard.press('Tab'); await p.waitForTimeout(80); await p.keyboard.press('Space'); await p.waitForTimeout(80);
+  { const v = await wants(); ok(v[4].t === 'Typed, then Tab' && v[5].d !== w[5].d, 'with Tab the cursor goes on to the next wish, and Space ticks it'); }
   // an older design file with the fixed seven checkboxes still opens
   const old = D + 'old-format.json';
   fs.writeFileSync(old, JSON.stringify({ version: 1, meta: { name: 'Old' }, checklist: [true, false, true, false, false, false, false], items: [] }));

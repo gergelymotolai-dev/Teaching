@@ -111,6 +111,9 @@ async function planPart(b) {
   const was = box(H.pts);
   await p.fill('[data-bs="w"]', '64'); await p.press('[data-bs="w"]', 'Tab'); await p.waitForTimeout(80); s = await p.st(); H = get('HOUSE'); let now = box(H.pts);
   ok(now[2] - now[0] === 64 && Math.abs(now[0] - was[0]) < 0.2 && Math.abs(now[3] - was[3]) < 0.2, 'typing a new width resizes the house from its front left corner');
+  { const d0 = await p.inputValue('[data-bs="d"]'), w0 = await p.locator('[data-doorw]').evaluateAll((l) => l.map((e) => e.value)); await p.click('[data-bs="w"]'); await p.keyboard.type('60'); await p.click('[data-bs="d"]'); await p.waitForTimeout(80); await p.keyboard.type('33'); await p.locator('[data-doorw]').nth(0).click(); await p.waitForTimeout(80); await p.keyboard.type('4'); await p.locator('[data-doorw]').nth(1).click(); await p.waitForTimeout(80); await p.keyboard.type('9'); await p.keyboard.press('Enter'); await p.waitForTimeout(80); s = await p.st(); H = get('HOUSE'); const q = box(H.pts);
+    ok(q[2] - q[0] === 60 && q[3] - q[1] === 33 && H.doors.slice(0, 2).map((d) => d.w).join() === '4,9' && await p.evaluate(() => document.querySelector('[data-tool="select"]').getAttribute('aria-pressed') === 'true'), `width, depth and door widths typed one after the other, a click from field to field: ${q[2] - q[0]} × ${q[3] - q[1]}, doors ${H.doors.map((d) => d.w)}`);
+    for (const [k, v] of [['[data-bs="w"]', '64'], ['[data-bs="d"]', d0]]) { await p.fill(k, v); await p.press(k, 'Tab'); await p.waitForTimeout(80); } for (const i of [0, 1]) { await p.locator('[data-doorw]').nth(i).fill(w0[i]); await p.keyboard.press('Enter'); await p.waitForTimeout(80); } s = await p.st(); H = get('HOUSE'); now = box(H.pts); }
   const roofBefore = await p.locator(`#gDesign [data-id="${H.id}"]`).innerHTML();
   await p.selectOption('[data-bf="roof"]', 'gable'); await p.selectOption('[data-bf="rcol"]', 'charcoal'); await p.selectOption('[data-bf="floors"]', '2'); s = await p.st(); H = get('HOUSE');
   ok(H.roof === 'gable' && H.rcol === 'charcoal' && H.floors === 2 && await p.locator(`#gDesign [data-id="${H.id}"]`).innerHTML() !== roofBefore, 'roof shape, roof color and stories change');
@@ -231,7 +234,7 @@ async function windowPart(b) {
   const f = await p.locator('[data-pj="name"]').boundingBox(); await p.mouse.move(f.x + 80, f.y + 10); await p.mouse.down(); await p.mouse.move(6, f.y + 14, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(80);
   ok(await isOpen() && await p.inputValue('[data-pj="name"]') === 'Garcia residence', 'marking the text of a field may end outside the window');
   await p.keyboard.press('Escape'); await p.waitForTimeout(80); m = await msg(); ok(await isOpen() && /again/.test(m.text) && m.seen, 'Escape asks once more');
-  await p.keyboard.press('Escape'); await p.waitForTimeout(120); ok(!(await isOpen()) && (await msg()).home, 'a second Escape closes it');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(120); m = await msg(); ok(!(await isOpen()) && m.home, 'a second Escape closes it'); ok(!m.seen, 'and the question goes with the window');
   await p.setup(); await p.fill('[data-pj="name"]', 'Garcia residence'); await p.click('#dlg [data-close]'); ok(!(await isOpen()), 'Cancel closes at once');
   await p.setup(); await p.fill('[data-pj="name"]', 'Garcia residence'); await p.fill('[data-pj="designer"]', 'Maria Lopez'); await p.click('#pjCreate'); await p.waitForTimeout(250);
   for (const [w, h] of [[1440, 729], [1366, 657]]) {
@@ -247,6 +250,26 @@ async function windowPart(b) {
     if (w === 1440) await p.screenshot({ path: D + 'project-export.png' });
     await p.click('#dlg [data-close]'); await p.waitForTimeout(80); ok((await msg()).home, 'the message goes back to the plan when the window closes');
   }
+  /* a window that leads to the next one: what was typed goes along */
+  await p.click('#bNew'); await p.click('[data-new="custom"]'); await p.fill('#nfW', '88'); await p.click('#nfShapes'); await p.waitForTimeout(400); await p.keyboard.press('Escape'); await p.waitForTimeout(100); ok(await isOpen(), 'the setup opened from the short form still knows that something was typed'); await p.keyboard.press('Escape'); await p.waitForTimeout(120);
+  for (const [btn, then] of [['#nfLot', 'the lot shapes'], ['#nfShape', 'dragging the corners'], ['#nfDraw', 'drawing a property line']]) {
+    await p.click('[data-menu="0"]'); await p.click('.menu.open [data-m="site"]'); await p.fill('#nfName', 'Before ' + then); await p.click(btn); await p.waitForTimeout(400); ok((await p.st()).site.name === 'Before ' + then, 'a name typed under Lot and project settings is kept before ' + then);
+    if (await isOpen()) { await p.keyboard.press('Escape'); await p.waitForTimeout(80); } else await p.click('[data-tool="select"]'); if (await isOpen()) await p.keyboard.press('Escape');
+  }
+  /* a double click does what one click does: it neither closes the window that it opened nor skips a step nor takes a layout out again */
+  await p.dblclick('#bNew'); await p.waitForTimeout(150); ok(await isOpen(), 'a double click on New opens the window and leaves it open');
+  const quick = async (sel, k, gap) => { const r = await p.locator(sel).first().boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2; await p.mouse.move(x, y); for (let i = 1; i <= k; i++) { await p.mouse.down({ clickCount: i }); await p.mouse.up({ clickCount: i }); if (i < k) await p.waitForTimeout(gap); } await p.waitForTimeout(150); };
+  await p.keyboard.press('Escape'); await p.waitForTimeout(600); await quick('#bNew', 3, 110); ok(await isOpen(), 'so does a triple click');
+  await p.click('[data-new="pro"]'); await p.waitForTimeout(200); const stepNo = () => p.evaluate(() => [...document.querySelectorAll('#dlgBody [data-step]')].findIndex((e) => e.getAttribute('aria-current') || e.getAttribute('aria-selected') === 'true' || e.getAttribute('aria-pressed') === 'true' || e.classList.contains('on')));
+  await p.dblclick('#pjNext'); await p.waitForTimeout(250); ok(await stepNo() === 1, 'on Next it goes one step on, not two (step ' + (await stepNo() + 1) + ')');
+  await p.click('[data-step="0"]'); await p.waitForTimeout(700); await quick('#pjNext', 3, 110); ok(await stepNo() === 1, 'three quick clicks go one step on as well (step ' + (await stepNo() + 1) + ')');
+  await p.click('[data-step="0"]'); await p.waitForTimeout(700); await quick('#pjNext', 3, 380); ok(await stepNo() === 2, 'but someone who clicks on briskly does get on (step ' + (await stepNo() + 1) + ')'); await p.click('[data-step="1"]'); await p.waitForTimeout(700);
+  /* one click into a number marks it, so typing replaces it; also when the field was reached with Tab before */
+  await p.click('[data-lot="w"]'); await p.keyboard.type('55'); await p.keyboard.press('Tab'); await p.waitForTimeout(120); await p.click('[data-lot="d"]'); await p.waitForTimeout(60); await p.keyboard.type('100'); await p.keyboard.press('Tab'); await p.waitForTimeout(120);
+  const wd = [await p.inputValue('[data-lot="w"]'), await p.inputValue('[data-lot="d"]')]; ok(wd.join() === '55,100', 'one click into the width and one into the depth, and the typed numbers replace the old ones: ' + wd);
+  await p.click('[data-lot="w"]'); await p.waitForTimeout(40); await p.click('[data-lot="w"]'); await p.keyboard.press('End'); await p.keyboard.press('Backspace'); await p.keyboard.type('8'); ok(await p.inputValue('[data-lot="w"]') === '58', 'the second click sets the cursor, to change one digit');
+  await p.click('[data-step="3"]'); await p.waitForTimeout(250); await p.dblclick('#pjPane .tile:has([data-starter="front"])'); await p.waitForTimeout(250); ok(await p.isChecked('[data-starter="front"]'), 'a layout stays ticked after a double click'); await p.click('#dlg [data-close]');
+  await p.dblclick('[data-menu="2"]'); await p.waitForTimeout(100); ok(await p.locator('.menu.open').count() === 1, 'a menu stays open after a double click'); await p.keyboard.press('Escape');
   await p.click('#libList ~ * >> text=Add your own plant').catch(() => p.click('text=Add your own plant')); await p.click('#cpSave'); await p.waitForTimeout(120); m = await msg(); ok(m.seen && /name/.test(m.text), 'what a form still needs is said in its window: ' + m.text);
   await p.context().close();
 }
