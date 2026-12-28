@@ -9,7 +9,8 @@ let tour = null;
 const tourSeen = () => { try { return !!localStorage.getItem(TOUR_KEY); } catch (e) { return false; } };
 const tourSmall = () => innerWidth <= 1000;   // the stacked layout: the card becomes a sheet at the bottom
 const tourTouch = () => matchMedia('(pointer: coarse)').matches;
-const dockGroup = (pane) => $(pane).closest('.dgroup');
+/* a group of the dock: on a wide screen its panel and its row of tabs, which has no box of its own around both */
+const dockGroup = (pane) => { const g = $(pane).closest('.dgroup'); return tourSmall() ? g : [[...g.querySelectorAll('.tabpane')].find((x) => !x.hidden), g.querySelector('.tabs')]; };
 
 /* what the "Try it" checks compare */
 const isPlantItem = (i) => !!(T[i.type] && T[i.type].plant), isOtherItem = (i) => !i.bg && !isPlantItem(i);

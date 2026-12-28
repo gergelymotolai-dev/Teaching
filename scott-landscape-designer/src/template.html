@@ -161,6 +161,8 @@ aside.rail{background:var(--chrome-2);border-right:1px solid #000;padding:6px 0;
 .zoom .btn:hover{background:#3A3B36}
 .toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:#111210;border:1px solid #4A4C46;color:#fff;padding:7px 14px;border-radius:3px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.4);white-space:nowrap}
 .toast.show{opacity:1}
+/* the selection's outlines and lines never catch a click meant for the item under them; only its handles do */
+#gOver>:not([data-h]){pointer-events:none}
 
 /* dock */
 aside.dock{border-left:1px solid #000;display:flex;flex-direction:column}
@@ -173,6 +175,17 @@ aside.dock{border-left:1px solid #000;display:flex;flex-direction:column}
 .tabs .badge{display:inline-block;margin-left:5px;font-family:var(--body);font-size:10.5px;font-weight:700;color:var(--muted);letter-spacing:0}
 .tabpane{padding:10px 12px 12px}
 .tabpane[hidden]{display:none}
+/* all four rows of tabs stay on screen, however small it is: the panels scroll between them, and a row whose panel is further up or down waits at that edge */
+@media (min-width:1001px){
+  .dgroup{display:contents}
+  .dgroup>*{flex:none}
+  .dgroup>.tabs{position:sticky;z-index:2;box-shadow:0 -1px #000}
+  .dgroup:nth-child(1)>.tabs{top:0;bottom:84px}.dgroup:nth-child(1)>.tabpane{scroll-margin:28px 0 84px}
+  .dgroup:nth-child(2)>.tabs{top:28px;bottom:56px}.dgroup:nth-child(2)>.tabpane{scroll-margin:56px 0}
+  .dgroup:nth-child(3)>.tabs{top:56px;bottom:28px}.dgroup:nth-child(3)>.tabpane{scroll-margin:84px 0 28px}
+  .dgroup:nth-child(4)>.tabs{top:84px;bottom:0}.dgroup:nth-child(4)>.tabpane{scroll-margin:112px 0 0}
+  #objList{max-height:clamp(150px,calc(50vh - 200px),260px)}
+}
 .field{display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
 .field>label,.fieldlabel{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -336,6 +349,22 @@ dialog.wide{max-width:min(1080px,96vw);width:min(1080px,96vw)}
 .tourcard button.skip{margin-right:auto;padding:3px 0;border-color:transparent;background:none;color:#4A4E43;font-weight:400;text-decoration:underline;text-underline-offset:2px}
 .tourcard button[hidden]{display:none}
 
+/* the top bar keeps to one row: the fields give way first, then the project name, then the words on the buttons */
+@media (min-width:1001px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  header.top{flex-wrap:nowrap}
+  header.top>*{flex:none}
+  header.top>.brand{flex:0 1 auto;min-width:0}
+  .brand .mark{flex:none}
+  .brand h1{min-width:0;margin-right:-6px;padding-right:6px;overflow:hidden;text-overflow:ellipsis}
+  header.top>.who{flex:0 9999 auto;min-width:310px;flex-wrap:nowrap}
+  .who label,.who input{min-width:0;flex-shrink:1}
+  .who label:has(.short){flex:none}
+  header.top>.who:has(label[hidden]){min-width:236px}   /* client projects have no lab section */
+}
+@media (min-width:1001px) and (max-width:1365px){ .who input.short{width:50px} }
+@media (min-width:1001px) and (max-width:1100px){ header.top{gap:5px} header.top h1 span{display:none} .menubar>div>button{padding:0 6px} }
+@media (min-width:1001px) and (max-width:1190px){ .actions .btn:not(.gold) .bl{display:none} }
 @media (max-width:1100px){ .lib{width:230px} aside.dock{width:auto} .work{grid-template-columns:88px auto minmax(0,1fr) 280px} }
 @media (max-width:1000px){
   .app{height:auto;min-height:100vh}

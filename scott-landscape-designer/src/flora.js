@@ -763,12 +763,19 @@ function laidPaving(f, bb, seed) {
 /* what goes over a surface's plain fill so it never repeats; '' where the plain tile is fine (icons, tiny pieces) */
 function unrepeat(f, d, bb, o, id) {
   const W = bb[2] - bb[0], H = bb[3] - bb[1], A = W * H, cell = { mulch: 6.5, gravel: 5, soil: 9, sand: 9, turf: 9 }[f];
-  if (o.icon || !o.render || !TX || !(A > 12) || A > 400000 || (cell && Math.max(W, H) <= TEX_FT[f])) return '';
+  if (o.icon || !o.render || !TX || !(A > 12) || (A > 400000 && !cell) || (cell && Math.max(W, H) <= TEX_FT[f])) return '';
   return keepSurface(`${f}|${id}|${d}`, () => {
     const seed = seedOf(id);
-    const body = cell ? texPatches(f, bb, clamp(Math.sqrt(A) / 18, cell, 30), seed) : laidPaving(f, bb, seed);
+    const body = cell ? texPatches(f, bb, Math.max(clamp(Math.sqrt(A) / 18, cell, 30), Math.sqrt(A) / 40), seed) : laidPaving(f, bb, seed);
     return body ? clipTo(id, d, body) : '';
   });
+}
+
+/* the broad light and dark over a big surface: the tile covers 160 ft, and a longer yard gets a picture of its own size */
+function mottle(d, bb, id, op) {
+  const long = Math.max(bb[2] - bb[0], bb[3] - bb[1]);
+  if (!TX || long <= 170) return `<path d="${d}" fill="url(#ld-mottle)"${op ? ` fill-opacity="${op}"` : ''}/>`;
+  return clipTo(id + 'm', d, `<use href="#md-${bigMottle(long).id}" x="${n(bb[0])}" y="${n(bb[1])}"${op ? ` opacity="${op}"` : ''}/>`);
 }
 
 /* a street: worn asphalt with soft stains and a few sealed cracks, a concrete gutter along the curb */
@@ -856,7 +863,7 @@ function groundDraw(d, f, o, bb, itemId) {
   s += unrepeat({ flowers: 'mulch', woodland: 'soil' }[f] || f, d, bb, o, itemId + 'g');
   if (S) s += keepSurface(`${f}${se}|${itemId}|${d}`, () => {
     // each drift is one kind of plant, cut from its tile at its own place and angle, so no two look the same
-    const K = GROUND_KINDS[f] || 1, drift = K > 1, cuts = drift ? 3 : 10, rng = rngFor('cuts-' + f), id = `gp-${f}${se}`, seed = seedOf(itemId + 'd'), gap = clamp(Math.sqrt((bb[2] - bb[0]) * (bb[3] - bb[1])) / 14, S * 0.72, 40);
+    const K = GROUND_KINDS[f] || 1, drift = K > 1, cuts = drift ? 3 : 10, rng = rngFor('cuts-' + f), id = `gp-${f}${se}`, seed = seedOf(itemId + 'd'), side = Math.sqrt((bb[2] - bb[0]) * (bb[3] - bb[1])), gap = Math.max(clamp(side / 14, S * 0.72, 40), side / 22);
     const at = Array.from({ length: K * cuts }, () => [rng() * S, rng() * S, drift ? (rng() - 0.5) * 50 : rng() * 360].map((v) => Math.round(v * 100) / 100));
     let defs = '', body = '', over = '';
     for (let k = 0; k < K; k++) defs += pat(`${id}-${k}`, groundTile(f, se, k));
@@ -871,5 +878,5 @@ function groundDraw(d, f, o, bb, itemId) {
     });
     return `<defs>${defs}</defs>` + clipTo(itemId + 'd', d, body + over);
   });
-  return s + (G.soft ? `<path d="${d}" fill="url(#ld-mottle)" fill-opacity="${G.soft}"/>` : '');
+  return s + (G.soft ? mottle(d, bb, itemId, G.soft) : '');
 }

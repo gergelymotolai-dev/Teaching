@@ -1232,7 +1232,7 @@ $('libClose').title = 'Hide plant library';
 
 /* ------------------------------------------------------------------ dock tabs */
 document.querySelectorAll('[data-tabs]').forEach((g) => {
-  g.querySelectorAll('[role="tab"]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.pane)));
+  g.querySelectorAll('[role="tab"]').forEach((b) => b.addEventListener('click', () => { showTab(b.dataset.pane); revealPane(b.dataset.pane); }));
 });
 function showTab(pane) {
   const b = document.querySelector(`[data-pane="${pane}"]`);
@@ -1244,6 +1244,8 @@ function showTab(pane) {
   if (pane === 'pSched') renderSched();
   if (pane === 'pCost') renderCost();
 }
+/* scroll the dock so an opened panel can be seen: on a laptop it may start below the edge */
+function revealPane(pane) { if (innerWidth > 1000) $(pane).scrollIntoView({ block: 'nearest' }); }
 const tabOpen = (pane) => !$(pane).hidden;
 
 /* ------------------------------------------------------------------ properties */
@@ -2628,6 +2630,15 @@ function sheetSVG() {
   s += sheetSchedule(1312) + titleBlock(1476, fr.scale);
   return withMade(s + '</svg>');
 }
+/* how wide a text comes out in the sheet's body font, so columns can make room for it; squeeze() narrows one that is too long */
+let sheetPen;
+function textWidth(str, size, style) {
+  if (sheetPen === undefined) sheetPen = document.createElement('canvas').getContext('2d');
+  if (!sheetPen) return String(str).length * size * 0.48;
+  sheetPen.font = `${style || ''} 100px 'Source Sans 3', Arial, sans-serif`;
+  return sheetPen.measureText(str).width * size / 100;
+}
+const squeeze = (str, w, size, style) => (textWidth(str, size, style) > w ? ` textLength="${n(w)}" lengthAdjust="spacingAndGlyphs"` : '');
 function sheetSchedule(KY) {
   const { plants, mats } = view.design ? takeoff() : { plants: [], mats: [] };
   const tx = (x, y, str, size, extra) => `<text x="${n(x)}" y="${n(y)}" font-family="${FONT}" font-size="${n(size)}" ${extra || ''}>${esc(str)}</text>`;
@@ -2641,19 +2652,19 @@ function sheetSchedule(KY) {
     const perCol = twoCol ? Math.ceil(plants.length / 2) : plants.length;
     const rh = Math.min(15, avail / perCol), fs = Math.min(10.5, rh * 0.72);
     const head = (x, y, str) => tx(x, y, str, 8.5, 'fill="#4A4A4A" letter-spacing="0.08em"');
+    const nx = Math.max(twoCol ? 96 : 84, 42 + Math.max(...plants.map((r) => textWidth(fmtQty(r), fs, '700'))));   // the names start after the longest quantity
     (twoCol ? [[48, 0], [356, 1]] : [[48, 0]]).forEach(([cx, ci]) => {
       const y0 = KY + 26;
-      s += head(cx, y0, 'KEY') + head(cx + 34, y0, 'QTY') + head(cx + (twoCol ? 96 : 84), y0, twoCol ? 'PLANT' : 'COMMON NAME');
+      s += head(cx, y0, 'KEY') + head(cx + 34, y0, 'QTY') + head(cx + nx, y0, twoCol ? 'PLANT' : 'COMMON NAME');
       if (!twoCol) s += head(cx + 250, y0, 'BOTANICAL NAME') + head(cx + 470, y0, 'SIZE (W × H)') + head(cx + 555, y0, 'LIGHT');
       plants.slice(ci * perCol, (ci + 1) * perCol).forEach((r, i) => {
         const y = KY + 34 + i * rh + rh * 0.7, sp = r.sp;
         s += `<rect x="${cx}" y="${n(y - fs * 0.95)}" width="26" height="${n(fs * 1.3)}" rx="2" fill="#fff" stroke="${INK}" stroke-width="0.8"/>` + tx(cx + 13, y, PLANT_CODE[sp.id], fs * 0.92, `font-weight="600" text-anchor="middle" fill="${INK}"`);
         s += body(cx + 34, y, fmtQty(r), fs, `font-weight="700" fill="${INK}"`);
         if (twoCol) {
-          const fit = (str, w, f) => (str.length * f * 0.5 > w ? ` textLength="${w}" lengthAdjust="spacingAndGlyphs"` : '');
-          s += body(cx + 96, y, sp.cn, fs, `fill="${INK}"${fit(sp.cn, 98, fs)}`) + body(cx + 200, y, sp.bn, fs * 0.88, `font-style="italic" fill="#4A4A4A"${fit(sp.bn, 94, fs * 0.88)}`);
+          s += body(cx + nx, y, sp.cn, fs, `fill="${INK}"${squeeze(sp.cn, 194 - nx, fs)}`) + body(cx + 200, y, sp.bn, fs * 0.88, `font-style="italic" fill="#4A4A4A"${squeeze(sp.bn, 94, fs * 0.88, 'italic')}`);
         } else {
-          s += body(cx + 84, y, sp.cn, fs, `fill="${INK}"`) + body(cx + 250, y, sp.bn, fs, `font-style="italic" fill="${INK}"${sp.bn.length > 34 ? ' textLength="210" lengthAdjust="spacingAndGlyphs"' : ''}`);
+          s += body(cx + nx, y, sp.cn, fs, `fill="${INK}"${squeeze(sp.cn, 242 - nx, fs)}`) + body(cx + 250, y, sp.bn, fs, `font-style="italic" fill="${INK}"${squeeze(sp.bn, 210, fs, 'italic')}`);
           s += body(cx + 470, y, sp.t === 'turf' ? 'Lawn' : `${sp.w}′ × ${sp.h}′`, fs, `fill="${INK}"`) + body(cx + 555, y, sp.sun.split('/').map((x) => ({ F: 'Sun', P: 'Part', S: 'Shade' }[x])).join('/'), fs, `fill="${INK}"`);
         }
       });
@@ -2668,7 +2679,7 @@ function sheetSchedule(KY) {
   extras.forEach((m, i) => {
     const y = KY + 20 + i * mrh, fs = Math.min(10.5, mrh * 0.55);
     s += iconAt(m.type, 700, y + mrh / 2, 24, Math.min(18, mrh - 3), view.style);
-    s += body(720, y + mrh / 2 + fs * 0.35, m.name, fs, `fill="${INK}"`) + body(1008, y + mrh / 2 + fs * 0.35, m.q, fs, `font-weight="700" text-anchor="end" fill="${INK}"`);
+    s += body(720, y + mrh / 2 + fs * 0.35, m.name, fs, `fill="${INK}"${squeeze(m.name, 278 - textWidth(m.q, fs, '700'), fs)}`) + body(1008, y + mrh / 2 + fs * 0.35, m.q, fs, `font-weight="700" text-anchor="end" fill="${INK}"`);
   });
   return s;
 }
@@ -2692,7 +2703,7 @@ function titleBlock(TY, scale) {
   s += isScott() ? box(L1, TY + 70, 'LAB SECTION', ti.section, half) : box(L1, TY + 70, 'PROJECT ADDRESS', ti.address, half);
   s += box(mid + 10, TY + 70, 'DATE', ti.date, half);
   s += `<line x1="668" y1="${TY}" x2="668" y2="${TY + TH}" stroke="${INK}" stroke-width="1.2"/><line x1="888" y1="${TY}" x2="888" y2="${TY + TH}" stroke="${INK}" stroke-width="1.2"/>`;
-  const gx = 688;
+  const gx = scale < 50 ? 688 : 682;   // three digits at the end of the bar need more room
   s += lab(gx, TY + 22, 'SCALE IN FEET');
   for (const [a, b, fl] of [[0, 0.5, 1], [0.5, 1, 0], [1, 2, 1]]) s += `<rect x="${n(gx + a * 96)}" y="${TY + 46}" width="${n((b - a) * 96)}" height="8" fill="${fl ? INK : '#fff'}" stroke="${INK}"/>`;
   for (const v of [0, 0.5, 1, 2]) s += tx(n(gx + v * 96), TY + 40, String(v * scale), 11, `text-anchor="middle" fill="${INK}"`);

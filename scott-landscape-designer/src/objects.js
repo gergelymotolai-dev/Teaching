@@ -1066,6 +1066,23 @@ function made(it, o) {
   const hit = !o.hit ? '' : it.pts ? `<path d="${shapeD(it.pts, it.smooth)}" fill="#000" stroke="#000" stroke-width="2.5" opacity="0"/>` : D.round ? `<ellipse rx="${n(f.w / 2)}" ry="${n(f.h / 2)}" fill="#000" opacity="0"/>` : `<rect x="${n(-f.w / 2)}" y="${n(-f.h / 2)}" width="${n(f.w)}" height="${n(f.h)}" fill="#000" opacity="0"/>`;
   return hit + `<use href="#md-${v.id}"${at}${o.hit ? ' pointer-events="none"' : ''}/>`;
 }
+/* the broad light and dark of a yard longer than the 160 ft the mottle tile covers: one picture made for its size, so nothing in it comes around again */
+function bigMottle(size) {
+  const S = 160 * Math.pow(2, Math.ceil(Math.log2(size / 160))), key = 'mottle|' + S;
+  let v = madeCache.get(key);
+  if (v) madeCache.delete(key); else {
+    const N = Math.min(512, S * 0.8), k = S / N, { c, g } = madeCanvas(N, N), im = g.createImageData(N, N), px = im.data;
+    for (let j = 0, q = 0; j < N; j++) for (let i = 0; i < N; i++, q += 4) {
+      const x = i * k, y = j * k, m = (vn(x / 27, y / 27) - 0.5) * 1.3 + (vn(x / 12 + 40, y / 12 + 9) - 0.5) * 0.7 + (vn(x * 6 / S + 7, y * 6 / S + 3) - 0.5) * 1.1, lit = m > 0;
+      px[q] = lit ? 222 : 0; px[q + 1] = lit ? 244 : 66; px[q + 2] = lit ? 110 : 20; px[q + 3] = Math.round(Math.min(1, Math.abs(m)) * 31);
+    }
+    g.putImageData(im, 0, 0);
+    v = { id: ++madeId, fine: true, x: 0, y: 0, w: S, h: S, href: c.toDataURL('image/png') };
+    madeShow(v);
+  }
+  v.at = performance.now(); madeCache.set(key, v);
+  return v;
+}
 /* a drawing that has to stand on its own (the export sheet, the proposal): the pictures it uses go in with it, in their fine version */
 function withMade(svg) {
   const ids = new Set([...svg.matchAll(/href="#md-(\d+)"/g)].map((m) => +m[1]));

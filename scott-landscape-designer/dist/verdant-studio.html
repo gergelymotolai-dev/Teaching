@@ -163,6 +163,8 @@ aside.rail{background:var(--chrome-2);border-right:1px solid #000;padding:6px 0;
 .zoom .btn:hover{background:#3A3B36}
 .toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:#111210;border:1px solid #4A4C46;color:#fff;padding:7px 14px;border-radius:3px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.4);white-space:nowrap}
 .toast.show{opacity:1}
+/* the selection's outlines and lines never catch a click meant for the item under them; only its handles do */
+#gOver>:not([data-h]){pointer-events:none}
 
 /* dock */
 aside.dock{border-left:1px solid #000;display:flex;flex-direction:column}
@@ -175,6 +177,17 @@ aside.dock{border-left:1px solid #000;display:flex;flex-direction:column}
 .tabs .badge{display:inline-block;margin-left:5px;font-family:var(--body);font-size:10.5px;font-weight:700;color:var(--muted);letter-spacing:0}
 .tabpane{padding:10px 12px 12px}
 .tabpane[hidden]{display:none}
+/* all four rows of tabs stay on screen, however small it is: the panels scroll between them, and a row whose panel is further up or down waits at that edge */
+@media (min-width:1001px){
+  .dgroup{display:contents}
+  .dgroup>*{flex:none}
+  .dgroup>.tabs{position:sticky;z-index:2;box-shadow:0 -1px #000}
+  .dgroup:nth-child(1)>.tabs{top:0;bottom:84px}.dgroup:nth-child(1)>.tabpane{scroll-margin:28px 0 84px}
+  .dgroup:nth-child(2)>.tabs{top:28px;bottom:56px}.dgroup:nth-child(2)>.tabpane{scroll-margin:56px 0}
+  .dgroup:nth-child(3)>.tabs{top:56px;bottom:28px}.dgroup:nth-child(3)>.tabpane{scroll-margin:84px 0 28px}
+  .dgroup:nth-child(4)>.tabs{top:84px;bottom:0}.dgroup:nth-child(4)>.tabpane{scroll-margin:112px 0 0}
+  #objList{max-height:clamp(150px,calc(50vh - 200px),260px)}
+}
 .field{display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
 .field>label,.fieldlabel{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -338,6 +351,22 @@ dialog.wide{max-width:min(1080px,96vw);width:min(1080px,96vw)}
 .tourcard button.skip{margin-right:auto;padding:3px 0;border-color:transparent;background:none;color:#4A4E43;font-weight:400;text-decoration:underline;text-underline-offset:2px}
 .tourcard button[hidden]{display:none}
 
+/* the top bar keeps to one row: the fields give way first, then the project name, then the words on the buttons */
+@media (min-width:1001px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  header.top{flex-wrap:nowrap}
+  header.top>*{flex:none}
+  header.top>.brand{flex:0 1 auto;min-width:0}
+  .brand .mark{flex:none}
+  .brand h1{min-width:0;margin-right:-6px;padding-right:6px;overflow:hidden;text-overflow:ellipsis}
+  header.top>.who{flex:0 9999 auto;min-width:310px;flex-wrap:nowrap}
+  .who label,.who input{min-width:0;flex-shrink:1}
+  .who label:has(.short){flex:none}
+  header.top>.who:has(label[hidden]){min-width:236px}   /* client projects have no lab section */
+}
+@media (min-width:1001px) and (max-width:1365px){ .who input.short{width:50px} }
+@media (min-width:1001px) and (max-width:1100px){ header.top{gap:5px} header.top h1 span{display:none} .menubar>div>button{padding:0 6px} }
+@media (min-width:1001px) and (max-width:1190px){ .actions .btn:not(.gold) .bl{display:none} }
 @media (max-width:1100px){ .lib{width:230px} aside.dock{width:auto} .work{grid-template-columns:88px auto minmax(0,1fr) 280px} }
 @media (max-width:1000px){
   .app{height:auto;min-height:100vh}
@@ -2008,8 +2037,8 @@ function shapeRender(it, o, rng) {
   if (it.type === 'lawnShape') {
     const sp = spOf(it) || PLANT_BY_ID.cyda;
     if (!o.render) return `<path d="${d}" fill="${o.color ? T.lawnShape.tint : '#fff'}" stroke="${INK}" stroke-width="${n(o.u * 1.1)}"/><path d="${d}" fill="url(#dd-sparse)"/>`;
-    const turf = unrepeat('turf', d, bbOf(shapePoly(it.pts, it.smooth)), o, it.id);
-    return `<path d="${d}" fill="url(#ld-${turf ? 'stripe' : 'lawn'}-${sp.id})" stroke="#2C4A1E" stroke-opacity="0.5" stroke-width="${n(o.u * 0.6)}"/>${turf}` + (o.icon ? '' : `<path d="${d}" fill="url(#ld-mottle)"/>` + (o.season === 'wi' && WARM_TURF[sp.id] ? `<path d="${d}" fill="#CDB47C" fill-opacity="0.74"/>` : ''));
+    const bb = bbOf(shapePoly(it.pts, it.smooth)), turf = unrepeat('turf', d, bb, o, it.id);
+    return `<path d="${d}" fill="url(#ld-${turf ? 'stripe' : 'lawn'}-${sp.id})" stroke="#2C4A1E" stroke-opacity="0.5" stroke-width="${n(o.u * 0.6)}"/>${turf}` + (o.icon ? '' : mottle(d, bb, it.id) + (o.season === 'wi' && WARM_TURF[sp.id] ? `<path d="${d}" fill="#CDB47C" fill-opacity="0.74"/>` : ''));
   }
   if (it.type === 'ground') {
     const g = GROUNDS[it.finish] || GROUNDS.mulch;
@@ -3644,12 +3673,19 @@ function laidPaving(f, bb, seed) {
 /* what goes over a surface's plain fill so it never repeats; '' where the plain tile is fine (icons, tiny pieces) */
 function unrepeat(f, d, bb, o, id) {
   const W = bb[2] - bb[0], H = bb[3] - bb[1], A = W * H, cell = { mulch: 6.5, gravel: 5, soil: 9, sand: 9, turf: 9 }[f];
-  if (o.icon || !o.render || !TX || !(A > 12) || A > 400000 || (cell && Math.max(W, H) <= TEX_FT[f])) return '';
+  if (o.icon || !o.render || !TX || !(A > 12) || (A > 400000 && !cell) || (cell && Math.max(W, H) <= TEX_FT[f])) return '';
   return keepSurface(`${f}|${id}|${d}`, () => {
     const seed = seedOf(id);
-    const body = cell ? texPatches(f, bb, clamp(Math.sqrt(A) / 18, cell, 30), seed) : laidPaving(f, bb, seed);
+    const body = cell ? texPatches(f, bb, Math.max(clamp(Math.sqrt(A) / 18, cell, 30), Math.sqrt(A) / 40), seed) : laidPaving(f, bb, seed);
     return body ? clipTo(id, d, body) : '';
   });
+}
+
+/* the broad light and dark over a big surface: the tile covers 160 ft, and a longer yard gets a picture of its own size */
+function mottle(d, bb, id, op) {
+  const long = Math.max(bb[2] - bb[0], bb[3] - bb[1]);
+  if (!TX || long <= 170) return `<path d="${d}" fill="url(#ld-mottle)"${op ? ` fill-opacity="${op}"` : ''}/>`;
+  return clipTo(id + 'm', d, `<use href="#md-${bigMottle(long).id}" x="${n(bb[0])}" y="${n(bb[1])}"${op ? ` opacity="${op}"` : ''}/>`);
 }
 
 /* a street: worn asphalt with soft stains and a few sealed cracks, a concrete gutter along the curb */
@@ -3737,7 +3773,7 @@ function groundDraw(d, f, o, bb, itemId) {
   s += unrepeat({ flowers: 'mulch', woodland: 'soil' }[f] || f, d, bb, o, itemId + 'g');
   if (S) s += keepSurface(`${f}${se}|${itemId}|${d}`, () => {
     // each drift is one kind of plant, cut from its tile at its own place and angle, so no two look the same
-    const K = GROUND_KINDS[f] || 1, drift = K > 1, cuts = drift ? 3 : 10, rng = rngFor('cuts-' + f), id = `gp-${f}${se}`, seed = seedOf(itemId + 'd'), gap = clamp(Math.sqrt((bb[2] - bb[0]) * (bb[3] - bb[1])) / 14, S * 0.72, 40);
+    const K = GROUND_KINDS[f] || 1, drift = K > 1, cuts = drift ? 3 : 10, rng = rngFor('cuts-' + f), id = `gp-${f}${se}`, seed = seedOf(itemId + 'd'), side = Math.sqrt((bb[2] - bb[0]) * (bb[3] - bb[1])), gap = Math.max(clamp(side / 14, S * 0.72, 40), side / 22);
     const at = Array.from({ length: K * cuts }, () => [rng() * S, rng() * S, drift ? (rng() - 0.5) * 50 : rng() * 360].map((v) => Math.round(v * 100) / 100));
     let defs = '', body = '', over = '';
     for (let k = 0; k < K; k++) defs += pat(`${id}-${k}`, groundTile(f, se, k));
@@ -3752,7 +3788,7 @@ function groundDraw(d, f, o, bb, itemId) {
     });
     return `<defs>${defs}</defs>` + clipTo(itemId + 'd', d, body + over);
   });
-  return s + (G.soft ? `<path d="${d}" fill="url(#ld-mottle)" fill-opacity="${G.soft}"/>` : '');
+  return s + (G.soft ? mottle(d, bb, itemId, G.soft) : '');
 }
 
 /* Buildings: house outlines by shape and size, roofs over any outline, doors.
@@ -5220,6 +5256,23 @@ function made(it, o) {
   const at = it.pts ? ` x="${n(f.x)}" y="${n(f.y)}"` : '', D = MADE[it.type];
   const hit = !o.hit ? '' : it.pts ? `<path d="${shapeD(it.pts, it.smooth)}" fill="#000" stroke="#000" stroke-width="2.5" opacity="0"/>` : D.round ? `<ellipse rx="${n(f.w / 2)}" ry="${n(f.h / 2)}" fill="#000" opacity="0"/>` : `<rect x="${n(-f.w / 2)}" y="${n(-f.h / 2)}" width="${n(f.w)}" height="${n(f.h)}" fill="#000" opacity="0"/>`;
   return hit + `<use href="#md-${v.id}"${at}${o.hit ? ' pointer-events="none"' : ''}/>`;
+}
+/* the broad light and dark of a yard longer than the 160 ft the mottle tile covers: one picture made for its size, so nothing in it comes around again */
+function bigMottle(size) {
+  const S = 160 * Math.pow(2, Math.ceil(Math.log2(size / 160))), key = 'mottle|' + S;
+  let v = madeCache.get(key);
+  if (v) madeCache.delete(key); else {
+    const N = Math.min(512, S * 0.8), k = S / N, { c, g } = madeCanvas(N, N), im = g.createImageData(N, N), px = im.data;
+    for (let j = 0, q = 0; j < N; j++) for (let i = 0; i < N; i++, q += 4) {
+      const x = i * k, y = j * k, m = (vn(x / 27, y / 27) - 0.5) * 1.3 + (vn(x / 12 + 40, y / 12 + 9) - 0.5) * 0.7 + (vn(x * 6 / S + 7, y * 6 / S + 3) - 0.5) * 1.1, lit = m > 0;
+      px[q] = lit ? 222 : 0; px[q + 1] = lit ? 244 : 66; px[q + 2] = lit ? 110 : 20; px[q + 3] = Math.round(Math.min(1, Math.abs(m)) * 31);
+    }
+    g.putImageData(im, 0, 0);
+    v = { id: ++madeId, fine: true, x: 0, y: 0, w: S, h: S, href: c.toDataURL('image/png') };
+    madeShow(v);
+  }
+  v.at = performance.now(); madeCache.set(key, v);
+  return v;
 }
 /* a drawing that has to stand on its own (the export sheet, the proposal): the pictures it uses go in with it, in their fine version */
 function withMade(svg) {
@@ -6837,7 +6890,8 @@ let tour = null;
 const tourSeen = () => { try { return !!localStorage.getItem(TOUR_KEY); } catch (e) { return false; } };
 const tourSmall = () => innerWidth <= 1000;   // the stacked layout: the card becomes a sheet at the bottom
 const tourTouch = () => matchMedia('(pointer: coarse)').matches;
-const dockGroup = (pane) => $(pane).closest('.dgroup');
+/* a group of the dock: on a wide screen its panel and its row of tabs, which has no box of its own around both */
+const dockGroup = (pane) => { const g = $(pane).closest('.dgroup'); return tourSmall() ? g : [[...g.querySelectorAll('.tabpane')].find((x) => !x.hidden), g.querySelector('.tabs')]; };
 
 /* what the "Try it" checks compare */
 const isPlantItem = (i) => !!(T[i.type] && T[i.type].plant), isOtherItem = (i) => !i.bg && !isPlantItem(i);
@@ -8291,7 +8345,7 @@ $('libClose').title = 'Hide plant library';
 
 /* ------------------------------------------------------------------ dock tabs */
 document.querySelectorAll('[data-tabs]').forEach((g) => {
-  g.querySelectorAll('[role="tab"]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.pane)));
+  g.querySelectorAll('[role="tab"]').forEach((b) => b.addEventListener('click', () => { showTab(b.dataset.pane); revealPane(b.dataset.pane); }));
 });
 function showTab(pane) {
   const b = document.querySelector(`[data-pane="${pane}"]`);
@@ -8303,6 +8357,8 @@ function showTab(pane) {
   if (pane === 'pSched') renderSched();
   if (pane === 'pCost') renderCost();
 }
+/* scroll the dock so an opened panel can be seen: on a laptop it may start below the edge */
+function revealPane(pane) { if (innerWidth > 1000) $(pane).scrollIntoView({ block: 'nearest' }); }
 const tabOpen = (pane) => !$(pane).hidden;
 
 /* ------------------------------------------------------------------ properties */
@@ -9687,6 +9743,15 @@ function sheetSVG() {
   s += sheetSchedule(1312) + titleBlock(1476, fr.scale);
   return withMade(s + '</svg>');
 }
+/* how wide a text comes out in the sheet's body font, so columns can make room for it; squeeze() narrows one that is too long */
+let sheetPen;
+function textWidth(str, size, style) {
+  if (sheetPen === undefined) sheetPen = document.createElement('canvas').getContext('2d');
+  if (!sheetPen) return String(str).length * size * 0.48;
+  sheetPen.font = `${style || ''} 100px 'Source Sans 3', Arial, sans-serif`;
+  return sheetPen.measureText(str).width * size / 100;
+}
+const squeeze = (str, w, size, style) => (textWidth(str, size, style) > w ? ` textLength="${n(w)}" lengthAdjust="spacingAndGlyphs"` : '');
 function sheetSchedule(KY) {
   const { plants, mats } = view.design ? takeoff() : { plants: [], mats: [] };
   const tx = (x, y, str, size, extra) => `<text x="${n(x)}" y="${n(y)}" font-family="${FONT}" font-size="${n(size)}" ${extra || ''}>${esc(str)}</text>`;
@@ -9700,19 +9765,19 @@ function sheetSchedule(KY) {
     const perCol = twoCol ? Math.ceil(plants.length / 2) : plants.length;
     const rh = Math.min(15, avail / perCol), fs = Math.min(10.5, rh * 0.72);
     const head = (x, y, str) => tx(x, y, str, 8.5, 'fill="#4A4A4A" letter-spacing="0.08em"');
+    const nx = Math.max(twoCol ? 96 : 84, 42 + Math.max(...plants.map((r) => textWidth(fmtQty(r), fs, '700'))));   // the names start after the longest quantity
     (twoCol ? [[48, 0], [356, 1]] : [[48, 0]]).forEach(([cx, ci]) => {
       const y0 = KY + 26;
-      s += head(cx, y0, 'KEY') + head(cx + 34, y0, 'QTY') + head(cx + (twoCol ? 96 : 84), y0, twoCol ? 'PLANT' : 'COMMON NAME');
+      s += head(cx, y0, 'KEY') + head(cx + 34, y0, 'QTY') + head(cx + nx, y0, twoCol ? 'PLANT' : 'COMMON NAME');
       if (!twoCol) s += head(cx + 250, y0, 'BOTANICAL NAME') + head(cx + 470, y0, 'SIZE (W × H)') + head(cx + 555, y0, 'LIGHT');
       plants.slice(ci * perCol, (ci + 1) * perCol).forEach((r, i) => {
         const y = KY + 34 + i * rh + rh * 0.7, sp = r.sp;
         s += `<rect x="${cx}" y="${n(y - fs * 0.95)}" width="26" height="${n(fs * 1.3)}" rx="2" fill="#fff" stroke="${INK}" stroke-width="0.8"/>` + tx(cx + 13, y, PLANT_CODE[sp.id], fs * 0.92, `font-weight="600" text-anchor="middle" fill="${INK}"`);
         s += body(cx + 34, y, fmtQty(r), fs, `font-weight="700" fill="${INK}"`);
         if (twoCol) {
-          const fit = (str, w, f) => (str.length * f * 0.5 > w ? ` textLength="${w}" lengthAdjust="spacingAndGlyphs"` : '');
-          s += body(cx + 96, y, sp.cn, fs, `fill="${INK}"${fit(sp.cn, 98, fs)}`) + body(cx + 200, y, sp.bn, fs * 0.88, `font-style="italic" fill="#4A4A4A"${fit(sp.bn, 94, fs * 0.88)}`);
+          s += body(cx + nx, y, sp.cn, fs, `fill="${INK}"${squeeze(sp.cn, 194 - nx, fs)}`) + body(cx + 200, y, sp.bn, fs * 0.88, `font-style="italic" fill="#4A4A4A"${squeeze(sp.bn, 94, fs * 0.88, 'italic')}`);
         } else {
-          s += body(cx + 84, y, sp.cn, fs, `fill="${INK}"`) + body(cx + 250, y, sp.bn, fs, `font-style="italic" fill="${INK}"${sp.bn.length > 34 ? ' textLength="210" lengthAdjust="spacingAndGlyphs"' : ''}`);
+          s += body(cx + nx, y, sp.cn, fs, `fill="${INK}"${squeeze(sp.cn, 242 - nx, fs)}`) + body(cx + 250, y, sp.bn, fs, `font-style="italic" fill="${INK}"${squeeze(sp.bn, 210, fs, 'italic')}`);
           s += body(cx + 470, y, sp.t === 'turf' ? 'Lawn' : `${sp.w}′ × ${sp.h}′`, fs, `fill="${INK}"`) + body(cx + 555, y, sp.sun.split('/').map((x) => ({ F: 'Sun', P: 'Part', S: 'Shade' }[x])).join('/'), fs, `fill="${INK}"`);
         }
       });
@@ -9727,7 +9792,7 @@ function sheetSchedule(KY) {
   extras.forEach((m, i) => {
     const y = KY + 20 + i * mrh, fs = Math.min(10.5, mrh * 0.55);
     s += iconAt(m.type, 700, y + mrh / 2, 24, Math.min(18, mrh - 3), view.style);
-    s += body(720, y + mrh / 2 + fs * 0.35, m.name, fs, `fill="${INK}"`) + body(1008, y + mrh / 2 + fs * 0.35, m.q, fs, `font-weight="700" text-anchor="end" fill="${INK}"`);
+    s += body(720, y + mrh / 2 + fs * 0.35, m.name, fs, `fill="${INK}"${squeeze(m.name, 278 - textWidth(m.q, fs, '700'), fs)}`) + body(1008, y + mrh / 2 + fs * 0.35, m.q, fs, `font-weight="700" text-anchor="end" fill="${INK}"`);
   });
   return s;
 }
@@ -9751,7 +9816,7 @@ function titleBlock(TY, scale) {
   s += isScott() ? box(L1, TY + 70, 'LAB SECTION', ti.section, half) : box(L1, TY + 70, 'PROJECT ADDRESS', ti.address, half);
   s += box(mid + 10, TY + 70, 'DATE', ti.date, half);
   s += `<line x1="668" y1="${TY}" x2="668" y2="${TY + TH}" stroke="${INK}" stroke-width="1.2"/><line x1="888" y1="${TY}" x2="888" y2="${TY + TH}" stroke="${INK}" stroke-width="1.2"/>`;
-  const gx = 688;
+  const gx = scale < 50 ? 688 : 682;   // three digits at the end of the bar need more room
   s += lab(gx, TY + 22, 'SCALE IN FEET');
   for (const [a, b, fl] of [[0, 0.5, 1], [0.5, 1, 0], [1, 2, 1]]) s += `<rect x="${n(gx + a * 96)}" y="${TY + 46}" width="${n((b - a) * 96)}" height="8" fill="${fl ? INK : '#fff'}" stroke="${INK}"/>`;
   for (const v of [0, 0.5, 1, 2]) s += tx(n(gx + v * 96), TY + 40, String(v * scale), 11, `text-anchor="middle" fill="${INK}"`);

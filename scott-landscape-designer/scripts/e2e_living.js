@@ -27,6 +27,36 @@ const FILE = 'file://' + path.resolve(__dirname, '../dist/verdant-studio.html');
     await p.context().close();
   }
 
+  // 1b. laptop screens: the bars keep to one row each, and every panel of the dock opens where it can be seen
+  await Promise.all([[1440, 900], [1366, 768], [1280, 720], [1280, 590], [1024, 700]].map(async ([w, h]) => {
+    const p = await (await b.newContext({ viewport: { width: w, height: h }, offline: true })).newPage(), at = `${w}×${h}: `;
+    await p.goto(FILE); await p.waitForTimeout(300);
+    const items = [];
+    for (let i = 0; i < 12; i++) items.push({ id: 't' + i, type: 'dtree', x: 8 + 5 * i, y: 12, r: 3, sp: 'acru' }, { id: 'b' + i, type: 'perennial', x: 6 + 5 * i, y: 95, w: 4, h: 3, rot: 0, sp: 'mepu' });
+    items.push({ id: 'fence', type: 'fence', style: 'split', height: 4, pts: [[6, 30], [30, 30]] });
+    await p.setInputFiles('#fileIn', { name: 'd.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ version: 3, pid: 'lap', meta: { name: 'Pat', section: '', date: '' }, items, wants: [] })) }); await p.waitForTimeout(400);
+    const bars = await p.evaluate(() => { const top = document.querySelector('header.top'), opt = document.querySelector('.optbar'), end = (e) => e.getBoundingClientRect().right; return { top: top.offsetHeight, opt: opt.offsetHeight, right: Math.max(end(document.getElementById('bExport')), end(document.getElementById('styleSeg')), end(document.querySelector('aside.dock'))), left: document.querySelector('.brand').getBoundingClientRect().left }; });
+    ok(bars.top <= 40 && bars.opt <= 40 && bars.right <= w && bars.left >= 0, at + `both bars keep to one row and nothing is cut off (${bars.top} and ${bars.opt} px high)`);
+    const rows = () => p.evaluate(() => { const d = document.querySelector('aside.dock').getBoundingClientRect(); return [...document.querySelectorAll('aside.dock .tabs')].filter((t) => { const r = t.getBoundingClientRect(); return r.top >= d.top - 1 && r.bottom <= d.bottom + 1; }).length; });
+    let seen = await rows() === 4, open = true;
+    for (const pane of ['pSched', 'pCheck', 'pCost', 'pProps', 'pLayers', 'pWants', 'pHist', 'pObjects']) {
+      await p.evaluate((q) => document.querySelector(`[data-pane="${q}"]`).click(), pane); await p.waitForTimeout(30);
+      const v = await p.evaluate((q) => { const e = document.getElementById(q), r = e.getBoundingClientRect(), t = [...document.querySelectorAll('aside.dock .tabs')], i = t.findIndex((x) => x.querySelector(`[data-pane="${q}"]`)), top = t[i].getBoundingClientRect().bottom, end = t[i + 1] ? t[i + 1].getBoundingClientRect().top : document.querySelector('aside.dock').getBoundingClientRect().bottom; return { first: r.top - top, room: Math.min(r.bottom, end) - Math.max(r.top, top), h: r.height }; }, pane);
+      if (Math.abs(v.first) > 2 || v.room < Math.min(v.h, 180) - 2) { open = false; console.log('   ', at, pane, JSON.stringify(v)); }
+      if (await rows() !== 4) seen = false;
+    }
+    ok(seen, at + 'all four rows of panel tabs stay on screen');
+    ok(open, at + 'a click on any tab shows its panel from the top');
+    if (h !== 720) return p.context().close();
+    // the outline and the lines of a selection do not catch the click: grab a tree at its center, where the line to its handle starts, and a fence right on its line
+    const pt = (x, y) => p.evaluate(([x, y]) => { const m = document.getElementById('plan').getScreenCTM(); return [m.a * x + m.e, m.d * y + m.f]; }, [x, y]), item = (id) => p.evaluate((id) => JSON.parse(localStorage.getItem('scottDesign.v1')).items.find((i) => i.id === id), id);
+    const pull = async (x, y) => { const [a, c] = await pt(x, y); await p.mouse.click(a, c); await p.waitForTimeout(400); await p.mouse.move(a, c); await p.mouse.down(); await p.mouse.move(a + 30, c + 30, { steps: 3 }); await p.mouse.up(); await p.waitForTimeout(80); };
+    await pull(63, 12); const t = await item('t11'); await pull(24, 30); const f = await item('fence');
+    ok(t.x > 66 && t.y > 15 && t.r === 3, `a selected tree moves when it is grabbed at its center (${t.x}, ${t.y})`);
+    ok(f.pts.length === 2 && f.pts[0][1] > 33 && f.pts[1][1] === f.pts[0][1], `and a fence when it is grabbed on its line (${JSON.stringify(f.pts)})`);
+    await p.context().close();
+  }));
+
   const ctx = await b.newContext({ viewport: { width: 1600, height: 1000 }, offline: true, acceptDownloads: true });
   const p = await ctx.newPage(); const errs = [];
   p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });

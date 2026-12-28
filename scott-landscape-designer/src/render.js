@@ -905,8 +905,8 @@ function shapeRender(it, o, rng) {
   if (it.type === 'lawnShape') {
     const sp = spOf(it) || PLANT_BY_ID.cyda;
     if (!o.render) return `<path d="${d}" fill="${o.color ? T.lawnShape.tint : '#fff'}" stroke="${INK}" stroke-width="${n(o.u * 1.1)}"/><path d="${d}" fill="url(#dd-sparse)"/>`;
-    const turf = unrepeat('turf', d, bbOf(shapePoly(it.pts, it.smooth)), o, it.id);
-    return `<path d="${d}" fill="url(#ld-${turf ? 'stripe' : 'lawn'}-${sp.id})" stroke="#2C4A1E" stroke-opacity="0.5" stroke-width="${n(o.u * 0.6)}"/>${turf}` + (o.icon ? '' : `<path d="${d}" fill="url(#ld-mottle)"/>` + (o.season === 'wi' && WARM_TURF[sp.id] ? `<path d="${d}" fill="#CDB47C" fill-opacity="0.74"/>` : ''));
+    const bb = bbOf(shapePoly(it.pts, it.smooth)), turf = unrepeat('turf', d, bb, o, it.id);
+    return `<path d="${d}" fill="url(#ld-${turf ? 'stripe' : 'lawn'}-${sp.id})" stroke="#2C4A1E" stroke-opacity="0.5" stroke-width="${n(o.u * 0.6)}"/>${turf}` + (o.icon ? '' : mottle(d, bb, it.id) + (o.season === 'wi' && WARM_TURF[sp.id] ? `<path d="${d}" fill="#CDB47C" fill-opacity="0.74"/>` : ''));
   }
   if (it.type === 'ground') {
     const g = GROUNDS[it.finish] || GROUNDS.mulch;

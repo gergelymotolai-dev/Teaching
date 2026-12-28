@@ -50,6 +50,27 @@ const FILE = 'file://' + path.resolve(__dirname, '../dist/verdant-studio.html');
     ok(plain > 0.6, 'and that test does notice a plain repeated tile: ' + plain);
     const cuts = async (v, re) => { await z.selectOption(bar, v); await z.waitForTimeout(150); return z.evaluate((re) => { const f = new Set([...document.querySelectorAll('#gDesign [data-id] path')].map((x) => x.getAttribute('fill')).filter((x) => new RegExp(re).test(x))); return new Set([...f].map((x) => document.querySelector(x.slice(4, -1)).getAttribute('patternTransform'))).size; }, re); };
     ok(await cuts('mulch', '#ld-mulch-\\d') >= 7 && await cuts('flowers', '#gp-flowers-c\\d') >= 12, 'each patch takes the texture from its own place, at its own angle');
+    // a lot of many acres: the broad light and dark of the lawn, whose tile covers 160 ft, must not come around either
+    const acres = { version: 3, pid: 'acres', meta: { name: '', section: '', date: '' }, wants: [], items: [], site: { kind: 'custom', name: 'Acres', client: '', w: 1000, h: 1000, street: 'none', north: 0, streetName: '' } };
+    await z.setInputFiles('#fileIn', { name: 'd.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(acres)) }); await z.waitForTimeout(300);
+    await z.selectOption(bar, 'sp:cyda'); await z.waitForTimeout(300);
+    const broad = async () => {
+      const clip = await z.evaluate(() => { const m = document.getElementById('plan').getScreenCTM(), X = (x) => m.a * x + m.e, Y = (y) => m.d * y + m.f; return { x: X(10), y: Y(10), width: X(990) - X(10), height: Y(900) - Y(10) }; }), png = (await z.screenshot({ clip })).toString('base64');
+      return calc.evaluate(async (png) => {
+        const im = new Image(); im.src = 'data:image/png;base64,' + png; await im.decode();
+        const W = 245, H = Math.round(245 * im.height / im.width), c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, W, H);   // 4 ft to a pixel
+        const px = g.getImageData(0, 0, W, H).data, v = new Float32Array(W * H);
+        for (let i = 0; i < W * H; i++) v[i] = px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11;
+        for (let x = 0; x < W; x++) { let m = 0; for (let y = 0; y < H; y++) m += v[y * W + x] / H; for (let y = 0; y < H; y++) v[y * W + x] -= m; }   // the mowing stripes are meant to repeat
+        let best = 0;
+        for (const [dx, dy] of [[40, 0], [0, 40], [40, 40], [80, 0], [0, 80], [120, 0]]) { let ab = 0, aa = 0, bb = 0; for (let y = 0; y < H - dy; y++) for (let x = 0; x < W - dx; x++) { const a = v[y * W + x], b = v[(y + dy) * W + x + dx]; ab += a * b; aa += a * a; bb += b * b; } best = Math.max(best, ab / Math.sqrt(aa * bb)); }
+        return Math.round(best * 100) / 100;
+      }, png);
+    };
+    const own = await broad();
+    await z.evaluate(() => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'), q = p.cloneNode(); for (const [e, f] of [[p, '#69A83F'], [q, 'url(#ld-mottle)']]) { e.setAttribute('d', 'M0,0H1000V1000H0Z'); e.setAttribute('fill', f); document.getElementById('gDesign').appendChild(e); } });
+    const tiled = await broad();
+    ok(own < 0.3 && tiled > 0.6, `nor does the lawn of a 23-acre lot: likeness 160 ft away ${own} (a repeated tile: ${tiled})`);
   })();
   const scr = (x, y) => p.evaluate(([x, y]) => { const s = document.getElementById('plan'), r = s.getBoundingClientRect(), vb = s.getAttribute('viewBox').split(' ').map(Number); return [r.left + (x - vb[0]) / vb[2] * r.width, r.top + (y - vb[1]) / vb[3] * r.height]; }, [x, y]);
   const click = async (x, y) => { const [a, c] = await scr(x, y); await p.mouse.click(a, c); await p.waitForTimeout(250); };
