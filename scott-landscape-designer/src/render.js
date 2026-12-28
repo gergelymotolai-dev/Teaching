@@ -1751,28 +1751,80 @@ function itemLabel(it, o) {
   const t = T[it.type];
   if (t.kind === 'text' || it.type === 'bubble') return '';
   let s = '';
-  const sp = spOf(it);
-  // plant tag: key code in a white tag, like a professional planting plan
-  const tagSp = isBedType(it.type) ? bedMix(it).map((m) => m.sp) : (sp ? [sp] : []);
-  if (o.tags && tagSp.length && tagSp[0].t !== 'turf') {
-    const code = tagSp.map((q) => PLANT_CODE[q.id]).join(' · ');
-    let x, y;
-    if (t.kind === 'circle') { x = it.x + it.r * 0.62; y = it.y + it.r * 0.62; } else [x, y] = heartOf(it);
-    const fs = 1.15, w = code.length * fs * 0.62 + 0.7;
-    s += `<g><rect x="${n(x - w / 2)}" y="${n(y - fs * 0.62)}" width="${n(w)}" height="${n(fs * 1.24)}" rx="0.25" fill="#fff" stroke="${INK}" stroke-width="0.08"/>` +
-      `<text x="${n(x)}" y="${n(y)}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="${fs}" fill="${INK}">${code}</text></g>`;
-  }
   if (it.label && it.type === 'building') {
     /* the halo is the roof's own color, so a ridge doesn't run through the letters and nothing looks stuck on */
     const [x, y] = itemCenter(it), base = (ROOF_COLORS[it.rcol] || ROOF_COLORS.tan)[1], dark = o.render && (it.rcol === 'charcoal' || it.rcol === 'brown'), c = o.render ? shade(base, dark ? -0.12 : 0.16) : '#fff';
     s += `<text x="${n(x)}" y="${n(y)}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="1.8" letter-spacing="0.1em" fill="${dark ? '#fff' : INK}" paint-order="stroke" stroke="${c}" stroke-width="0.8" stroke-linejoin="round">${esc(it.label)}</text>`;
   } else if (it.label) {
-    const fs = 1.45;
-    let x, y;
-    if (t.kind === 'circle') { x = it.x; y = it.y + it.r + fs * 0.9; } else if (t.kind === 'line') { [x, y] = itemCenter(it); y -= (it.width || 0) / 2 + fs * 1.1; } else { [x, y] = heartOf(it); if (o.tags && sp) y -= fs * 1.4; }
+    const fs = LABEL_FS, [x, y] = labelAt(it, o);
     s += `<text x="${n(x)}" y="${n(y)}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="${fs}" letter-spacing="0.05em" fill="${INK}" paint-order="stroke" stroke="#fff" stroke-width="${n(fs * 0.3)}" stroke-linejoin="round">${esc(it.label)}</text>`;
   }
   return s;
+}
+
+const LABEL_FS = 1.45;
+function labelAt(it, o) {
+  const k = T[it.type].kind;
+  if (k === 'circle') return [it.x, it.y + it.r + LABEL_FS * 0.9];
+  if (k === 'line') { const [x, y] = itemCenter(it); return [x, y - (it.width || 0) / 2 - LABEL_FS * 1.1]; }
+  const [x, y] = heartOf(it); return [x, o.tags && spOf(it) ? y - LABEL_FS * 1.4 : y];
+}
+/* Plant tags, as on a planting plan: the key code of a plant, or the codes of a bed, in a small white tag. They lie above everything that is drawn and none covers another: each takes the
+ * best place left near its plant or in its bed, and a bed with many plants has its codes in two or three short lines */
+const TAG = { fs: 1.15, line: 1.36, pad: 0.36, caps: [54, 57, 55, 57, 44, 42, 57, 60, 29, 34, 55, 43, 69, 55, 58, 55, 58, 58, 50, 44, 58, 52, 70, 51, 49, 43] };   // caps: how wide the letters of the display font are, in hundredths of their size
+const tagWidth = (s) => [...s].reduce((w, c) => w + (c === ' ' ? 25 : c === '·' ? 21 : c >= 'A' && c <= 'Z' ? TAG.caps[c.charCodeAt(0) - 65] : 54), 0) / 100 * TAG.fs + TAG.pad * 2;
+const tagPlaces = new Map();   // where the tag of an item could go, best first: kept until the item changes
+function placesFor(it) {
+  const sps = isBedType(it.type) ? bedMix(it).map((m) => m.sp) : [spOf(it)].filter(Boolean);
+  if (!sps.length || sps[0].t === 'turf') return null;
+  const codes = sps.map((q) => PLANT_CODE[q.id]), circle = T[it.type].kind === 'circle', key = codes.join() + JSON.stringify(circle ? [it.x, it.y, it.r] : [it.x, it.y, it.w, it.h, it.rot, it.pts, it.smooth]), had = tagPlaces.get(it.id);
+  if (had && had.key === key) return had;
+  const forms = [...new Set([1, 2, 3].map((k) => Math.ceil(codes.length / k)))].map((per) => { const rows = []; for (let i = 0; i < codes.length; i += per) rows.push(codes.slice(i, i + per).join(' · ')); return { rows, w: Math.max(...rows.map(tagWidth)) / 2, h: rows.length * TAG.line / 2 }; }), list = [];
+  const add = (x, y, f, cost) => list.push({ x, y, f, cost, box: [x - f.w, y - f.h, x + f.w, y + f.h] });
+  if (circle) [45, -45, 135, 90, 0, -135, 180, -90].forEach((a, i) => { const q = a * Math.PI / 180, far = it.r * 0.877; add(it.x + far * Math.cos(q), it.y + far * Math.sin(q), forms[0], i * 0.12); add(it.x + (it.r + 1.8) * Math.cos(q), it.y + (it.r + 1.8) * Math.sin(q), forms[0], 2.5 + i * 0.12); });
+  else {
+    const P = itemPoly(it), b = bbOf(P), c = heartOf(it), at = [c];
+    for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) { const q = [b[0] + (b[2] - b[0]) * i / 10, b[1] + (b[3] - b[1]) * j / 10]; if (inPoly(q, P)) at.push(q); }
+    for (const f of forms) for (const q of at) { let out = 0; for (const u of [-0.9, -0.45, 0, 0.45, 0.9]) for (const v of [-0.8, 0, 0.8]) if (!inPoly([q[0] + u * f.w, q[1] + v * f.h], P)) out++; add(q[0], q[1], f, out / 15 * f.w * f.h * 0.5 + Math.hypot(q[0] - c[0], q[1] - c[1]) * 0.09 + (f.rows.length - 1) * 0.3); }
+    const w = (b[2] - b[0]) / 2, h = (b[3] - b[1]) / 2;   // beside the bed, for when there is no place left in it
+    for (const f of forms) for (let i = 0; i < 12; i++) { const u = Math.cos(i * Math.PI / 6), v = Math.sin(i * Math.PI / 6); for (const far of [1, 4.5]) add((b[0] + b[2]) / 2 + u * (w + f.w + far), (b[1] + b[3]) / 2 + v * (h + f.h + far), f, 6 + far * 0.6 + i * 0.05 + (f.rows.length - 1) * 0.3); }
+  }
+  list.sort((p, q) => p.cost - q.cost);
+  if (tagPlaces.size > 3000) tagPlaces.clear();
+  const got = { key, list, r: circle ? it.r : 0 }; tagPlaces.set(it.id, got);
+  return got;
+}
+function tagLayer(items, o) {
+  const over = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1])), full = [], crowns = [], things = [], todo = [];
+  for (const it of items) try {
+    if (it.hidden) continue;
+    const t = T[it.type], L = it.label && it.type !== 'building' && t.kind !== 'text' ? it.label : '';
+    if (L) { const [x, y] = labelAt(it, o), w = L.length * LABEL_FS * 0.27; full.push([x - w, y - LABEL_FS * 0.6, x + w, y + LABEL_FS * 0.6]); }
+    if (t.note) { full.push(...noteBoxes(it)); continue; }
+    if (t.kind === 'text') { full.push(bbOf(itemPoly(it))); continue; }
+    if (t.kind === 'circle' && t.plant && it.r > 1.5) crowns.push({ id: it.id, box: [it.x - it.r * 0.6, it.y - it.r * 0.6, it.x + it.r * 0.6, it.y + it.r * 0.6] });
+    else if (t.kind === 'box' && !isBedType(it.type) && it.w * it.h < 150) things.push(bbOf(itemPoly(it)));
+    const p = placesFor(it); if (p) todo.push([it, p]);
+  } catch (e) { /* safeDraw has marked an item that can't be drawn */ }
+  /* a plant's tag has little choice, a bed's can go anywhere in the bed: plants first, then the beds */
+  const out = todo.map(() => ''), order = todo.map((q, i) => i).sort((i, j) => (todo[j][1].r > 0) - (todo[i][1].r > 0) || i - j);
+  for (const i of order) {
+    const [it, p] = todo[i]; let best = null, low = Infinity;
+    for (const q of p.list) {
+      if (q.cost >= low) break;
+      let c = q.cost; const grown = [q.box[0] - 0.12, q.box[1] - 0.12, q.box[2] + 0.12, q.box[3] + 0.12];
+      for (const b of full) c += over(grown, b) * 6;
+      for (const b of crowns) if (b.id !== it.id) c += over(q.box, b.box) * 0.25;
+      for (const b of things) c += over(q.box, b) * 0.12;
+      if (c < low) { low = c; best = q; }
+    }
+    if (!best) continue;
+    full.push(best.box);
+    const { x, y, f } = best;
+    out[i] = `<g${o.hit ? ` data-id="${esc(it.id)}"` : ''}><rect x="${n(x - f.w)}" y="${n(y - f.h - 0.03)}" width="${n(f.w * 2)}" height="${n(f.h * 2 + 0.06)}" rx="0.25" fill="#fff" stroke="${INK}" stroke-width="0.08"/>` +
+      f.rows.map((r, k) => `<text x="${n(x)}" y="${n(y - f.h + (k + 0.5) * TAG.line)}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="${TAG.fs}" fill="${INK}">${r}</text>`).join('') + '</g>';
+  }
+  return out.join('');
 }
 
 /* icons for tools, library, schedule and the sheet key */

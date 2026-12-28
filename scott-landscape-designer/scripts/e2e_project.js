@@ -1,6 +1,7 @@
 const { chromium } = require('./launch');
 /* End-to-end check of the professional project setup: lot and house shapes, streets, the live preview, roofs and doors
- * under Properties, changing the lot later, drawing a lot and a house by hand, phone and small-screen fit, reopening.
+ * under Properties, changing the lot later, drawing a lot and a house by hand, phone and small-screen fit, reopening,
+ * windows that keep what was typed, and messages that show inside an open window.
  *   node scripts/e2e_project.js [output-dir] */
 const path = require('path'), fs = require('fs');
 const D = (process.argv[2] || path.resolve(__dirname, '../test-output')) + '/';
@@ -30,7 +31,7 @@ const box = (P) => [Math.min(...P.map((q) => q[0])), Math.min(...P.map((q) => q[
 
 (async () => {
   const b = await chromium.launch();
-  await Promise.all([setupPart(b), planPart(b), handPart(b), fitPart(b)]);
+  await Promise.all([setupPart(b), planPart(b), handPart(b), fitPart(b), windowPart(b)]);
   ok(!errs.length, errs.length ? 'console errors: ' + errs.slice(0, 4).join(' | ') : 'no console errors');
   ok(!reqs.length, reqs.length ? 'network requests: ' + reqs.slice(0, 3).join(' ') : 'no network requests');
   await b.close();
@@ -217,4 +218,35 @@ async function fitPart(b) {
     ok((await p.st()).site.pro, `${w}×${h}: the project is created`);
     await p.context().close();
   }
+}
+
+/* what was typed in a window is not lost to a stray click or one Escape; messages show in the window that is open; the Export window keeps its title, message and buttons in view */
+async function windowPart(b) {
+  const p = await open(b, 1440, 729), isOpen = () => p.evaluate(() => document.getElementById('dlg').open);
+  const msg = () => p.evaluate(() => { const t = document.getElementById('toast'), r = t.getBoundingClientRect(); t.style.pointerEvents = 'auto'; const top = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); t.style.pointerEvents = ''; return { text: t.textContent, seen: t.classList.contains('show') && top === t, home: !t.closest('dialog') }; });
+  await p.setup(); await p.keyboard.press('Escape'); await p.waitForTimeout(80); ok(!(await isOpen()), 'Escape closes a setup in which nothing was entered');
+  await p.setup(); await p.mouse.click(4, 400); await p.waitForTimeout(80); ok(!(await isOpen()), 'so does a click beside it');
+  await p.setup(); await p.fill('[data-pj="name"]', 'Garcia residence'); await p.mouse.click(4, 400); await p.waitForTimeout(80); let m = await msg();
+  ok(await isOpen() && /Cancel/.test(m.text) && m.seen, 'once something is typed a click beside the window keeps it open and says so in the window: ' + JSON.stringify(m));
+  const f = await p.locator('[data-pj="name"]').boundingBox(); await p.mouse.move(f.x + 80, f.y + 10); await p.mouse.down(); await p.mouse.move(6, f.y + 14, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(80);
+  ok(await isOpen() && await p.inputValue('[data-pj="name"]') === 'Garcia residence', 'marking the text of a field may end outside the window');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(80); m = await msg(); ok(await isOpen() && /again/.test(m.text) && m.seen, 'Escape asks once more');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(120); ok(!(await isOpen()) && (await msg()).home, 'a second Escape closes it');
+  await p.setup(); await p.fill('[data-pj="name"]', 'Garcia residence'); await p.click('#dlg [data-close]'); ok(!(await isOpen()), 'Cancel closes at once');
+  await p.setup(); await p.fill('[data-pj="name"]', 'Garcia residence'); await p.fill('[data-pj="designer"]', 'Maria Lopez'); await p.click('#pjCreate'); await p.waitForTimeout(250);
+  for (const [w, h] of [[1440, 729], [1366, 657]]) {
+    await p.setViewportSize({ width: w, height: h }); await p.click('#bExport'); await p.waitForTimeout(250);
+    const see = () => p.evaluate(() => Object.fromEntries([['title', '#dlgBody h3'], ['message', '#dlgBody .err'], ['pdf', '[data-fmt="pdf"]'], ['close', '#dlg [data-close]'], ['client', '[data-title="client"]']].map(([k, q]) => { const e = document.querySelector(q), r = e && e.getBoundingClientRect(), t = r && document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return [k, !!t && (e.contains(t) || t === e) && r.top >= 0 && r.bottom <= innerHeight]; })));
+    let v = await see(); ok(v.title && v.pdf && v.close && v.client, `${w}×${h}: the Export window shows its title, the export buttons and Close: ` + JSON.stringify(v));
+    if (w === 1440) {
+      await p.click('[data-fmt="pdf"]'); await p.waitForTimeout(200); v = await see(); ok(v.message && v.client && /Fill in the client/.test(await p.textContent('#dlgBody .err')), 'the message about the missing client can be seen');
+      await p.fill('[data-title="client"]', 'The Garcia family');
+    }
+    const [d] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('[data-fmt="pdf"]')]); await d.path(); await p.waitForTimeout(250); m = await msg(); v = await see();
+    ok(m.text === 'PDF saved' && m.seen && v.close && !v.message, `${w}×${h}: “PDF saved” shows in the window, and does not cover Close: ` + JSON.stringify(m));
+    if (w === 1440) await p.screenshot({ path: D + 'project-export.png' });
+    await p.click('#dlg [data-close]'); await p.waitForTimeout(80); ok((await msg()).home, 'the message goes back to the plan when the window closes');
+  }
+  await p.click('#libList ~ * >> text=Add your own plant').catch(() => p.click('text=Add your own plant')); await p.click('#cpSave'); await p.waitForTimeout(120); m = await msg(); ok(m.seen && /name/.test(m.text), 'what a form still needs is said in its window: ' + m.text);
+  await p.context().close();
 }

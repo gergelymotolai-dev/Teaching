@@ -381,7 +381,7 @@ const svg = $('plan');
 svg.setAttribute('xmlns', NS);
 svg.innerHTML = DEFS +
   `<defs id="turfDefs"></defs><rect id="sheetShade" fill="#000" fill-opacity="0.28"/><rect id="sheetRect" fill="#fff"/>` +
-  `<g id="gImg" pointer-events="none"></g><g id="gBase" pointer-events="none"></g><g id="gGrid" pointer-events="none"></g><g id="gDesign"></g><g id="gSun" pointer-events="none"></g>` +
+  `<g id="gImg" pointer-events="none"></g><g id="gBase" pointer-events="none"></g><g id="gGrid" pointer-events="none"></g><g id="gDesign"></g><g id="gSun" pointer-events="none"></g><g id="gTags"></g>` +
   `<g id="gSite" pointer-events="none"></g>` +
   `<g id="gDiagram"></g><g id="gNight" pointer-events="none"></g><g id="gOver"></g>`;
 const gImg = $('gImg'), gBase = $('gBase'), gGrid = $('gGrid'), gSite = $('gSite'), gDesign = $('gDesign'), gDiagram = $('gDiagram'), gOver = $('gOver');
@@ -424,6 +424,17 @@ css.textContent = `
 .dlg .northpick .seg button{height:26px;padding:0 8px;white-space:nowrap;font-size:12px}
 .dlg .northpick .seg{flex-wrap:nowrap}
 .dlg .exgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.dlg .exf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}.dlg .exf .field:has([data-title="address"]){grid-column:1/-1}
+#dlg .toast{position:fixed}
+@media (min-width:641px) and (min-height:540px){   /* a tall window: its title, its message and its buttons stay in view, only the middle scrolls */
+  dialog.framed[open]{overflow:hidden;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px)}
+  .framed .dlg{display:flex;flex-direction:column;max-height:calc(100vh - 26px);max-height:calc(100dvh - 26px)}
+  .framed .dlg>*{flex:none}
+  .framed .dlg>.exgrid{flex:0 1 auto;min-height:0;overflow-y:auto;margin:0 -10px 0 -3px;padding:0 10px 2px 3px}
+  .framed .dlg>.fmt{margin-top:0;border-top:1px solid var(--line-2);padding-top:12px}
+  .framed .dlg>.btnrow{justify-content:flex-end;margin-top:0}.framed .dlg>.btnrow .btn{flex:0 0 132px}
+  #dlg.framed .toast{position:absolute;left:18px;bottom:13px;transform:none;max-width:calc(100% - 180px)}   /* beside Close, under the button that was clicked */
+}
 .dlg .exgrid .preview img{max-height:48vh}
 .dlg [aria-invalid="true"]{border-color:#E0705F !important;box-shadow:0 0 0 1px #E0705F}
 @media (max-width:640px){.dlg .exgrid{grid-template-columns:1fr}.dlg .fmt.four{grid-template-columns:1fr 1fr}}
@@ -830,6 +841,7 @@ function renderPlan() {
   const o = drawOpts({ hit: true });
   syncLayer(gDesign, drawn.design, sortedItems('design').filter(proShown), o);
   syncLayer(gDiagram, drawn.diagram, sortedItems('diagram'), o);
+  renderTags(o);
   renderNav();
   renderBase();
   gBase.style.display = view.base ? '' : 'none';
@@ -841,6 +853,10 @@ function renderPlan() {
   gBase.style.filter = gSite.style.filter = view.style === 'bw' ? 'grayscale(1)' : '';
   renderProOverlays();
   renderOverlay();
+}
+function renderTags(o) {
+  const g = $('gTags'), s = o.tags && view.design ? tagLayer(sortedItems('design').filter(proShown), o) : '';
+  if (g.dataset.on || s) { g.innerHTML = s; if (s) g.dataset.on = '1'; else delete g.dataset.on; }
 }
 /* fast path while dragging: redraw only the items that changed */
 function renderItems(ids) {
@@ -854,6 +870,7 @@ function renderItems(ids) {
     if (cache.get(id) === html) continue;
     el.outerHTML = html; cache.set(id, html);
   }
+  if (o.tags) renderTags(o);
   if (view.sun || view.night) renderProOverlays();
   renderOverlay();
 }
@@ -2506,24 +2523,38 @@ $('clientList').addEventListener('dblclick', (e) => {
 
 /* ------------------------------------------------------------------ dialog, toast */
 const dlg = $('dlg');
+let dlgTyped = false, dlgAsked = 0, dlgDown = null;
 function openDialog(html) {
-  closeMenus(); dlg.classList.remove('wide');
+  closeMenus(); dlg.classList.remove('wide', 'framed'); dlgTyped = false; dlgAsked = 0;
   $('dlgBody').innerHTML = html;
   if (!dlg.open) { try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); } }
   const first = $('dlgBody').querySelector('[autofocus]') || $('dlgBody').querySelector('button');
   if (first) first.focus();
 }
 function closeDialog() { try { dlg.close(); } catch (e) { dlg.removeAttribute('open'); } }
-dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-close]')) closeDialog(); });
+/* A window with a Cancel button throws away what was entered in it: once there is something to lose, a click beside the window no longer closes it, and Escape asks once more.
+ * A click counts as beside the window only when it was pressed there, too: marking the text of a field can end outside */
+const dlgHolds = () => dlgTyped && !$('dlgBody').querySelector('.stdlg') && [...$('dlgBody').querySelectorAll('[data-close]')].some((b) => b.textContent.trim() === 'Cancel');   // the ticks of a starter layout are no loss
+for (const ev of ['input', 'change']) dlg.addEventListener(ev, () => { dlgTyped = true; });
+dlg.addEventListener('pointerdown', (e) => { dlgDown = e.target; });
+dlg.addEventListener('click', (e) => {
+  if (e.target.closest('[data-tile],[data-planting],[data-nq]')) dlgTyped = true;
+  if (e.target.closest('[data-close]')) closeDialog();
+  else if (e.target === dlg && dlgDown === dlg) { if (dlgHolds()) toast('Click Cancel to close this window without saving.'); else closeDialog(); }
+});
+dlg.addEventListener('cancel', (e) => {
+  if (e.target !== dlg || !dlgHolds() || Date.now() - dlgAsked < 6000) return;
+  e.preventDefault(); dlgAsked = Date.now(); toast('Press Esc again to close this window. What you entered will be lost.');
+});
 /* a preview is as heavy as the plan and its parts have the plan's ids: it goes when its dialog is closed */
-dlg.addEventListener('close', () => { if (!dlg.open) dlg.querySelectorAll('.pjsheet').forEach((e) => { e.innerHTML = ''; }); });
+dlg.addEventListener('close', () => { if (dlg.open) return; dlg.querySelectorAll('.pjsheet').forEach((e) => { e.innerHTML = ''; }); if (dlg.contains($('toast'))) toastHome(); });
 let toastTimer;
 /* a message has to be inside a window that covers the app, or the window covers the message */
 const toastBox = $('toast').parentElement;
 function toastHome() { toastBox.appendChild($('toast')); }
 function toast(msg) {
-  const t = $('toast');
-  if (baOpen()) baEl.appendChild(t); else if (t.parentElement !== toastBox) toastHome();
+  const t = $('toast'), box = baOpen() ? baEl : dlg.open ? dlg : toastBox;
+  if (t.parentElement !== box) box.appendChild(t);
   t.textContent = msg; t.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), Math.max(2200, String(msg).length * 60));   // long enough to read
 }
@@ -2665,7 +2696,7 @@ function planLayers(o) {
   if (view.img) s += imageMarkup();
   if (view.base) s += `<g${view.style === 'bw' ? ' filter="url(#gray)"' : ''}>${baseMarkup(o)}</g>`;
   if (view.grid) s += gridMarkup();
-  if (view.design) s += sortedItems('design').filter(proShown).map((it) => drawItem(it, o)).join('') + ov.sun;
+  if (view.design) { const l = sortedItems('design').filter(proShown); s += l.map((it) => drawItem(it, o)).join('') + ov.sun + (o.tags ? tagLayer(l, o) : ''); }
   s += siteMarkup();
   if (view.diagram) s += sortedItems('diagram').map((it) => drawItem(it, o)).join('');
   return s + ov.night;
@@ -2862,7 +2893,7 @@ function exportDialog(err) {
     ${err ? `<p class="err" role="alert">${esc(err)}</p>` : ''}
     <div class="exgrid"><div>
       <div class="fieldlabel" style="margin-bottom:6px">Title block${own ? ' <span class="muted" style="text-transform:none;letter-spacing:0">(fields with * are needed)</span>' : ''}</div>
-      ${fields.map(([k, l, ph, req]) => fld(`${l}${own && req ? ' *' : ''}`, `<input data-title="${k}" value="${esc(ti[k])}" placeholder="${esc(ph)}" maxlength="80"${missing.includes(k) && err ? ' aria-invalid="true"' : ''}>`)).join('')}
+      ${own ? '<div class="exf">' : ''}${fields.map(([k, l, ph, req]) => fld(`${l}${own && req ? ' *' : ''}`, `<input data-title="${k}" value="${esc(ti[k])}" placeholder="${esc(ph)}" maxlength="80"${missing.includes(k) && err ? ' aria-invalid="true"' : ''}>`)).join('')}${own ? '</div>' : ''}
       ${own ? '' : '<div class="btnrow" style="margin-bottom:10px"><button type="button" class="btn" id="titleReset">Reset to the Scott lab title</button></div>'}
       <div class="fieldlabel" style="margin:4px 0 6px">North arrow</div>
       ${fld('Arrow style', `<select id="exArrow">${Object.entries(ARROW_STYLES).map(([k, l]) => `<option value="${k}" ${arrowStyle() === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
@@ -2880,6 +2911,7 @@ function exportDialog(err) {
       ${own ? '<button type="button" class="btn" id="exBa">Before and after<small>picture or 11×17 PDF</small></button>' : ''}
       <button type="button" class="btn" data-fmt="json">Design file<small>.json to reopen later</small></button></div>
     <div class="btnrow"><button type="button" class="btn" data-close>Close</button></div>`);
+  dlg.classList.add('framed');
   const refresh = () => { $('exPreview').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sheetSVG()); };
   refresh();
   let t0;
@@ -2904,11 +2936,12 @@ function exportDialog(err) {
   });
   if ($('titleReset')) $('titleReset').addEventListener('click', () => { if (state.title) for (const k of ['project', 'client', 'company']) delete state.title[k]; commit('Reset title block'); exportDialog(); });
   const first = err && $('dlgBody').querySelector('[aria-invalid="true"]');
-  if (first) first.focus(); else if (own && missing.length) $('dlgBody').querySelector(`[data-title="${missing[0]}"]`).focus();
+  if (first) { first.focus({ preventScroll: true }); dlg.scrollTop = 0; } else if (own && missing.length) $('dlgBody').querySelector(`[data-title="${missing[0]}"]`).focus();
   if (own) $('exBa').addEventListener('click', () => showCompare());
   $('dlgBody').querySelectorAll('[data-fmt]').forEach((b) => b.addEventListener('click', () => {
     const need = own ? TITLE_FIELDS.filter(([k, , , req]) => req && !String(titleInfo()[k]).trim()).map(([, l]) => l.toLowerCase()) : [];
     if (need.length && b.dataset.fmt !== 'json') { exportDialog(`Fill in the ${need.join(', ').replace(/, ([^,]*)$/, ' and $1')} for the title block first.`); return; }
+    $('dlgBody').querySelectorAll('.err').forEach((q) => q.remove());   // what it asked for is there now
     doExport(b.dataset.fmt, b);
   }));
 }

@@ -89,6 +89,15 @@ fs.mkdirSync(D, { recursive: true });
   ok(/Coral bells/.test(sched) && /Pawpaw/.test(sched) && /Black-eyed Susan/.test(sched) && /Liriope/.test(sched), 'schedule lists mixed and custom plants');
   await p.click('#zFit'); await p.click('[data-pane="pLayers"]'); await p.click('label:has(#tTypes)'); await p.click('[data-pane="pObjects"]');
   await p.screenshot({ path: D + 'beds-ui.png' });
+  // 6a. plant tags: one for each plant and bed, above everything, none on top of another; a click on a tag picks its plant
+  const tags = () => p.evaluate(() => { const l = [...document.querySelectorAll('#gTags > [data-id]')], box = l.map((e) => { const r = e.querySelector('rect'); return ['x', 'y', 'width', 'height'].map((k) => +r.getAttribute(k)); }); let on = 0; box.forEach((a, i) => box.slice(0, i).forEach((b) => { if (Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]) > 0.02 && Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]) > 0.02) on++; })); return { ids: l.map((e) => e.getAttribute('data-id')), text: l.map((e) => [...e.querySelectorAll('text')].map((t) => t.textContent)), on }; });
+  const tg = await tags(), all0 = await items(), planted = all0.filter((i) => !i.hidden && ['perennial', 'annual', 'groundcover', 'bedShape', 'dtree', 'etree', 'bshrub', 'dshrub'].includes(i.type) && (i.type !== 'bedShape' || i.sp || (i.mix || []).length));
+  ok(planted.length > 2 && planted.every((i) => tg.ids.includes(i.id)) && tg.ids.length === planted.length, `every plant and planted bed has its tag (${tg.ids.length} of ${planted.length})`);
+  ok(tg.on === 0, 'no tag covers another');
+  ok(all0.filter((i) => (i.mix || []).length > 1).every((i) => tg.text[tg.ids.indexOf(i.id)].join(' · ').split(' · ').length === i.mix.length), 'a mixed bed names all of its plants');
+  const t0 = await p.evaluate(() => { const g = document.querySelector('#gTags > [data-id]'), r = g.getBoundingClientRect(); return [g.getAttribute('data-id'), (r.left + r.right) / 2, (r.top + r.bottom) / 2]; });
+  await p.keyboard.press('Escape'); await p.mouse.click(t0[1], t0[2]); await p.waitForTimeout(120);
+  ok(await p.evaluate(() => document.querySelectorAll('#gOver [data-h]').length > 0) && await p.locator('#props .props-h').count() > 0, 'a click on a tag selects its plant or bed');
   // 6b. stacking: a raised bed placed in the middle of a flower bed, brought to the front
   await p.keyboard.press('Escape');
   const newest = async (before) => (await items()).find((i) => !before.includes(i.id));

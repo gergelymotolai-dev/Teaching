@@ -65,6 +65,18 @@ function calloutDraw(it, o) {
   return `<path d="${line}" fill="none" stroke="#fff" stroke-opacity="0.85" stroke-width="${n(sw * 3)}" stroke-linejoin="round"/><path d="${line}" fill="none" stroke="${INK}" stroke-width="${n(sw)}" stroke-linejoin="round"/><path d="${head}" fill="${INK}" stroke="#fff" stroke-width="${n(sw * 0.6)}"/>` +
     lines.map((t, i) => `<text x="${n(e[0] + shelf * 1.25)}" y="${n(e[1] + (i - (lines.length - 1) / 2) * fs * 1.15)}" text-anchor="${right ? 'start' : 'end'}" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="${n(fs)}" letter-spacing="0.03em" fill="${INK}" ${HALO(fs)}>${esc(t)}</text>`).join('');
 }
+/* where the words of a dimension or a callout stand: a plant tag keeps off them */
+function noteBoxes(it) {
+  const fs = it.size || 1.5, p = it.pts;
+  if (it.type === 'callout') {
+    const e = p[p.length - 1], pv = p[p.length - 2] || p[0], k = e[0] >= pv[0] ? 1 : -1, l = String(it.text || 'Note').split('\n').slice(0, 4), h = l.length * fs * 0.6, x0 = e[0] + fs * k, x1 = x0 + k * Math.max(...l.map((t) => t.length)) * fs * 0.52;
+    return [[Math.min(x0, x1), e[1] - h, Math.max(x0, x1), e[1] + h]];
+  }
+  return p.slice(1).map((b, i) => {
+    const a = p[i], L = dist(a, b) || 1, c = (b[0] - a[0]) / L, q = (b[1] - a[1]) / L, k = c < 0 || (Math.abs(c) < 1e-6 && q < 0) ? 1 : -1, x = (a[0] + b[0]) / 2 - q * k * fs * 0.8, y = (a[1] + b[1]) / 2 + c * k * fs * 0.8, w = dimLabel(L).length * fs * 0.27, h = fs * 0.6, ax = w * Math.abs(c) + h * Math.abs(q), ay = w * Math.abs(q) + h * Math.abs(c);
+    return [x - ax, y - ay, x + ax, y + ay];
+  });
+}
 T.dim = { id: 'dim', name: 'Dimension', kind: 'line', d: { size: 1.5 }, band: 8, note: true };
 T.callout = { id: 'callout', name: 'Callout note', kind: 'line', d: { size: 1.5, text: 'Note' }, band: 8, note: true };
 RDRAW.dim = DDRAW.dim = dimDraw;

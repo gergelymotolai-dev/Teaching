@@ -201,6 +201,12 @@ async function nativePart(b) {
     for (const i of (await p.st()).items.filter((q) => q.sl)) for (const sp of (i.mix || (i.sp ? [i] : [])).map((m) => m.sp)) { seen.add(sp); if (!NATIVE.includes(sp)) odd.add(sp); }
   }
   ok(!odd.size && seen.size > 15, `"Native plants" brings native plants only, in sun and in shade (${seen.size} kinds)` + (odd.size ? ': ' + [...odd].join(', ') : ''));
+  /* a privacy planting that finds room for one or two evergreens says so */
+  await p.setup(); await p.step(3); for (const k of KINDS) await p.click(`#pjPane .tile:has([data-starter="${k}"])`);
+  for (const style of ['classic', 'native', 'easy']) {
+    await p.click(`#pjPane [data-planting="${style}"]`); await p.waitForTimeout(600); const said = await p.textContent('#pjNotes');
+    if (style !== 'classic') { await p.click('#pjNext'); await p.waitForTimeout(500); const n = (await p.st()).items.filter((i) => i.sl === 'privacy' && (i.type === 'etree' || i.type === 'bshrub')).length; ok(/only (one|two) evergreen/.test(said) === (n > 0 && n < 3), `${style}: ${n} evergreen${n === 1 ? '' : 's'} for privacy, and the note says ${said ? '“' + said + '”' : 'nothing'}`); await p.setup(); await p.step(3); for (const k of KINDS) await p.click(`#pjPane .tile:has([data-starter="${k}"])`); }
+  }
   await p.context().close();
 }
 
@@ -362,6 +368,12 @@ async function refitPart(b) {
   const sheet = await p.evaluate(() => { const src = document.getElementById('exPreview').src, d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:1056px;height:1632px;z-index:9999'; d.innerHTML = decodeURIComponent(src.slice(src.indexOf(',') + 1)); document.getElementById('dlg').appendChild(d); const v = d.querySelector('svg'), vb = v.getAttribute('viewBox').split(' ').map(Number), inch = vb[2] / 11, t = [...v.querySelectorAll('text')].filter((e) => e.textContent.trim() && e.getBoundingClientRect().width), size = (e) => { let f = +getComputedStyle(e).fontSize.replace('px', ''), m = e.getCTM(), o = v.getCTM(); return f * Math.hypot(m.a, m.b) / Math.hypot(o.a, o.b); }; const out = { n: t.length, small: Math.min(...t.map(size)) / inch * 72, who: t.sort((a, b) => size(a) - size(b))[0].textContent.slice(0, 40) }; d.remove(); return out; }).catch((e) => ({ n: 0, small: 0, who: e.message.slice(0, 200) }));
   ok(sheet && sheet.n > 60 && sheet.small >= 4.4, `on the 11×17 sheet of a yard with all five layouts the smallest letters are ${sheet.small.toFixed(1)} points (${sheet.who}; ${sheet.n} texts)`);
   await p.screenshot({ path: D + 'starters-sheet.png' }); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  /* plant tags on a yard this full: each plant and bed has one, none lies on another, and the sheet has them, too */
+  await p.click('[data-menu="2"]'); await p.click('.menu.open [data-m="vtags"]'); await p.waitForTimeout(250);
+  const tg = await p.evaluate(() => { const l = [...document.querySelectorAll('#gTags > [data-id]')], box = l.map((e) => { const r = e.querySelector('rect'); return ['x', 'y', 'width', 'height'].map((k) => +r.getAttribute(k)); }), on = []; box.forEach((a, i) => box.slice(0, i).forEach((b, j) => { if (Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]) > 0.02 && Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]) > 0.02) on.push(l[i].textContent + ' / ' + l[j].textContent); })); return { n: l.length, on, ids: l.map((e) => e.getAttribute('data-id')) }; });
+  ok(tg.n > 40 && !tg.on.length && s.items.filter((i) => ['dtree', 'etree', 'bshrub', 'dshrub'].includes(i.type)).every((i) => tg.ids.includes(i.id)), `${tg.n} plant tags, none on top of another` + (tg.on.length ? ': ' + tg.on.slice(0, 4).join(', ') : ''));
+  await p.click('#bExport'); await p.waitForTimeout(500); ok(await p.evaluate(() => { const src = document.getElementById('exPreview').src, d = new DOMParser().parseFromString(decodeURIComponent(src.slice(src.indexOf(',') + 1)), 'image/svg+xml'); return [...d.querySelectorAll('text')].filter((t) => t.textContent.includes(' · ') && t.getAttribute('font-size') === '1.15').length; }) > 5, 'and they are on the sheet'); await p.keyboard.press('Escape');
+  await p.click('[data-menu="2"]'); await p.click('.menu.open [data-m="vtags"]'); await p.waitForTimeout(150); ok(await p.evaluate(() => !document.querySelector('#gTags > *')), 'and off again');
   /* the house moves 3 ft back: the dialog opens with the two that belong to it */
   const [x, y] = middle(house[0].pts); await p.tap(x, y); for (let i = 0; i < 3; i++) await p.keyboard.press('ArrowUp'); await p.waitForTimeout(600); await p.keyboard.press('Escape'); await p.starter(); await p.waitForTimeout(500);
   const on = await p.$$eval('#dlg [data-starter]:checked', (l) => l.map((e) => e.dataset.starter).join()); ok(on === 'front,patio' && /^Replace/.test((await p.textContent('#stAdd')).trim()), `after the house was moved the dialog offers to fit front yard and patio again (${on})`);

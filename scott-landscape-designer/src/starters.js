@@ -717,6 +717,7 @@ function privacy(Y, choose, notes) {
     put.push({ x: s[0], y: s[1], r: q.R, g: q.g }); if (!q.g && tree) addTree(Y, { sp: q.sp, x: s[0], y: s[1], r: q.R }); else Y.add(q.sp.t, { x: s[0], y: s[1], r: q.R, sp: q.sp.id });
   }
   if (!ever) return void notes.push('Privacy planting doesn’t fit: there is no open stretch along the side or back line for evergreens.');
+  if (ever < 3) notes.push(`Privacy planting: there is room for only ${ever < 2 ? 'one evergreen' : 'two evergreens'} beside the other plantings.`);
   /* a corner of the lot with plants on both of its sides is planted as well: a band along the lines, up to the nearest plant each way */
   const E = lotEdges(Y), own = put.map((q) => { let d = 99, e = -1; E.forEach((w, i) => { const D = segDist([q.x, q.y], w.a, w.b); if (D < d) { d = D; e = i; } }); return e; }), nooks = [];
   E.forEach((w, i) => E.forEach((z, j) => {
