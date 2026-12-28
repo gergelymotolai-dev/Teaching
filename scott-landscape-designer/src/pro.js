@@ -363,7 +363,7 @@ function renderViewModes() {
   const pick = (id, opts, cur) => `<select id="${id}">${Object.entries(opts).map(([k, l]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const chk = (id, on, label) => `<label class="check"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}> <span>${label}</span></label>`;
   let h = `<div class="fieldlabel">Presentation</div><div class="row2">${fld('Season', pick('vmSeason', SEASON_NAMES, view.season || ''))}${fld('Plant size', pick('vmGrow', { '': 'Mature', y5: 'At 5 years', p: 'At planting' }, view.grow || ''))}</div>` +
-    '<div class="btnrow" style="margin:0 0 6px"><button type="button" class="btn" id="vmBa">Before and after…</button></div>' +
+    (isScott() ? '' : '<div class="btnrow" style="margin:0 0 6px"><button type="button" class="btn" id="vmBa">Before and after…</button></div>') +
     chk('vmNight', view.night, 'Night view: see the landscape lighting') + chk('vmSun', view.sun, 'Sun and shade study');
   if (view.sun) {
     h += `<div class="sunbox">${fld('Day', pick('vmDay', Object.fromEntries(Object.entries(SUN_DAYS).map(([k, v]) => [k, v[0]])), view.sunDay))}${view.sunMap ? '' : `<div class="field"><label for="vmHr">Time of day: <b id="vmHrText">${hrText(view.sunHr)}</b></label><input type="range" id="vmHr" min="6" max="20" step="0.5" value="${view.sunHr}"></div><p class="muted" id="vmSunNote">${sunNote()}</p>`}` +
@@ -477,7 +477,7 @@ function renderCost() {
   h += `<tr class="grp"><td colspan="4">Totals</td></tr><tr><td colspan="3">Plants and materials</td><td class="n">${money(e.sub)}</td></tr>` + pct('labor', 'Installation labor, % of the above', e.labor) + pct('tax', 'Sales tax, %', e.tax) + pct('fee', 'Design fee, $', e.fee) +
     `<tr class="tot"><td colspan="3">Estimated total</td><td class="n">${money(e.total)}</td></tr></tbody></table>` +
     `<div class="btnrow" style="margin-top:8px"><button type="button" class="btn gold" data-cost="pdf">Proposal (PDF)</button><button type="button" class="btn" data-cost="csv">Spreadsheet (CSV)</button></div>` +
-    `<label class="check" style="margin:0 0 8px"><input type="checkbox" id="estBa"${e.E.ba ? ' checked' : ''}> Add a before and after page to the proposal</label>` +
+    (isScott() ? '' : `<label class="check" style="margin:0 0 8px"><input type="checkbox" id="estBa"${e.E.ba ? ' checked' : ''}> Add a before and after page to the proposal</label>`) +
     `<div class="btnrow"><button type="button" class="btn" data-cost="reset"${Object.keys(state.prices || {}).length ? '' : ' disabled'}>Reset to the starting prices</button></div>` +
     '<p class="muted" style="margin-top:8px">The starting prices are round planning numbers, not quotes. Type your own supplier\'s prices in the Each $ column; they are saved with the design.</p>';
   el.innerHTML = h;
@@ -537,7 +537,7 @@ function proposalPages() {
     first = false;
   }
   if (pages[pages.length - 1].rows.length > (pages[pages.length - 1].first ? 18 : 39)) pages.push({ first: false, rows: [] });   // room for the totals and signatures
-  const total = pages.length + (e.E.ba ? 1 : 0);
+  const ba = e.E.ba && !isScott(), total = pages.length + (ba ? 1 : 0);
   return pages.map((pg, pi) => {
     let s = `<svg xmlns="${NS}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><style>${fontCss}</style>${DEFS}<defs><filter id="gray"><feColorMatrix type="saturate" values="0"/></filter>${turfClipDefs()}</defs><rect width="${W}" height="${H}" fill="#fff"/>`;
     let y;
@@ -578,7 +578,7 @@ function proposalPages() {
     }
     s += tx(W / 2, H - 28, `Page ${pi + 1} of ${total}`, 9.5, 'fill="#8A8F84" text-anchor="middle"');
     return withMade(s + '</svg>');
-  }).concat(e.E.ba ? [comparePages(false, total, total)] : []);
+  }).concat(ba ? [comparePages(false, total, total)] : []);
 }
 async function svgToCanvas(svgText, w, h, scale) {
   const img = await svgImage(svgText, 'The page could not be drawn.');
@@ -622,12 +622,12 @@ function repeatDialog() {
   $('rpGo').addEventListener('click', () => {
     const N = clamp(Math.round(+$('rpN').value) || 1, 1, 60), M = clamp(Math.round(+$('rpM').value) || 1, 1, 60), dx = clamp(+$('rpSx').value || sx, 0.5, 200), dy = clamp(+$('rpSy').value || sy, 0.5, 200), a = (+$('rpA').value || 0) * Math.PI / 180;
     if (N * M < 2) { $('rpErr').textContent = 'Ask for at least two across or two rows.'; return; }
-    if (N * M * items.length > 600) { $('rpErr').textContent = 'That is more than 600 new items. Use fewer copies.'; return; }
-    const all = [];
+    if (N * M * withLoads(items).length > 600) { $('rpErr').textContent = 'That is more than 600 new items. Use fewer copies.'; return; }
+    const all = [], from = withLoads(items);   // a bed is repeated with everything planted in it
     for (let r = 0; r < M; r++) for (let c = 0; c < N; c++) {
       if (!r && !c) continue;
-      const copies = cloneItems(items, r1(c * dx * Math.cos(a) - r * dy * Math.sin(a)), r1(c * dx * Math.sin(a) + r * dy * Math.cos(a)));
-      addCopies(copies, items); all.push(...copies);
+      const copies = cloneItems(from, r1(c * dx * Math.cos(a) - r * dy * Math.sin(a)), r1(c * dx * Math.sin(a) + r * dy * Math.cos(a)));
+      addCopies(copies, from); all.push(...copies.slice(0, items.length));
     }
     closeDialog();
     sel = items.map((i) => i.id).concat(all.map((c) => c.id));
@@ -639,7 +639,7 @@ function flipSel(axis) {
   if (!items.length) return;
   const bs = items.map(bbox), cx = (Math.min(...bs.map((b) => b.x1)) + Math.max(...bs.map((b) => b.x2))) / 2, cy = (Math.min(...bs.map((b) => b.y1)) + Math.max(...bs.map((b) => b.y2))) / 2;
   const fx = (p) => (axis === 'h' ? [r1(2 * cx - p[0]), p[1]] : [p[0], r1(2 * cy - p[1])]);
-  for (const it of items) {
+  for (const it of withLoads(items)) {
     if (it.pts) it.pts = it.pts.map(fx); else { [it.x, it.y] = fx([it.x, it.y]); if (it.rot) it.rot = axis === 'h' ? -it.rot : 180 - it.rot; }
     if (it.dir !== undefined) it.dir = axis === 'h' ? (360 - it.dir) % 360 : (540 - it.dir) % 360;
   }
@@ -656,8 +656,8 @@ const withGroups = (ids) => { const gs = new Set(ids.map((id) => (byId(id) || {}
 /* ------------------------------------------------------------------ Help: where the professional tools are */
 function showProGuide() {
   const rows = [
-    ...(isScott() ? [] : [['Starter layouts', 'Arrange menu, or the top of Library → Garden: a front yard, patio garden, kitchen garden, pollinator garden or privacy planting, fitted to the yard. New projects offer them on the last step.']]),
-    ['Before and after', 'View menu, the Show tab or Export: the yard as it is today beside the finished design, with a slider or side by side. Saves a picture or an 11×17 PDF, and the Cost tab can add the page to the proposal.'],
+    ...(isScott() ? [] : [['Starter layouts', 'Arrange menu, or the top of Library → Garden: a front yard, patio garden, kitchen garden, pollinator garden or privacy planting, fitted to the yard. New projects offer them on the last step.'],
+      ['Before and after', 'View menu, the Show tab or Export: the yard as it is today beside the finished design, with a slider or side by side. Saves a picture or an 11×17 PDF, and the Cost tab can add the page to the proposal.']]),
     ['Dimensions and callout notes', 'Library → Build → Dimensions and notes. A dimension is two clicks and reads its own length; a callout names the plant or feature its arrow points at.'],
     ['Irrigation', 'Library → Build → Irrigation: spray and rotor heads with their coverage, pipe, valves, drip zones. The design check counts gallons a minute against the zone valves.'],
     ['Landscape lighting', 'Library → Outdoor → Landscape lighting: path lights, spotlights, well lights, a transformer and cable. The check adds up the watts.'],

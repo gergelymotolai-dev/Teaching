@@ -94,17 +94,19 @@ function pointAlong(pts, d) {
 }
 function ftIn(v) { const tot = Math.round(v * 12); return `${Math.floor(tot / 12)}'-${tot % 12}"`; }
 const ptsD = (pts) => 'M' + pts.map((p) => `${n(p[0])},${n(p[1])}`).join('L');
-/* `smooth: 'corners'`: a curve through the points that stays sharp wherever the outline turns by more than about 48 degrees,
- * for beds that sweep across a lawn and meet a wall or a walk squarely. One entry per side: [from, handle, handle, to, straight] */
-function cornerCurve(pts) {
-  const N = pts.length, U = pts.map((p, i) => { const q = pts[(i + 1) % N], L = dist(p, q) || 1e-6; return [(q[0] - p[0]) / L, (q[1] - p[1]) / L, L]; });
-  const dir = pts.map((p, i) => { const a = U[(i - 1 + N) % N], b = U[i]; if (a[0] * b[0] + a[1] * b[1] < 0.67) return null; const x = a[0] * a[2] + b[0] * b[2], y = a[1] * a[2] + b[1] * b[2], L = Math.hypot(x, y) || 1; return [x / L, y / L]; });
+/* `smooth` as a list of point numbers: a curve through the points that stays sharp at those, for beds that sweep across a lawn and
+ * meet a wall or a walk squarely. cornersOf() makes the list: wherever the outline turns by more than about 48 degrees. It is kept
+ * with the item, so a point pulled out of a curve stays part of the curve. One entry per side: [from, handle, handle, to, straight] */
+const cornersOf = (pts) => pts.map((p, i) => i).filter((i) => { const N = pts.length, p = pts[i], a = pts[(i - 1 + N) % N], b = pts[(i + 1) % N]; return ((p[0] - a[0]) * (b[0] - p[0]) + (p[1] - a[1]) * (b[1] - p[1])) / ((dist(a, p) * dist(p, b)) || 1e-6) < 0.67; });
+function cornerCurve(pts, sharp) {
+  const N = pts.length, U = pts.map((p, i) => { const q = pts[(i + 1) % N], L = dist(p, q) || 1e-6; return [(q[0] - p[0]) / L, (q[1] - p[1]) / L, L]; }), hard = new Set(sharp);
+  const dir = pts.map((p, i) => { const a = U[(i - 1 + N) % N], b = U[i]; if (hard.has(i)) return null; const x = a[0] * a[2] + b[0] * b[2], y = a[1] * a[2] + b[1] * b[2], L = Math.hypot(x, y) || 1; return [x / L, y / L]; });
   return pts.map((p, i) => { const j = (i + 1) % N, q = pts[j], h = U[i][2] / 3, s = dir[i] || U[i], e = dir[j] || U[i]; return [p, [p[0] + s[0] * h, p[1] + s[1] * h], [q[0] - e[0] * h, q[1] - e[1] * h], q, !dir[i] && !dir[j]]; });
 }
 /* closed outline: straight polygon or smooth Catmull-Rom curve through the points */
 function shapeD(pts, smooth) {
   if (!smooth || pts.length < 3) return ptsD(pts) + 'Z';
-  if (smooth === 'corners') return `M${n(pts[0][0])},${n(pts[0][1])}` + cornerCurve(pts).map(([, a, b, q, line]) => (line ? `L${n(q[0])},${n(q[1])}` : `C${n(a[0])},${n(a[1])} ${n(b[0])},${n(b[1])} ${n(q[0])},${n(q[1])}`)).join('') + 'Z';
+  if (Array.isArray(smooth)) return `M${n(pts[0][0])},${n(pts[0][1])}` + cornerCurve(pts, smooth).map(([, a, b, q, line]) => (line ? `L${n(q[0])},${n(q[1])}` : `C${n(a[0])},${n(a[1])} ${n(b[0])},${n(b[1])} ${n(q[0])},${n(q[1])}`)).join('') + 'Z';
   const N = pts.length, P = (i) => pts[(i + N) % N];
   let d = `M${n(pts[0][0])},${n(pts[0][1])}`;
   for (let i = 0; i < N; i++) {
@@ -116,7 +118,7 @@ function shapeD(pts, smooth) {
 /* the shape flattened to a polygon (for hit tests, areas and checks) */
 function shapePoly(pts, smooth) {
   if (!smooth || pts.length < 3) return pts.map((p) => p.slice());
-  if (smooth === 'corners') return cornerCurve(pts).flatMap(([p, a, b, q, line]) => (line ? [p.slice()] : [0, 1, 2, 3, 4, 5, 6, 7].map((s) => { const t = s / 8, u = 1 - t; return [0, 1].map((k) => u * u * u * p[k] + 3 * u * u * t * a[k] + 3 * u * t * t * b[k] + t * t * t * q[k]); })));
+  if (Array.isArray(smooth)) return cornerCurve(pts, smooth).flatMap(([p, a, b, q, line]) => (line ? [p.slice()] : [0, 1, 2, 3, 4, 5, 6, 7].map((s) => { const t = s / 8, u = 1 - t; return [0, 1].map((k) => u * u * u * p[k] + 3 * u * u * t * a[k] + 3 * u * t * t * b[k] + t * t * t * q[k]); })));
   const N = pts.length, P = (i) => pts[(i + N) % N], out = [];
   for (let i = 0; i < N; i++) {
     const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
@@ -756,7 +758,7 @@ function fencePosts(pts, gap) {
   return posts.concat(pts);
 }
 /* planting positions on a jittered hex grid, split between the plants in drifts (natural groups, not confetti) */
-function bedSpots(mix, insideF, bb, rng) {
+function bedSpots(mix, insideF, bb, rng, free) {
   const spc = mix.reduce((a, m) => a + (m.sp.spc || 1.5) * m.w, 0) || 1.5;
   const inside = insideF(spc * 0.4), pts = [];
   for (let y = bb[1] + spc / 2, row = 0; y < bb[3]; y += spc * 0.87, row++) {
@@ -765,7 +767,7 @@ function bedSpots(mix, insideF, bb, rng) {
       if (inside(px, py)) pts.push([px, py]);
     }
   }
-  if (!pts.length && mix.length) pts.push([(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2]);   // a big plant in a small bed: one in the middle
+  if (!pts.length && mix.length && !free) pts.push([(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2]);   // a big plant in a small bed: one in the middle
   if (mix.length > 1) {
     const s1 = rng() * 6, s2 = rng() * 6, s3 = rng() * 6, f = 0.9 / Math.max(3, Math.sqrt((bb[2] - bb[0]) * (bb[3] - bb[1])) / 3);
     const val = pts.map((p, i) => [Math.sin(p[0] * f * 3 + s1) + Math.sin(p[1] * f * 2.6 + s2) + 0.6 * Math.sin((p[0] - p[1]) * f * 1.7 + s3) + p[0] * 0.02, i]).sort((a, c) => a[0] - c[0]);
@@ -785,20 +787,21 @@ function edgeOver(d, edge, o, ring, seed, smooth) {
   const P = (stroke, w) => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round"/>`;
   return edge === 'steel' ? P(INK, n(o.u * 2.2)) : P(INK, 0.8) + P(o.color ? '#F4F1EA' : '#fff', 0.55);
 }
-/* a planted bed of any outline d (local coords; `ring` is the same outline as points), with an optional raised edge */
-function plantedBed(d, insideF, bb, mix, o, rng, it, ring) {
+/* a planted bed of any outline d (local coords; `ring` is the same outline as points), with an optional raised edge. free: insideF leaves
+ * out what stands in the bed already */
+function plantedBed(d, insideF, bb, mix, o, rng, it, ring, free) {
   const edge = it.edge, rows = bedRowsOn(it);
-  return edgeUnder(ring, edge, o) + (rows && mix.length ? bedRowsDraw(d, insideF, bb, mix, o, rng) : plantedBedInner(d, insideF, bb, mix, o, rng, it.drift && mix.length > 0)) + edgeOver(d, edge, o, ring, it.id, it.smooth);
+  return edgeUnder(ring, edge, o) + (rows && mix.length ? bedRowsDraw(d, insideF, bb, mix, o, rng) : plantedBedInner(d, insideF, bb, mix, o, rng, it.drift && mix.length > 0, free)) + edgeOver(d, edge, o, ring, it.id, it.smooth);
 }
 /* drift: plants only, in the mulch of the bed they stand in */
-function plantedBedInner(d, insideF, bb, mix, o, rng, drift) {
-  const carpet = mix.length === 1 && mix[0].sp.t === 'groundcover';
+function plantedBedInner(d, insideF, bb, mix, o, rng, drift, free) {
+  const carpet = !free && mix.length === 1 && mix[0].sp.t === 'groundcover';
   if (!o.render) {
     const tint = o.color ? (mix.length ? T[mix[0].sp.t].tint : T.bedShape.tint) : '#fff';
     let s = `<path d="${d}" fill="${tint}" fill-opacity="${o.color ? 0.55 : 1}" stroke="${INK}" stroke-width="${n(o.u * 1.2)}"/>`;
     if (!mix.length) return s + `<path d="${d}" fill="url(#dd-dots)"/>`;
     if (carpet) return s + `<path d="${d}" fill="url(#dd-hatch)"/>`;
-    const { spc, pts } = bedSpots(mix, insideF, bb, rng);
+    const { spc, pts } = bedSpots(mix, insideF, bb, rng, free);
     return s + pts.map(([x, y, sp]) => (sp.t === 'annual' ? `<circle cx="${n(x)}" cy="${n(y)}" r="${n(Math.max(0.08, o.u * 0.7))}" fill="${INK}"/>`
       : sp.t === 'groundcover' ? `<path d="M${n(x - spc * 0.25)},${n(y)}h${n(spc * 0.5)}M${n(x)},${n(y - spc * 0.25)}v${n(spc * 0.5)}" stroke="${INK}" stroke-width="${n(o.u * 0.6)}"/>`
       : `<circle cx="${n(x)}" cy="${n(y)}" r="${n((sp.spc || spc) * 0.32)}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 0.6)}"/>`)).join('');
@@ -806,14 +809,14 @@ function plantedBedInner(d, insideF, bb, mix, o, rng, drift) {
   if (carpet) { const sp = bedPlantNow(mix[0].sp, o) || mix[0].sp; return groundMat(d, insideF, bb, sp, o, rng); }
   const s = drift ? `<path d="${d}" fill="#000" fill-opacity="0"/>` : `<path d="${d}" fill="none" stroke="#1A120A" stroke-opacity="0.22" stroke-width="0.4" stroke-linejoin="round"/><path d="${d}" fill="url(#ld-mulch)" stroke="#2A1C12" stroke-opacity="0.8" stroke-width="${n(o.u * 0.7)}"/>` + unrepeat('mulch', d, bb, o, 'm' + seedOf(d));
   if (!mix.length) return s;
-  const { spc, pts } = bedSpots(mix, insideF, bb, rng);
+  const { spc, pts } = bedSpots(mix, insideF, bb, rng, free);
   return s + drawPlants(pts.map(([x, y, sp]) => [x, y, sp, bedR(sp, sp.spc || spc)]), rng, o);
 }
 /* ------------------------------------------------------------------ crops in rows
  * A bed of vegetables is planted in rows, not drifts. Each crop in the mix takes a band of the bed in proportion to
  * its share, with rows at its own row spacing running the long way of the bed. Closely sown crops (carrots, beans)
  * are drawn as a solid row; spaced crops (tomatoes, squash) as single plants. */
-const bedRowsOn = (it) => (it.rows !== undefined ? !!it.rows : (() => { const m = bedMix(it); return m.length > 0 && m.every((x) => x.sp.v); })());
+const bedRowsOn = (it) => !it.drift && (it.rows !== undefined ? !!it.rows : (() => { const m = bedMix(it); return m.length > 0 && m.every((x) => x.sp.v); })());
 function bedRowPlan(mix, insideF, bb) {
   const W = bb[2] - bb[0], H = bb[3] - bb[1], alongX = W >= H, len = alongX ? W : H, across = alongX ? H : W, inside = insideF(0.12);
   const at = (a, t) => (alongX ? [bb[0] + t, bb[1] + a] : [bb[0] + a, bb[1] + t]);
@@ -829,17 +832,16 @@ function bedRowPlan(mix, insideF, bb) {
         if (ok && start === null) start = t;
         if ((!ok || t + 0.25 > len) && start !== null) { if (t - start > 0.4) runs.push([start, ok ? Math.min(t, len) : t - 0.25]); start = null; }
       }
-      rows.push({ a, sp: m.sp, step, runs });
+      rows.push({ a, sp: m.sp, m, step, runs });
     }
     a0 += band;
   }
   return { rows, at };
 }
-/* how many plants of each kind stand in a bed planted in rows: every row that is drawn, at the crop's own spacing */
-function rowCounts(it) {
-  const G = bedGround(it), out = new Map();
-  for (const r of bedRowPlan(bedMix(it), G.insideF, G.bb).rows) for (const [t0, t1] of r.runs) out.set(r.sp.id, (out.get(r.sp.id) || 0) + Math.max(1, Math.round((t1 - t0) / (r.sp.spc || 1.5))));
-  return out;
+/* how many plants stand in a bed planted in rows, for each entry of its mix: every row that is drawn, at the crop's own spacing */
+function rowCounts(it, items) {
+  const G = freeGround(it, bedGround(it), items), mix = bedMix(it), rows = bedRowPlan(mix, G.insideF, G.bb).rows;
+  return mix.map((m) => rows.filter((r) => r.m === m).reduce((sum, r) => sum + r.runs.reduce((s, [t0, t1]) => s + Math.max(1, Math.round((t1 - t0) / (r.sp.spc || 1.5))), 0), 0));
 }
 function bedRowsDraw(d, insideF, bb, mix, o, rng) {
   const { rows, at } = bedRowPlan(mix, insideF, bb);
@@ -915,6 +917,34 @@ function bedGround(it) {
   const rx = it.w / 2, ry = it.h / 2, oval = bedForm(it) === 'oval';
   return { insideF: (pad) => (oval ? (x, y) => (x / Math.max(0.1, rx - pad)) ** 2 + (y / Math.max(0.1, ry - pad)) ** 2 < 1 : (x, y) => Math.abs(x) < rx - pad && Math.abs(y) < ry - pad), bb: [-rx, -ry, rx, ry] };
 }
+/* the plantings, shrubs and trees standing in a drawn bed; items: everything on the plan. Empty unless plantings of their own
+ * (drifts) lie in it, as in a starter layout: only then do the plants belong to the bed */
+function standsIn(bed, items) {
+  if (bed.type !== 'bedShape' || bed.drift || !items) return [];
+  const P = shapePoly(bed.pts, bed.smooth), b = bbOf(P), isIn = (q) => q[0] > b[0] && q[0] < b[2] && q[1] > b[1] && q[1] < b[3] && inPoly(q, P);
+  const on = items.filter((i) => {
+    const t = T[i.type];
+    if (i === bed || i.id === bed.id || i.ex || i.bg || i.gone || t.note || t.sys || t.layer === 'diagram' || t.kind === 'line' || t.kind === 'text' || (i.type === 'bedShape' && !i.drift) || i.type === 'building' || i.type === 'lawnShape' || i.type === 'ground') return false;
+    return i.pts ? i.pts.filter(isIn).length > i.pts.length / 2 : isIn([i.x, i.y]);
+  });
+  return on.some((i) => i.drift) ? on : [];
+}
+/* where the bed's own plants go when plantings, shrubs and trees stand in it: only the ground they leave free */
+function freeGround(it, G, items) {
+  if (!bedMix(it).length) return G;
+  const on = standsIn(it, items).filter((i) => !i.hidden && (T[i.type].plant || i.drift || i.type === 'paveShape'));
+  if (!on.length) return G;
+  const holes = on.map((i) => { if (i.pts) { const P = shapePoly(i.pts, i.smooth); return { P, b: bbOf(P) }; } return { c: [i.x, i.y], r: T[i.type].tree ? 1 : i.r * 0.85 }; });
+  const taken = (x, y) => holes.some((h) => (h.c ? dist(h.c, [x, y]) < h.r : x > h.b[0] && x < h.b[2] && y > h.b[1] && y < h.b[3] && inPoly([x, y], h.P)));
+  return { bb: G.bb, free: true, insideF: (pad) => { const f = G.insideF(pad); return (x, y) => f(x, y) && !taken(x, y); } };
+}
+/* how many of each plant of its mix a bed holds beside the plantings in it (as many as are drawn); null when nothing stands in it */
+function freeCounts(it, items) {
+  const G = freeGround(it, bedGround(it), items);
+  if (!G.free) return null;
+  const mix = bedMix(it), pts = bedSpots(mix, G.insideF, G.bb, rngFor(it.id), true).pts;
+  return mix.map((m) => pts.filter((p) => p[2] === m.sp).length);
+}
 function bedRender(it, o, rng) {
   const G = bedGround(it);
   return plantedBed(bedPathD(it), G.insideF, G.bb, bedMix(it), o, rng, it, bedRing(it));
@@ -945,8 +975,8 @@ function shapeRender(it, o, rng) {
     return `<path d="${d}" fill="${finishFill(f, o)}" stroke="#5F574C" stroke-width="${n(o.u * 1.2)}"/>` + unrepeat(f, d, bbOf(shapePoly(it.pts, it.smooth)), o, it.id);
   }
   // planting bed
-  const G = bedGround(it);
-  return plantedBed(d, G.insideF, G.bb, bedMix(it), o, rng, it, shapePoly(it.pts, it.smooth));
+  const G = freeGround(it, bedGround(it), o.items);
+  return plantedBed(d, G.insideF, G.bb, bedMix(it), o, rng, it, shapePoly(it.pts, it.smooth), G.free);
 }
 const bbOf = (q) => { const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
 const rectD = (w, h, r) => (r ? RR(-w / 2, -h / 2, w, h, r) : `M${n(-w / 2)},${n(-h / 2)}h${n(w)}v${n(h)}h${n(-w)}Z`);
@@ -1727,7 +1757,7 @@ function itemLabel(it, o) {
   if (o.tags && tagSp.length && tagSp[0].t !== 'turf') {
     const code = tagSp.map((q) => PLANT_CODE[q.id]).join(' · ');
     let x, y;
-    if (t.kind === 'circle') { x = it.x + it.r * 0.62; y = it.y + it.r * 0.62; } else [x, y] = itemCenter(it);
+    if (t.kind === 'circle') { x = it.x + it.r * 0.62; y = it.y + it.r * 0.62; } else [x, y] = heartOf(it);
     const fs = 1.15, w = code.length * fs * 0.62 + 0.7;
     s += `<g><rect x="${n(x - w / 2)}" y="${n(y - fs * 0.62)}" width="${n(w)}" height="${n(fs * 1.24)}" rx="0.25" fill="#fff" stroke="${INK}" stroke-width="0.08"/>` +
       `<text x="${n(x)}" y="${n(y)}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="${fs}" fill="${INK}">${code}</text></g>`;
@@ -1739,7 +1769,7 @@ function itemLabel(it, o) {
   } else if (it.label) {
     const fs = 1.45;
     let x, y;
-    if (t.kind === 'circle') { x = it.x; y = it.y + it.r + fs * 0.9; } else if (t.kind === 'line') { [x, y] = itemCenter(it); y -= (it.width || 0) / 2 + fs * 1.1; } else { [x, y] = itemCenter(it); if (o.tags && sp) y -= fs * 1.4; }
+    if (t.kind === 'circle') { x = it.x; y = it.y + it.r + fs * 0.9; } else if (t.kind === 'line') { [x, y] = itemCenter(it); y -= (it.width || 0) / 2 + fs * 1.1; } else { [x, y] = heartOf(it); if (o.tags && sp) y -= fs * 1.4; }
     s += `<text x="${n(x)}" y="${n(y)}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="${fs}" letter-spacing="0.05em" fill="${INK}" paint-order="stroke" stroke="#fff" stroke-width="${n(fs * 0.3)}" stroke-linejoin="round">${esc(it.label)}</text>`;
   }
   return s;

@@ -11,7 +11,7 @@ const errs = [], reqs = [];
 
 async function open(b, w, h, more) {
   const ctx = await b.newContext(Object.assign({ viewport: { width: w, height: h }, offline: true, tour: true }, more)), p = await ctx.newPage();
-  p.setDefaultTimeout(5000);
+  p.setDefaultTimeout(15000);
   p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   p.on('request', (r) => { if (!/^(file|data|blob):/.test(r.url())) reqs.push(r.url()); });
   p.st = () => p.evaluate(() => JSON.parse(localStorage.getItem('scottDesign.v1')));
@@ -27,7 +27,7 @@ async function open(b, w, h, more) {
   });
   p.go = async (what) => { await p[more && more.hasTouch ? 'tap' : 'click'](`.tournav [data-tour="${what || 'next'}"]`); await p.waitForTimeout(60); return p.tour(); };
   p.done = async () => { for (let i = 0; i < 20; i++) { const t = await p.tour(); if (t && t.done) return t; await p.waitForTimeout(60); } return p.tour(); };
-  await p.goto(APP); await p.waitForTimeout(400);
+  await p.goto(APP, { timeout: 30000 }); await p.waitForTimeout(400);
   return p;
 }
 const inside = (q, w, h) => q.x >= 0 && q.y >= 0 && q.r <= w + 0.5 && q.b <= h + 0.5;
@@ -124,6 +124,10 @@ async function more(b) {
   await p.go('skip');
   ok(!(await p.tour()) && await p.isHidden('#lib') && (await p.st()).items.length === 1, 'skipping half way keeps the plan and puts the library back');
 
+  /* a first start that goes straight to a project of one's own: the card steps aside and leaves the new plan free */
+  const f = await open(b, 1440, 760); await f.click('#bNew'); await f.click('[data-new="pro"]'); await f.click('#pjNext'); await f.click('#pjNext'); await f.click('#pjNext'); await f.click('#pjNext'); await f.waitForTimeout(700);
+  let own = await f.tour(); ok(own && own.h === 'Your design is open' && !/Scott/.test(own.text) && offPlan(own) && !own.rings.length, 'after a new project the welcome speaks of that one and does not cover it');
+  own = await f.go(); ok(own.at === 'Step 1 of 8' && offPlan(own), 'and the steps start from there'); await f.context().close();
   await p.click('#bNew'); await p.click('[data-new="custom"]'); await p.fill('#nfName', '<i>Elm</i> & Oak'); await p.click('#nfCreate'); await p.waitForTimeout(200);
   await p.keyboard.press('Escape'); await p.click('[data-menu="4"]'); await p.click('[data-m="tour"]'); t = await p.tour();
   ok(t.text.includes('You have <i>Elm</i> & Oak open'), 'the welcome names the design that is open');

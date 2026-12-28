@@ -47,6 +47,10 @@ const FILE = 'file://' + path.resolve(__dirname, '../dist/verdant-studio.html');
     }
     ok(seen, at + 'all four rows of panel tabs stay on screen');
     ok(open, at + 'a click on any tab shows its panel from the top');
+    await p.evaluate(() => { document.querySelector('[data-pane="pCheck"]').click(); document.getElementById('bCheck').click(); }); await p.waitForTimeout(60);
+    ok(await p.evaluate(() => { const r = document.querySelector('#issues').firstElementChild.getBoundingClientRect(), d = document.querySelector('aside.dock').getBoundingClientRect(), n = document.getElementById('issues').getBoundingClientRect(); return r.top >= d.top && r.top + Math.min(24, r.height) <= d.bottom + 1 && n.height > 0; }), at + 'the result of the design check comes into view');
+    await p.evaluate(() => { document.getElementById('libList').scrollTop = 500; const t = [...document.querySelectorAll('[data-libtab]')].find((x) => x.getAttribute('aria-selected') !== 'true'); t.click(); });
+    ok(await p.evaluate(() => document.getElementById('libList').scrollTop) === 0, at + 'another library tab starts at its top');
     if (h !== 720) return p.context().close();
     // the outline and the lines of a selection do not catch the click: grab a tree at its center, where the line to its handle starts, and a fence right on its line
     const pt = (x, y) => p.evaluate(([x, y]) => { const m = document.getElementById('plan').getScreenCTM(); return [m.a * x + m.e, m.d * y + m.f]; }, [x, y]), item = (id) => p.evaluate((id) => JSON.parse(localStorage.getItem('scottDesign.v1')).items.find((i) => i.id === id), id);

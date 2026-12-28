@@ -55,6 +55,10 @@ const FILE = 'file://' + path.resolve(__dirname, '../dist/verdant-studio.html');
   const rb = await newest(ids);
   ok(rb && rb.type === 'annual' && rb.w === 8 && rb.h === 4 && rb.edge === 'wood' && rb.rows === true && rb.mix.length === 3 && rb.mix[0].sp === 'soly', 'raised bed 4 × 8 placed with tomatoes, peppers and basil in rows');
   ok(await p.isChecked('#props [data-f="rows"]'), 'Properties shows Plant in rows ticked');
+  // the same crop twice in one bed: two bands on the plan, each counted once in the schedule
+  const qty = async (cn) => { await p.click('[data-pane="pSched"]'); await p.waitForTimeout(120); const t = await p.evaluate((n) => { const r = [...document.querySelectorAll('#sched tr')].find((x) => x.children[1] && x.children[1].textContent.startsWith(n)); return r ? +(r.querySelector('td.n').firstChild.textContent.replace(/[^\d]/g, '')) : 0; }, cn); await p.click('[data-pane="pProps"]'); return t; };
+  const bell = await qty('Bell pepper'); await p.selectOption('#props [data-mix="2"]', 'caan'); await p.waitForTimeout(200); const twice = await qty('Bell pepper');
+  ok(bell > 1 && twice === 2 * bell, `peppers in two bands of a bed count twice, not four times (${bell} → ${twice})`); await p.selectOption('#props [data-mix="2"]', 'ocba'); await p.waitForTimeout(200);
   // the bed tool is plain again afterwards
   ids = (await items()).map((i) => i.id);
   await p.keyboard.press('Escape'); await p.click('#rail [data-tool="annual"]'); await click(20, 26);

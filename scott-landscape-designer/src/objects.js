@@ -994,7 +994,7 @@ let madeId = 0, madeBox = null, madeTimer = 0;
 function madeFrame(it) {
   if (!it.pts) return { x: 0, y: 0, w: it.w || it.r * 2, h: it.h || it.r * 2, more: '' };
   const P = shapePoly(it.pts, it.smooth), b = bbOf(P), x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2;
-  return { x, y, w: b[2] - b[0], h: b[3] - b[1], pts: P.map((p) => [p[0] - x, p[1] - y]), more: it.pts.map((p) => `${n(p[0] - x)},${n(p[1] - y)}`).join(' ') + (it.smooth ? 's' : '') };
+  return { x, y, w: b[2] - b[0], h: b[3] - b[1], pts: P.map((p) => [p[0] - x, p[1] - y]), more: it.pts.map((p) => `${n(p[0] - x)},${n(p[1] - y)}`).join(' ') + (it.smooth ? 's' + (it.smooth === true ? '' : it.smooth) : '') };
 }
 /* five versions of each thing, picked by the item's id, so a row of chairs is not one chair stamped five times. The seed leaves out the size: nothing reshuffles while a handle is dragged */
 const madeSeed = (it, o) => it.type + (o.icon ? 0 : Math.floor(rngFor(it.id + 'v')() * 5));
@@ -1165,8 +1165,8 @@ function bandPieces(pts, hw, closed, lenFn, sharp) {
       s += lens[i] * k;
       for (const q of [s0, ...cum.filter((c, j) => j && j < m && c > s0 + 0.05 && c < s1 - 0.05), s1]) { const c = cutAt(q); A.push([c.c[0] - c.v[0] * hw, c.c[1] - c.v[1] * hw]); B.unshift([c.c[0] + c.v[0] * hw, c.c[1] + c.v[1] * hw]); }
       let poly = wound(A.concat(B));
-      if (e0) { const t = mit(a0, u(0)); poly = clipped(poly, P[a0], [-t[0], -t[1]]); }
-      if (e1) poly = clipped(poly, P[a1], mit(a1, u(m - 1)));
+      if (e0 && s0 < hw * 3) { const t = mit(a0, u(0)); poly = clipped(poly, P[a0], [-t[0], -t[1]]); }   // only the pieces beside a corner are cut to its miter: on a curve that line would hit others too
+      if (e1 && s1 > L - hw * 3) poly = clipped(poly, P[a1], mit(a1, u(m - 1)));
       if (poly.length < 3) continue;
       const mid = cutAt((clamp(s0, 0, L) + clamp(s1, 0, L)) / 2);
       out.push({ poly, c: mid.c, v: mid.v, u: [mid.v[1], -mid.v[0]], len: s1 - s0, i });

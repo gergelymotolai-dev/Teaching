@@ -158,7 +158,7 @@ const view = { cx: 41, cy: 58, k: 6, site: false, util: false, grid: false, diag
 let hist = [], hIdx = -1, commitTimer = null, pendingLabel = 'Edit';
 let checkRun = false;
 let draft = null, hover = null, measure = null, marquee = null, snapMark = null, snapPond = false, snapGuide = [], stateRev = 0;
-let clip = [], pasteN = 0;
+let clip = [], clipN = 0, pasteN = 0;   // clipN: how many of them were selected; the rest stands in a copied bed
 const toolPreset = { wall: { style: 'seat', height: 1.5, width: 1.5 } };
 const bedFormPref = { perennial: 'oval', annual: 'oval', groundcover: 'round' };
 const drawSmooth = { bedShape: true, lawnShape: true, paveShape: false, wall: false, lights: false, pondShape: true, stream: true };
@@ -174,7 +174,7 @@ const DRIVE_POLY = (() => {   // the driveway with its flare to the street, as d
 })();
 const keepOut = () => (isScott() ? [HOUSE, GARAGE, DRIVE_POLY, [[0, 107], [82, 107], [82, 110.5], [0, 110.5]]] : []);
 const turfClipDefs = () => `<clipPath id="turfClip"><path clip-rule="evenodd" d="M-600,-600H900V900H-600Z${keepOut().map((p) => ptsD(p) + 'Z').join('')}"/></clipPath>`;
-const drawOpts = (extra) => Object.assign({ u: 0.125, render: view.style === 'render', color: view.style !== 'bw', tags: view.tags, seeTrees: view.seeTrees, water: waterItems(), gates: state.items.filter((i) => i.type === 'gate' && !i.hidden), turfClip: isScott(), season: view.style === 'render' ? view.season : '', grow: view.grow, night: view.night && view.style === 'render', turfShadow: isScott() && view.style === 'render' && !view.floor && !view.sun ? `${ptsD(HOUSE)}Z${ptsD(GARAGE)}Z` : '' }, extra || {});
+const drawOpts = (extra) => Object.assign({ u: 0.125, items: state.items, render: view.style === 'render', color: view.style !== 'bw', tags: view.tags, seeTrees: view.seeTrees, water: waterItems(), gates: state.items.filter((i) => i.type === 'gate' && !i.hidden), turfClip: isScott(), season: view.style === 'render' ? view.season : '', grow: view.grow, night: view.night && view.style === 'render', turfShadow: isScott() && view.style === 'render' && !view.floor && !view.sun ? `${ptsD(HOUSE)}Z${ptsD(GARAGE)}Z` : '' }, extra || {});
 
 /* ------------------------------------------------------------------ history */
 /* An imported site photo can be half a megabyte of text. Undo keeps up to 100 snapshots, so each snapshot holds
@@ -262,6 +262,8 @@ function saveView() {
 }
 
 /* ------------------------------------------------------------------ validation */
+/* is this text one of the names in a table? (every object also has names of its own, like `constructor`) */
+const inTable = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
 function numOr(v, min, max, def) {
   const x = typeof v === 'number' ? v : parseFloat(v);
   if (!Number.isFinite(x)) { if (def === undefined) throw new Error('bad number'); return def; }
@@ -291,7 +293,7 @@ function cleanState(raw) {
     if (SCALES.includes(+r.scale)) st.site.scale = +r.scale;
     cleanSite(st.site, r);
     const im = r.img;
-    if (im && typeof im === 'object' && typeof im.src === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(im.src) && im.src.length < 6e6) {
+    if (im && typeof im === 'object' && typeof im.src === 'string' && im.src.length < 6e6 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(im.src)) {
       try { st.site.img = { src: im.src, x: numOr(im.x, -2000, 4000), y: numOr(im.y, -2000, 4000), w: numOr(im.w, 1, 6000), h: numOr(im.h, 1, 6000), op: numOr(im.op, 0.05, 1, 0.6) }; } catch (e) { /* drop a broken image */ }
     }
     if (!Array.isArray(raw.wants)) st.wants = [];
@@ -316,7 +318,11 @@ function cleanState(raw) {
         it.pts = r.pts.map((p) => { if (!Array.isArray(p)) throw 0; return [numOr(p[0], -FAR, 2 * FAR), numOr(p[1], -FAR, 2 * FAR)]; });
         if (r.type === 'path') it.width = numOr(r.width, 1, 30, 4);
         if (r.type === 'stream') { it.width = numOr(r.width, 1, 20, 3); it.smooth = r.smooth === undefined ? true : !!r.smooth; }
-        if (t.kind === 'shape') it.smooth = r.smooth === undefined ? !!t.d.smooth : r.smooth === 'corners' ? 'corners' : !!r.smooth;
+        if (t.kind === 'shape') {
+          const sharp = (v) => (v === 'corners' ? cornersOf(it.pts) : Array.isArray(v) ? [...new Set(v.filter((i) => Number.isInteger(i) && i >= 0 && i < it.pts.length))].sort((a, b) => a - b) : null), was = sharp(r.curve);
+          it.smooth = r.smooth === undefined ? !!t.d.smooth : sharp(r.smooth) || !!r.smooth;
+          if (was && !it.smooth) it.curve = was;
+        }
       } else {
         it.x = numOr(r.x, -FAR, 2 * FAR); it.y = numOr(r.y, -FAR, 2 * FAR);
         if (t.kind === 'circle') it.r = numOr(r.r, 0.25, 60, t.d.r);
@@ -330,7 +336,7 @@ function cleanState(raw) {
     if (typeof r.nm === 'string' && r.nm) it.nm = r.nm.slice(0, 40);
     if (r.ex === true || (r.ex === false && r.type === 'building')) it.ex = r.ex;
     if (r.drift === true && r.type === 'bedShape') it.drift = true;
-    if (typeof r.sl === 'string' && STARTERS[r.sl]) it.sl = r.sl;
+    if (inTable(STARTERS, r.sl)) it.sl = r.sl;
     if (r.type === 'patio' || r.type === 'paveShape') it.finish = FINISHES[r.finish] ? r.finish : t.d.finish;
     if (r.type === 'ground') it.finish = GROUNDS[r.finish] ? r.finish : 'mulch';
     if (r.bg === true && (r.type === 'ground' || r.type === 'lawnShape') && !st.items.some((i) => i.bg)) it.bg = true;
@@ -360,12 +366,12 @@ function cleanState(raw) {
     if (Number.isFinite(+r.op) && +r.op >= 0.1 && +r.op < 1) it.op = Math.round(+r.op * 100) / 100;
     if (r.locked) it.locked = true;
     if (r.hidden) it.hidden = true;
-    if (r.gone === true && r.hidden && isOld(it)) it.gone = true;
+    if (st.site && r.gone === true && r.hidden && (it.ex === true || (it.type === 'building' && it.ex !== false))) it.gone = true;
     proClean(it, r);
     st.items.push(it);
   });
   if (!(raw.version >= 3)) st.items = st.items.map((it, i) => [it, i]).sort((a, b) => (T[a[0].type].band - T[b[0].type].band) || (a[1] - b[1])).map(([it]) => it);
-  if (BEFORE_GROUND[raw.before]) st.before = raw.before;
+  if (inTable(BEFORE_GROUND, raw.before)) st.before = raw.before;
   proCleanState(st, raw);
   return st;
 }
@@ -390,7 +396,7 @@ css.textContent = `
 .dlg .btnrow{margin-top:12px}
 .dlg .warn{background:#3A3320;border:1px solid #8A7428;color:#F5E3A3;padding:8px 10px;border-radius:3px}
 .dlg .err{background:#3D2320;border:1px solid #8E4338;color:#F6C2B9;padding:8px 10px;border-radius:3px}
-.dlg .fmt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.dlg .fmt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.dlg .fmt.four{grid-template-columns:repeat(4,minmax(0,1fr))}
 .dlg .fmt .btn{flex-direction:column;justify-content:center;min-height:60px;text-align:center;font-size:13px}
 .dlg .fmt .btn small{font-weight:400;color:var(--muted);font-size:12px}
 .dlg .fmt .btn.gold small{color:#3D3300}
@@ -420,7 +426,7 @@ css.textContent = `
 .dlg .exgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 .dlg .exgrid .preview img{max-height:48vh}
 .dlg [aria-invalid="true"]{border-color:#E0705F !important;box-shadow:0 0 0 1px #E0705F}
-@media (max-width:640px){.dlg .exgrid{grid-template-columns:1fr}.dlg .fmt{grid-template-columns:1fr 1fr}}
+@media (max-width:640px){.dlg .exgrid{grid-template-columns:1fr}.dlg .fmt.four{grid-template-columns:1fr 1fr}}
 .shapeseg button{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;white-space:nowrap}
 .shapeseg svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #optCtx{display:flex;align-items:center;gap:8px;flex:none}
@@ -447,7 +453,7 @@ css.textContent = `
 .want .iconbtn{width:22px;height:22px}
 .want .iconbtn svg{width:13px;height:13px}
 .wedit{flex:1;min-width:0;height:28px;padding:3px 7px;border:1px solid var(--line-2);border-radius:2px;background:var(--well);color:var(--text)}
-@media (max-width:560px){.dlg .fmt{grid-template-columns:1fr}.dlg .keys{grid-template-columns:1fr}}
+@media (max-width:560px){.dlg .fmt,.dlg .fmt.four{grid-template-columns:1fr}.dlg .keys{grid-template-columns:1fr}}
 `;
 document.head.appendChild(css);
 
@@ -954,7 +960,7 @@ function nameOf(it) {
 function areaOf(it) {
   const t = T[it.type];
   if (t.kind === 'shape') return polyArea(shapePoly(it.pts, it.smooth));
-  if (t.kind === 'box') return isBedType(it.type) ? bedArea(it) : it.type === 'bubble' ? Math.PI * it.w * it.h / 4 : it.w * it.h;
+  if (t.kind === 'box') return it.type === 'bubble' || (isScott() && (it.type === 'perennial' || it.type === 'annual')) ? Math.PI * it.w * it.h / 4 : isBedType(it.type) && !isScott() ? bedArea(it) : it.w * it.h;   // the Scott lab keeps the way it always counted, so classes stay comparable
   if (it.type === 'path') return polyLen(it.pts) * it.width;
   if (it.type === 'stream') return polyLen(it.smooth ? wallLine(it) : it.pts) * it.width;
   return 0;
@@ -1127,11 +1133,11 @@ function pickPlant(id) {
   const sp = PLANT_BY_ID[id];
   if (!sp) return;
   libSp = id;
-  const type = bedTypeFor(sp, false);
+  const type = bedTypeFor(sp, false), one = single(), bed = one && isBedType(one.type), takes = one && !one.locked && spCats(one.type).includes(sp.t) && (bed || one.sp !== id);
   curSp[type] = id;
-  if (sel.length) select(null);
+  if (sel.length && !takes) select(null);   // a selected item that can take this plant stays selected: the card offers to swap or add it
   renderLib(); renderRail(); setTool(type); closeDrawer();
-  toast(T[type].kind === 'shape' ? `Click around the plan to draw a bed of ${sp.cn}` : `Click the plan to plant ${sp.cn}${T[type].stay ? '. Keep clicking for more; Esc when done.' : '.'}`);
+  toast((T[type].kind === 'shape' ? `Click around the plan to draw a bed of ${sp.cn}` : `Click the plan to plant ${sp.cn}`) + (takes ? bed ? ', or add it to the selected bed: see its card.' : ', or swap the selected plant for it: see its card.' : T[type].kind === 'shape' ? '' : T[type].stay ? '. Keep clicking for more; Esc when done.' : '.'));
 }
 function addToBed(bed, sp) {
   const mix = mixOf(bed);
@@ -1210,18 +1216,19 @@ $('libList').addEventListener('click', (e) => {
   const b = e.target.closest('[data-sp]');
   if (b) pickPlant(b.dataset.sp);
 });
+let libTimer = 0;
 function renderLibInfo(id) { const sp = PLANT_BY_ID[id || libShown || libSp]; $('libInfo').innerHTML = sp ? speciesInfo(sp) : ''; }
 let libShown = null;
-$('libList').addEventListener('mouseover', (e) => { const b = e.target.closest('[data-sp]'); if (b && !libDrag && b.dataset.sp !== libShown) { libShown = b.dataset.sp; renderLibInfo(libShown); } });
-/* the card keeps the last plant pointed at, so its buttons can be reached */
+/* the card shows the plant the pointer rests on, and keeps it: passing over others on the way to its buttons changes nothing */
+$('libList').addEventListener('mouseover', (e) => { const b = e.target.closest('[data-sp]'); clearTimeout(libTimer); if (b && !libDrag && b.dataset.sp !== libShown) libTimer = setTimeout(() => { libShown = b.dataset.sp; renderLibInfo(libShown); }, 150); });
+$('libList').addEventListener('mouseleave', () => clearTimeout(libTimer));
 $('libAddPlant').addEventListener('click', () => showPlantForm());
 $('libInfo').addEventListener('click', (e) => {
   const act = e.target.closest('[data-lib-act]');
   if (act) {
     const sp = PLANT_BY_ID[act.dataset.id], one = single();
     if (act.dataset.libAct === 'plant') pickPlant(sp.id);
-    if (act.dataset.libAct === 'swap' && one) { libSp = sp.id; swapPlant(one, sp); renderLib(); }
-    if (act.dataset.libAct === 'bed' && one) { libSp = sp.id; addToBed(one, sp); renderLib(); }
+    if (act.dataset.libAct !== 'plant' && one) { libSp = sp.id; if (tool !== 'select') setTool('select'); (act.dataset.libAct === 'bed' ? addToBed : swapPlant)(one, sp); renderLib(); }
     return;
   }
   const ed = e.target.closest('[data-cp-edit]'), del = e.target.closest('[data-cp-del]');
@@ -1295,9 +1302,11 @@ function renderProps() {
     const mix = bedMix(it);
     const opts = (sel0) => plantOptions(cats, sel0), inRows = bedRowsOn(it);
     h += `<div class="fieldlabel" style="margin-bottom:4px">Plants in this bed</div>`;
-    h += mix.map((m, i) => `<div class="mixrow"><span class="chip">${plantThumb(m.sp)}</span><select data-mix="${i}" aria-label="Plant ${i + 1}"${dis}>${opts(m.sp.id)}</select>${mix.length > 1 ? `<input type="number" data-mixw="${i}" value="${Math.round(m.w * 100)}" min="1" max="100" aria-label="Share of the bed in percent"${dis}><span class="muted">%</span>` : ''}<button type="button" class="iconbtn" data-mixdel="${i}" aria-label="Remove ${esc(m.sp.cn)} from the bed"${dis || (mix.length === 1 && it.type !== 'bedShape') ? ' disabled style="visibility:hidden"' : ''}><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`).join('');
-    if (it.drift) h += '<p class="muted" style="margin-bottom:6px">A drift: plants only, in the mulch of the bed under them.</p>';
-    if (!mix.length) h += '<p class="muted" style="margin-bottom:6px">Mulch only. Add plants, or place trees and shrubs on top of it.</p>';
+    h += mix.map((m, i) => `<div class="mixrow"><span class="chip">${plantThumb(m.sp)}</span><select data-mix="${i}" aria-label="Plant ${i + 1}"${dis}>${opts(m.sp.id)}</select>${mix.length > 1 ? `<input type="number" data-mixw="${i}" value="${Math.round(m.w * 100)}" min="1" max="100" aria-label="Share of the bed in percent"${dis}><span class="muted">%</span>` : ''}<button type="button" class="iconbtn" data-mixdel="${i}" aria-label="Remove ${esc(m.sp.cn)} from the bed"${dis || (mix.length === 1 && (it.type !== 'bedShape' || it.drift)) ? ' disabled style="visibility:hidden"' : ''}><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`).join('');
+    const on = standsIn(it, state.items), room = on.length && mix.length ? freeCounts(it, state.items) : null;
+    if (it.drift) h += `<p class="muted" style="margin-bottom:6px">Plants only, in the mulch of the bed under them.</p>${bedUnder(it) ? '<div class="btnrow" style="margin-bottom:6px"><button type="button" class="btn" data-act="bedunder">Select the bed under it</button></div>' : ''}`;
+    if (on.length) h += `<p class="muted" style="margin-bottom:6px">Everything planted in this bed goes along when you move, copy or delete it. Click a plant on the plan to change just that one.${room ? (room.some((q) => q) ? '' : ' There is no open mulch left between them for the plants above.') : ' Plants you add here fill the open mulch between them.'}</p>`;
+    else if (!mix.length) h += '<p class="muted" style="margin-bottom:6px">Mulch only. Add plants, or place trees and shrubs on top of it.</p>';
     h += `<div class="btnrow" style="margin-bottom:6px"><button type="button" class="btn" data-act="mixadd"${dis}>+ Add a plant to this bed</button></div>`;
     if (!it.drift) h += `<label class="check" style="margin-bottom:6px"><input type="checkbox" data-f="rows" ${inRows ? 'checked' : ''}${dis}> Plant in rows (vegetable garden)</label>`;
     h += `<p class="muted" style="margin-bottom:10px">${inRows ? 'Rows run the long way of the bed, each crop at its own row spacing. ' : mix.length > 1 ? 'Plants are set out in natural drifts by their share. ' : ''}Tip: drag a plant from the library onto this bed to add it.</p>`;
@@ -1421,7 +1430,7 @@ $('props').addEventListener('change', (e) => {
     renderPlan(); renderProps(); commit('Change plant'); return;
   }
   if (f === 'rows') { it.rows = e.target.checked; renderItems([it.id]); renderProps(); renderOptCtx(); commit(it.rows ? 'Plant in rows' : 'Plant in drifts'); return; }
-  if (f === 'smooth') { it.smooth = e.target.checked; renderItems([it.id]); renderProps(); commit(it.smooth ? 'Smooth edge' : 'Straight edge'); return; }
+  if (f === 'smooth') { setSmooth(it, e.target.checked); renderItems([it.id]); renderProps(); commit(it.smooth ? 'Smooth edge' : 'Straight edge'); return; }
   if (f === 'zone') { it.zone = ZONES[v] ? v : 'private'; renderItems([it.id]); commit('Change zone'); return; }
   if (f === 'finish') { it.finish = v; renderItems([it.id]); commit('Change surface'); return; }
   if (f === 'form') { it.form = v; renderItems([it.id]); commit('Change bed shape'); return; }
@@ -1450,7 +1459,7 @@ $('props').addEventListener('click', (e) => {
   if (al) { align(al.dataset.align); return; }
   const a = e.target.closest('[data-act]');
   if (!a) return;
-  ({ dup: duplicate, del: removeSel, front: () => reorder(2), fwd: () => reorder(1), bwd: () => reorder(-1), back: () => reorder(-2), lock: toggleLock, mixadd: mixAdd, freeform: makeFreeform, unbg: () => { const b = single(); if (!b || !b.bg) return; delete b.bg; renderPlan(); renderProps(); renderOverlay(); commit('Make background a shape'); toast('Drag the corner points to reshape it'); } })[a.dataset.act]();
+  ({ dup: duplicate, del: removeSel, front: () => reorder(2), fwd: () => reorder(1), bwd: () => reorder(-1), back: () => reorder(-2), lock: toggleLock, mixadd: mixAdd, bedunder: () => { const b = single() && bedUnder(single()); if (b) select(b.id); }, freeform: makeFreeform, unbg: () => { const b = single(); if (!b || !b.bg) return; delete b.bg; renderPlan(); renderProps(); renderOverlay(); commit('Make background a shape'); toast('Drag the corner points to reshape it'); } })[a.dataset.act]();
 });
 
 /* ------------------------------------------------------------------ selection and edits */
@@ -1463,14 +1472,20 @@ function setSel(ids) {
 function markObjSel() { if (tabOpen('pObjects')) for (const r of $('objList').querySelectorAll('[data-obj]')) { const on = sel.includes(r.dataset.obj); if ((r.getAttribute('aria-selected') === 'true') !== on) r.setAttribute('aria-selected', on); } }
 const select = (id) => setSel(id ? [id] : []);
 const editable = () => selItems().filter((i) => !i.locked && !i.bg);
+/* What goes along with each item: a bed that has plantings in it, as the starter layouts make them, carries everything standing in it
+ * when it is moved, copied or deleted. The selection stays what was clicked. */
+function loads(items) { const has = new Set(items.map((i) => i.id)); return items.map((b) => standsIn(b, state.items).filter((i) => !i.locked && !has.has(i.id) && has.add(i.id))); }
+const withLoads = (items) => items.concat(...loads(items));
+const bedUnder = (drift) => state.items.slice().reverse().find((b) => !b.hidden && standsIn(b, [drift]).length);
 function removeSel() {
   const items = selItems().filter((i) => !i.locked);
   if (!items.length) { if (sel.length) toast('Unlock it first'); return; }
-  const ids = new Set(items.map((i) => i.id));
+  const load = [].concat(...loads(items)), more = load.filter((i) => !T[i.type].tree), trees = load.length - more.length, all = items.concat(more), one = items.length === 1 ? items[0] : null;
+  const ids = new Set(all.map((i) => i.id)), name = one && (one.drift ? nameOf(one) : T[one.type].name);
   state.items = state.items.filter((i) => !ids.has(i.id));
   sel = sel.filter((id) => !ids.has(id));
-  renderProps(); renderPlan(); commit(items.length > 1 ? `Delete ${items.length} items` : 'Delete ' + T[items[0].type].name.toLowerCase());
-  toast(items.length > 1 ? `${items.length} items deleted` : `${T[items[0].type].name} deleted`);
+  renderProps(); renderPlan(); commit(!one ? `Delete ${all.length} items` : 'Delete ' + (one.drift ? 'planting' : name.toLowerCase()));
+  toast((!one ? `${all.length} items deleted` : more.length ? 'Bed deleted with everything planted in it' : `${name} deleted`) + (trees ? `. The tree${trees > 1 ? 's stay' : ' stays'}.` : ''));
 }
 function moveItem(it, dx, dy) {
   if (it.pts) it.pts = it.pts.map((p) => [r1(p[0] + dx), r1(p[1] + dy)]);
@@ -1478,27 +1493,36 @@ function moveItem(it, dx, dy) {
 }
 function cloneItems(items, dx, dy) { const gmap = {}; return items.map((it) => { const c = clone(it); c.id = uid(); delete c.locked; delete c.bg; delete c.sl; if (c.grp) c.grp = gmap[c.grp] = gmap[c.grp] || uid(); moveItem(c, dx, dy); return c; }); }
 function duplicate() {
-  const items = selItems();
+  const items = selItems(), all = withLoads(items);
   if (!items.length) return;
-  const copies = cloneItems(items, 3, 3);
-  addCopies(copies, items);
-  sel = copies.map((c) => c.id);
+  const copies = cloneItems(all, 3, 3);
+  addCopies(copies, all);
+  sel = copies.slice(0, items.length).map((c) => c.id);
   renderProps(); renderPlan(); commit('Duplicate');
 }
 function copySel(cut) {
   const items = selItems();
   if (!items.length) return;
-  clip = clone(items); pasteN = 0;
-  if (cut) removeSel(); else toast(`Copied ${items.length} item${items.length > 1 ? 's' : ''}`);
+  const all = withLoads(items).filter((i, k) => !cut || k < items.length || !T[i.type].tree);   // a cut leaves the trees in a bed standing
+  clip = clone(all); clipN = items.length; pasteN = 0;
+  if (cut) removeSel(); else toast(items.length === 1 && all.length > 1 ? 'Bed copied with everything planted in it' : `Copied ${all.length} item${all.length > 1 ? 's' : ''}`);
 }
 function paste() {
   if (!clip.length) { toast('Nothing to paste'); return; }
   pasteN++;
   const copies = cloneItems(clip, 2 * pasteN, 2 * pasteN);
   addCopies(copies, clip.map((c) => byId(c.id)));
-  sel = copies.map((c) => c.id);
+  sel = copies.slice(0, clipN).map((c) => c.id);
   renderProps(); renderPlan(); commit('Paste');
 }
+/* curved or straight edges; false when they are so already. A curve that keeps some corners sharp comes back the same after straight */
+function setSmooth(it, on) {
+  if (!!it.smooth === on) return false;
+  if (on) { it.smooth = it.curve || true; delete it.curve; } else { if (Array.isArray(it.smooth)) it.curve = it.smooth; it.smooth = false; }
+  return true;
+}
+/* those corners go by point number: d = 1 after a point was put in at i, -1 after point i was taken out */
+function sharpShift(it, i, d) { for (const k of ['smooth', 'curve']) if (Array.isArray(it[k])) it[k] = it[k].filter((c) => d > 0 || c !== i).map((c) => (c >= i ? c + d : c)); }
 function selectAll() { setSel(state.items.filter((i) => !i.locked && !i.bg && !i.hidden && (layerOf(i) === 'design' ? view.design && proShown(i) : view.diagram)).map((i) => i.id)); }
 /* dir: 2 to front, 1 forward, -1 backward, -2 to back. Forward/backward step past the next item that overlaps it */
 function reorder(dir) {
@@ -1539,20 +1563,20 @@ function rotate90() {
 function align(mode) {
   const items = editable();
   if (items.length < 2) return;
-  const bs = items.map(bbox);
+  const bs = items.map(bbox), load = loads(items), move = (i, dx, dy) => [items[i]].concat(load[i]).forEach((it) => moveItem(it, dx, dy));
   const X1 = Math.min(...bs.map((b) => b.x1)), X2 = Math.max(...bs.map((b) => b.x2)), Y1 = Math.min(...bs.map((b) => b.y1)), Y2 = Math.max(...bs.map((b) => b.y2));
   if (mode === 'disth' || mode === 'distv') {
     if (items.length < 3) { toast('Select three or more to distribute'); return; }
     const ax = mode === 'disth' ? 0 : 1;
-    const order = items.map((it, i) => ({ it, c: ax ? (bs[i].y1 + bs[i].y2) / 2 : (bs[i].x1 + bs[i].x2) / 2 })).sort((a, b) => a.c - b.c);
+    const order = items.map((it, i) => ({ i, c: ax ? (bs[i].y1 + bs[i].y2) / 2 : (bs[i].x1 + bs[i].x2) / 2 })).sort((a, b) => a.c - b.c);
     const first = order[0].c, step = (order[order.length - 1].c - first) / (order.length - 1);
-    order.forEach((o, i) => { const d = first + step * i - o.c; moveItem(o.it, ax ? 0 : d, ax ? d : 0); });
+    order.forEach((o, i) => { const d = first + step * i - o.c; move(o.i, ax ? 0 : d, ax ? d : 0); });
   } else {
     items.forEach((it, i) => {
       const b = bs[i];
       const dx = { left: X1 - b.x1, right: X2 - b.x2, hcenter: (X1 + X2) / 2 - (b.x1 + b.x2) / 2 }[mode] || 0;
       const dy = { top: Y1 - b.y1, bottom: Y2 - b.y2, vmiddle: (Y1 + Y2) / 2 - (b.y1 + b.y2) / 2 }[mode] || 0;
-      moveItem(it, dx, dy);
+      move(i, dx, dy);
     });
   }
   renderPlan(); commit(ALIGN_NAMES[mode]);
@@ -1763,7 +1787,7 @@ svg.addEventListener('pointerdown', (e) => {
     if (hEl && one && !one.locked) {
       const h = hEl.getAttribute('data-h');
       if (h[0] === 'v' && e.altKey) { removeVertex(one, +h.slice(1)); return; }
-      if (h[0] === 'm') { const i = +h.slice(1); if (one.doors) doorsAfterAdd(one, i, 0.5); one.pts.splice(i + 1, 0, [r1(p[0]), r1(p[1])]); drag = { mode: 'handle', h: 'v' + (i + 1), moved: true, label: 'Add point' }; renderOverlay(); return; }
+      if (h[0] === 'm') { const i = +h.slice(1); if (one.doors) doorsAfterAdd(one, i, 0.5); one.pts.splice(i + 1, 0, [r1(p[0]), r1(p[1])]); sharpShift(one, i + 1, 1); drag = { mode: 'handle', h: 'v' + (i + 1), moved: true, label: 'Add point' }; renderOverlay(); return; }
       drag = { mode: 'handle', h, moved: false, label: { r: 'Resize', size: 'Resize', rot: 'Rotate' }[h] || (h[0] === 'd' ? 'Move door' : 'Move point') };
       return;
     }
@@ -1771,9 +1795,10 @@ svg.addEventListener('pointerdown', (e) => {
     if (it && !it.locked && !it.bg) {   // the yard background never moves: dragging over it works like empty paper, clicking it selects it
       if (e.shiftKey) { setSel(sel.includes(it.id) ? sel.filter((x) => x !== it.id && !(it.grp && (byId(x) || {}).grp === it.grp)) : sel.concat(it.id)); return; }
       if (!sel.includes(it.id)) select(it.id);
-      let moving = editable(), copied = false;
+      const own = editable().length;
+      let moving = withLoads(editable()), copied = false;
       if (e.altKey) {   // Alt-drag copies
-        const origs = moving; moving = cloneItems(origs, 0, 0); addCopies(moving, origs); sel = moving.map((c) => c.id); copied = true; renderPlan(); renderProps();
+        const origs = moving; moving = cloneItems(origs, 0, 0); addCopies(moving, origs); sel = moving.slice(0, own).map((c) => c.id); copied = true; renderPlan(); renderProps();
       }
       const a0 = moving[0] ? (moving[0].pts ? moving[0].pts[0] : [moving[0].x, moving[0].y]) : p;
       drag = { mode: 'move', start: p, orig: moving.map((m) => clone(m)), moved: false, copied, sx: e.clientX, sy: e.clientY, label: copied ? 'Copy' : 'Move', anchor: a0 };
@@ -1799,7 +1824,7 @@ svg.addEventListener('pointerdown', (e) => {
 function removeVertex(it, i) {
   const min = T[it.type].kind === 'shape' ? 3 : 2;
   if (it.pts.length <= min) { toast(`Needs at least ${min} points`); return; }
-  it.pts.splice(i, 1);
+  it.pts.splice(i, 1); sharpShift(it, i, -1);
   if (it.doors) doorsAfterCut(it, i);
   renderItems([it.id]); renderProps(); commit('Delete point');
 }
@@ -1910,7 +1935,7 @@ if (window.ResizeObserver) new ResizeObserver(() => { sizeCache = null; applyVie
 /* ------------------------------------------------------------------ menus (menu bar and right-click) */
 const ctx = $('ctx');
 function menuButtons(items) {
-  return items.map((m) => {
+  return items.filter((m) => !m.not || !m.not()).map((m) => {
     if (m === '-') return '<hr>';
     const en = m.en ? m.en() : true, ck = m.ck ? m.ck() : null;
     return `<button type="button" role="${ck === null ? 'menuitem' : 'menuitemcheckbox'}" data-m="${esc(m.id)}"${ck === null ? '' : ` aria-checked="${ck}"`}${en ? '' : ' disabled'}>${esc(m.l)}${m.k ? `<kbd>${m.k}</kbd>` : ''}</button>`;
@@ -1930,13 +1955,13 @@ const MENUS = [
   ['View', [mi('zin', 'Zoom in', () => zoomCenter(1.3), { k: 'Ctrl +' }), mi('zout', 'Zoom out', () => zoomCenter(1 / 1.3), { k: 'Ctrl −' }), mi('zfit', 'Fit plan', fit, { k: 'Ctrl+0' }), mi('z100', 'Actual print size', zoomActual, { k: 'Ctrl+1' }), '-',
     mi('srender', 'Rendered plan', () => setStyle('render'), { ck: () => view.style === 'render' }), mi('scolor', 'Color line drafting', () => setStyle('color'), { ck: () => view.style === 'color' }), mi('sbw', 'Black & white drafting', () => setStyle('bw'), { ck: () => view.style === 'bw' }), '-',
     mi('vgrid', '10 ft grid', () => toggleView('tGrid'), { ck: () => view.grid }), mi('vsite', 'Notes & labels', () => toggleView('tSite'), { ck: () => view.site }), mi('vutil', 'Utility lines', () => toggleView('tUtil'), { ck: () => view.util, en: isScott }), mi('vtags', 'Plant tags', () => toggleView('tTypes'), { ck: () => view.tags }), mi('vdiag', 'Functional diagram', () => toggleView('tDiagram'), { ck: () => view.diagram }),
-    mi('vnight', 'Night view (landscape lighting)', () => setViewMode('night', !view.night), { ck: () => view.night }), mi('vsun', 'Sun and shade study', () => { setViewMode('sun', !view.sun); if (view.sun) showTab('pLayers'); }, { ck: () => view.sun }), mi('vseason', 'Seasons and plant growth…', () => showTab('pLayers')), mi('vba', 'Before and after…', () => showCompare()),
+    mi('vnight', 'Night view (landscape lighting)', () => setViewMode('night', !view.night), { ck: () => view.night }), mi('vsun', 'Sun and shade study', () => { setViewMode('sun', !view.sun); if (view.sun) showTab('pLayers'); }, { ck: () => view.sun }), mi('vseason', 'Seasons and plant growth…', () => showTab('pLayers')), mi('vba', 'Before and after…', () => showCompare(), { not: isScott }),
     mi('vfloor', 'House floor plan detail', () => toggleView('tFloor'), { ck: () => view.floor, en: isScott }),
     mi('vsnap', 'Snap', () => { $('optSnap').checked = !view.snap; $('optSnap').dispatchEvent(new Event('change')); }, { ck: () => view.snap }), mi('vlib', 'Plant library', () => toggleLib(), { ck: () => view.lib })]],
   ['Arrange', [mi('front', 'Bring to front', () => reorder(2), { k: 'Ctrl+Shift+]', en: hasSel }), mi('fwd', 'Bring forward', () => reorder(1), { k: 'Ctrl+]', en: hasSel }),
     mi('bwd', 'Send backward', () => reorder(-1), { k: 'Ctrl+[', en: hasSel }), mi('back', 'Send to back', () => reorder(-2), { k: 'Ctrl+Shift+[', en: hasSel }), '-',
     ...Object.keys(ALIGN_NAMES).map((k) => mi('al-' + k, ALIGN_NAMES[k], () => align(k), { en: () => editable().length > (k.startsWith('dist') ? 2 : 1) })), '-',
-    mi('starter', 'Starter layout…', () => showStarters(), { en: () => !isScott() }), mi('fencelot', 'Fence the property line', () => fenceLot(), {}), mi('filllawn', 'Fill the yard with lawn', () => fillLawn(), {}), mi('yardbg', 'Yard background: grass, flower bed…', () => { toggleLib(true); setLibTab('build'); $('libList').scrollTop = 0; }, {}), '-',
+    mi('starter', 'Starter layout…', () => showStarters(), { not: isScott }), mi('fencelot', 'Fence the property line', () => fenceLot(), {}), mi('filllawn', 'Fill the yard with lawn', () => fillLawn(), {}), mi('yardbg', 'Yard background: grass, flower bed…', () => { toggleLib(true); setLibTab('build'); $('libList').scrollTop = 0; }, {}), '-',
     mi('repeat', 'Repeat in a row or grid…', () => repeatDialog(), { en: hasSel }), mi('fliph', 'Flip left to right', () => flipSel('h'), { en: hasSel }), mi('flipv', 'Flip top to bottom', () => flipSel('v'), { en: hasSel }),
     mi('group', 'Group', () => groupSel(true), { k: 'Ctrl+G', en: () => sel.length > 1 }), mi('ungroup', 'Ungroup', () => groupSel(false), { k: 'Ctrl+Shift+G', en: () => selItems().some((i) => i.grp) }), '-',
     mi('rot90', 'Rotate 90°', rotate90, { en: hasSel }), mi('lock', 'Lock / unlock', toggleLock, { k: 'Ctrl+L', en: hasSel })]],
@@ -1981,7 +2006,7 @@ svg.addEventListener('contextmenu', (e) => {
     const it = byId(iEl.getAttribute('data-id'));
     if (it && !sel.includes(it.id)) select(it.id);
     const s = single();
-    CTX_EXTRA.smooth = { id: 'smooth', l: 'Smooth curved edge', ck: () => !!(s && s.smooth), act: () => { const x = single(); if (x) { x.smooth = !x.smooth; renderItems([x.id]); renderProps(); commit(x.smooth ? 'Smooth edge' : 'Straight edge'); } } };
+    CTX_EXTRA.smooth = { id: 'smooth', l: 'Smooth curved edge', ck: () => !!(s && s.smooth), act: () => { const x = single(); if (x) { setSmooth(x, !x.smooth); renderItems([x.id]); renderProps(); commit(x.smooth ? 'Smooth edge' : 'Straight edge'); } } };
     CTX_EXTRA.hide = { id: 'hide', l: 'Hide', act: () => { selItems().forEach((i) => { i.hidden = true; }); setSel([]); renderPlan(); commit('Hide'); toast('Hidden. Show it again from the Objects tab.'); } };
     items = [MI.cut, MI.copy, MI.paste, MI.dup, MI.del, '-', MI.front, MI.fwd, MI.bwd, MI.back, '-', MI.rot90, MI.lock, CTX_EXTRA.hide];
     if (s && T[s.type].kind === 'shape') items.push('-', CTX_EXTRA.smooth);
@@ -2035,7 +2060,7 @@ document.addEventListener('keydown', (e) => {
   const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   if (arrows[e.key] && sel.length) {
     e.preventDefault();
-    const s = e.shiftKey ? 5 : (e.altKey ? 0.1 : 1), items = editable();
+    const s = e.shiftKey ? 5 : (e.altKey ? 0.1 : 1), items = withLoads(editable());
     items.forEach((it) => moveItem(it, arrows[e.key][0] * s, arrows[e.key][1] * s));
     renderItems(items.map((i) => i.id)); syncPropsValues(); commitSoon('Nudge'); starterStays(items);
     return;
@@ -2100,7 +2125,7 @@ function runCheck() {
   {
     const polSp = new Map();
     for (const it of state.items) { if (it.hidden || layerOf(it) !== 'design') continue; const list = isBedType(it.type) ? bedMix(it).map((m) => m.sp) : [spOf(it)]; for (const sp of list) if (sp && sp.pol && sp.bl) polSp.set(sp.id, sp); }
-    if (polSp.size >= 3) {
+    if ([...polSp.values()].filter((sp) => scott || !sp.v).length >= 3) {   // a few herbs among the vegetables are not a pollinator planting
       const ideas = { sp: 'wild blue indigo, foxglove beardtongue or redbud', su: 'coneflower, bee balm or milkweed', fa: 'goldenrod, New England aster or anise hyssop' };
       for (const [k, name] of Object.entries(SEASONS)) if (![...polSp.values()].some((sp) => sp.bl.split('/').includes(k))) issues.push({ tip: true, msg: `Pollinators: nothing in the design blooms in ${name}. Add ${ideas[k]} so bees and butterflies have food all season.` });
     }
@@ -2128,23 +2153,26 @@ function runCheck() {
     }
   }));
 }
-$('bCheck').addEventListener('click', () => { flush(); runCheck(); });
+$('bCheck').addEventListener('click', () => { flush(); runCheck(); revealPane('pCheck'); });
 
 /* ------------------------------------------------------------------ schedule and takeoff */
 /* the grass of a lawn that actually shows: its outline less the house, driveway and sidewalk, and less whatever
  * sits on top of it (beds, paving, decks, pools, ponds, buildings, other lawns). Counted on a fine grid. */
 const COVERS = (it) => { const t = T[it.type]; return !t.sys && !t.note && t.kind !== 'text' && t.kind !== 'circle' && it.type !== 'fence' && it.type !== 'gate' && it.type !== 'lights' && it.type !== 'trellis' && !(t.furn && !/^pool|hottub|sandbox|gpumpkin|hoophouse|sqfoot|keyhole|herbspiral|threesis|classroom|compost/.test(it.type)) && layerOf(it) === 'design'; };
-function lawnNet(it) {
+/* the part of a surface that shows, in square feet: its outline less the buildings of the lab's plan and whatever lies on top of it
+ * (over: which items count) */
+function lawnNet(it, over) {
   const poly = itemPoly(it), xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
   const x1 = Math.min(...xs), x2 = Math.max(...xs), y1 = Math.min(...ys), y2 = Math.max(...ys);
   const gross = areaOf(it), step = clamp(Math.sqrt(Math.max(1, (x2 - x1) * (y2 - y1))) / 90, 0.2, 1);
   const holes = keepOut().slice();
   const idx = state.items.indexOf(it);
-  const lines = [];
+  const lines = [], apart = (o) => { const b = bbox(o), w = (o.width || 0) / 2; return b.x1 - w > x2 || b.x2 + w < x1 || b.y1 - w > y2 || b.y2 + w < y1; };
   for (const o of state.items.slice(idx + 1)) {
-    if (o.hidden || !COVERS(o)) continue;
+    if (o.hidden || !(over || COVERS)(o) || apart(o)) continue;
     if (T[o.type].kind === 'line') { if (o.width) lines.push({ pts: o.smooth ? wallLine(o) : o.pts, w: o.width / 2 }); } else holes.push(itemPoly(o));
   }
+  if (!holes.length && !lines.length) return gross;
   const boxes = holes.map((h) => { const hx = h.map((p) => p[0]), hy = h.map((p) => p[1]); return [Math.min(...hx), Math.min(...hy), Math.max(...hx), Math.max(...hy)]; });
   let inside = 0, open = 0;
   for (let y = y1 + step / 2; y < y2; y += step) for (let x = x1 + step / 2; x < x2; x += step) {
@@ -2213,24 +2241,26 @@ function fillLawn() {
   toast(isScott() ? 'Lawn added under everything. It stays off the house, driveway and sidewalk; beds and patios sit on top.' : 'Lawn added under everything. Beds, patios and buildings sit on top of it.');
 }
 function takeoff() {
-  const plants = {}, mats = {};
+  const plants = {}, mats = {}, lab = isScott();   // the lab counts the way it always did, so classes stay comparable
   const addM = (key, name, type, qty, unit, extra) => { mats[key] = mats[key] || { key, name, type, qty: 0, unit, extra: 0 }; mats[key].qty += qty; mats[key].extra += extra || 0; };
   for (const it of state.items) {
     if (layerOf(it) !== 'design' || it.hidden || it.ex || T[it.type].note) continue;
-    const t = T[it.type], sp = spOf(it), a = it.type === 'lawn' || it.type === 'lawnShape' || it.type === 'ground' ? lawnNet(it) : areaOf(it);
+    const t = T[it.type], sp = spOf(it), a = it.type === 'lawn' || it.type === 'lawnShape' || it.type === 'ground' ? lawnNet(it) : !lab && ((it.type === 'bedShape' && !it.drift) || it.type === 'paveShape' || it.type === 'patio') ? lawnNet(it, (o) => COVERS(o) && !o.drift) : areaOf(it);
     if (isBedType(it.type)) {
-      const inRows = bedRowsOn(it) ? rowCounts(it) : null;
-      for (const m of bedMix(it)) {
+      const rows = bedRowsOn(it), fit = lab ? null : rows ? rowCounts(it, state.items) : freeCounts(it, state.items);
+      bedMix(it).forEach((m, i) => {
+        const qty = fit ? fit[i] : Math.max(1, Math.round(rows ? a * m.w / (Math.max(0.5, m.sp.row || m.sp.spc || 1.5) * (m.sp.spc || 1.5)) : a * m.w / ((m.sp.spc || 1.5) ** 2 * 0.866)));
+        if (!qty && !rows) return;   // no room for it between the plantings in the bed
         const row = plants[m.sp.id] = plants[m.sp.id] || { sp: m.sp, qty: 0, area: 0, approx: true };
-        row.area += a * m.w; row.qty += Math.max(1, inRows ? inRows.get(m.sp.id) || 0 : Math.round(a * m.w / ((m.sp.spc || 1.5) ** 2 * 0.866)));
-      }
+        row.area += a * m.w; row.qty += Math.max(1, qty);
+      });
     } else if (sp) {
       const row = plants[sp.id] = plants[sp.id] || { sp, qty: 0, area: 0, approx: false };
       if (t.kind === 'circle') row.qty += 1;
       else { row.area += a; if (sp.t !== 'turf') { row.qty += Math.max(1, Math.round(a / ((sp.spc || 1.5) ** 2 * 0.866))); row.approx = true; } }
     }
     if (isBedType(it.type) && EDGES[it.edge]) addM('edge-' + it.edge, EDGES[it.edge].replace('Raised: ', 'Raised bed wall, ').replace(' (flat)', ''), 'bedShape', bedPerimeter(it), 'lin ft');
-    if (isBedType(it.type) && !(it.drift && bedMix(it).length) && !bedRowsOn(it) && !(bedMix(it).length === 1 && bedMix(it)[0].sp.t === 'groundcover')) addM('mulch', 'Hardwood mulch, 3 in. deep', 'bedShape', a, 'sq ft', a * 0.25 / 27);
+    if (isBedType(it.type) && !it.drift && !bedRowsOn(it) && !(bedMix(it).length === 1 && bedMix(it)[0].sp.t === 'groundcover')) addM('mulch', 'Hardwood mulch, 3 in. deep', 'bedShape', a, 'sq ft', a * 0.25 / 27);
     if (it.type === 'patio' || it.type === 'paveShape') addM('pave-' + it.finish, `${FINISHES[it.finish] || 'Paving'} paving`, 'paveShape', a, 'sq ft');
     if (it.type === 'ground') {
       const g = GROUNDS[it.finish] || GROUNDS.mulch;
@@ -2351,7 +2381,7 @@ $('objList').addEventListener('click', (e) => {
   if (objNoClick) return;
   const lk = e.target.closest('[data-olock]'), hd = e.target.closest('[data-ohide]'), row = e.target.closest('[data-obj]');
   if (lk) { const it = byId(lk.dataset.olock); if (it.locked) delete it.locked; else it.locked = true; renderPlan(); renderObjects(); renderProps(); commit(it.locked ? 'Lock' : 'Unlock'); return; }
-  if (hd) { const it = byId(hd.dataset.ohide); if (it.gone) setGone([it], false); else if (it.hidden) delete it.hidden; else it.hidden = true; renderPlan(); renderObjects(); commit(it.hidden ? 'Hide' : 'Show'); return; }
+  if (hd) { const it = byId(hd.dataset.ohide); if (it.gone) setGone([it], false); else if (it.hidden) delete it.hidden; else it.hidden = true; renderPlan(); renderObjects(); renderProps(); commit(it.hidden ? 'Hide' : 'Show'); return; }
   if (row) {
     const id = row.dataset.obj;
     if (e.shiftKey) setSel(sel.includes(id) ? sel.filter((x) => x !== id) : sel.concat(id)); else select(id);
@@ -2485,6 +2515,8 @@ function openDialog(html) {
 }
 function closeDialog() { try { dlg.close(); } catch (e) { dlg.removeAttribute('open'); } }
 dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-close]')) closeDialog(); });
+/* a preview is as heavy as the plan and its parts have the plan's ids: it goes when its dialog is closed */
+dlg.addEventListener('close', () => { if (!dlg.open) dlg.querySelectorAll('.pjsheet').forEach((e) => { e.innerHTML = ''; }); });
 let toastTimer;
 /* a message has to be inside a window that covers the app, or the window covers the message */
 const toastBox = $('toast').parentElement;
@@ -2647,8 +2679,16 @@ function viewCaption() {
   if (view.night && view.style === 'render') out.push('Night lighting');
   return out.join(' · ');
 }
+/* a long plant list takes free paper from the plan's part of the sheet, and the plan moves up; the lab's sheet stays as it is */
+function scheduleRise(fr) {
+  if (isScott() || !view.design) return 0;
+  const { plants, mats } = takeoff(), need = Math.max(Math.ceil(plants.length / (plants.length > 9 ? 2 : 1)) * 15, mats.length * 19 - 8);
+  return clamp(need - 116, 0, Math.max(0, 1210 - fitRect().h * fr.s));
+}
 function sheetSVG() {
-  const fr = sheetFrame(), o = drawOpts({ u: 0.125 * PX / fr.s });
+  const fr = sheetFrame(), rise = scheduleRise(fr);
+  fr.oy -= rise / 2;
+  const o = drawOpts({ u: 0.125 * PX / fr.s });
   const SW = 1056, SH = 1632;
   const fontCss = ($('fontFaces') || {}).textContent || '';
   let s = `<svg xmlns="${NS}" width="${SW}" height="${SH}" viewBox="0 0 ${SW} ${SH}"><style>${fontCss}</style>${DEFS}<rect width="${SW}" height="${SH}" fill="#fff"/>`;
@@ -2659,7 +2699,7 @@ function sheetSVG() {
   s += planLayers(o) + '</g></g>';
   const cap = viewCaption();
   if (cap) s += `<text x="52" y="98" font-family="${FONT}" font-weight="600" font-size="12" letter-spacing="0.1em" fill="${view.night && view.style === 'render' ? '#fff' : GREEN}"${view.night && view.style === 'render' ? '' : ' paint-order="stroke" stroke="#fff" stroke-width="3" stroke-linejoin="round"'}>${esc(cap.toUpperCase())}</text>`;
-  s += sheetSchedule(1312) + titleBlock(1476, fr.scale);
+  s += sheetSchedule(1312 - rise) + titleBlock(1476, fr.scale);
   return withMade(s + '</svg>');
 }
 /* how wide a text comes out in the sheet's body font, so columns can make room for it; squeeze() narrows one that is too long */
@@ -2680,12 +2720,12 @@ function sheetSchedule(KY) {
   const avail = 1462 - (KY + 34);
   if (!plants.length) s += body(48, KY + 32, 'No plants placed yet.', 11, 'fill="#4A4A4A"');
   else {
-    const twoCol = plants.length > 9;
-    const perCol = twoCol ? Math.ceil(plants.length / 2) : plants.length;
+    const twoCol = plants.length > 9, three = !isScott() && avail / Math.ceil(plants.length / 2) < 9.5;   // no free paper left and very many plants: a third column takes the place of the botanical names
+    const perCol = twoCol ? Math.ceil(plants.length / (three ? 3 : 2)) : plants.length;
     const rh = Math.min(15, avail / perCol), fs = Math.min(10.5, rh * 0.72);
     const head = (x, y, str) => tx(x, y, str, 8.5, 'fill="#4A4A4A" letter-spacing="0.08em"');
     const nx = Math.max(twoCol ? 96 : 84, 42 + Math.max(...plants.map((r) => textWidth(fmtQty(r), fs, '700'))));   // the names start after the longest quantity
-    (twoCol ? [[48, 0], [356, 1]] : [[48, 0]]).forEach(([cx, ci]) => {
+    (three ? [[48, 0], [252, 1], [456, 2]] : twoCol ? [[48, 0], [356, 1]] : [[48, 0]]).forEach(([cx, ci]) => {
       const y0 = KY + 26;
       s += head(cx, y0, 'KEY') + head(cx + 34, y0, 'QTY') + head(cx + nx, y0, twoCol ? 'PLANT' : 'COMMON NAME');
       if (!twoCol) s += head(cx + 250, y0, 'BOTANICAL NAME') + head(cx + 470, y0, 'SIZE (W × H)') + head(cx + 555, y0, 'LIGHT');
@@ -2694,7 +2734,7 @@ function sheetSchedule(KY) {
         s += `<rect x="${cx}" y="${n(y - fs * 0.95)}" width="26" height="${n(fs * 1.3)}" rx="2" fill="#fff" stroke="${INK}" stroke-width="0.8"/>` + tx(cx + 13, y, PLANT_CODE[sp.id], fs * 0.92, `font-weight="600" text-anchor="middle" fill="${INK}"`);
         s += body(cx + 34, y, fmtQty(r), fs, `font-weight="700" fill="${INK}"`);
         if (twoCol) {
-          s += body(cx + nx, y, sp.cn, fs, `fill="${INK}"${squeeze(sp.cn, 194 - nx, fs)}`) + body(cx + 200, y, sp.bn, fs * 0.88, `font-style="italic" fill="#4A4A4A"${squeeze(sp.bn, 94, fs * 0.88, 'italic')}`);
+          s += body(cx + nx, y, sp.cn, fs, `fill="${INK}"${squeeze(sp.cn, 194 - nx, fs)}`) + (three ? '' : body(cx + 200, y, sp.bn, fs * 0.88, `font-style="italic" fill="#4A4A4A"${squeeze(sp.bn, 94, fs * 0.88, 'italic')}`));
         } else {
           s += body(cx + nx, y, sp.cn, fs, `fill="${INK}"${squeeze(sp.cn, 242 - nx, fs)}`) + body(cx + 250, y, sp.bn, fs, `font-style="italic" fill="${INK}"${squeeze(sp.bn, 210, fs, 'italic')}`);
           s += body(cx + 470, y, sp.t === 'turf' ? 'Lawn' : `${sp.w}′ × ${sp.h}′`, fs, `fill="${INK}"`) + body(cx + 555, y, sp.sun.split('/').map((x) => ({ F: 'Sun', P: 'Part', S: 'Shade' }[x])).join('/'), fs, `fill="${INK}"`);
@@ -2835,9 +2875,9 @@ function exportDialog(err) {
       <p class="muted">Prints at 1 in = ${sheetFrame().scale} ft on 11×17 with the plant schedule and material takeoff, in the plan style and layers you have on now.</p>
       ${open ? `<p class="warn">${open} client want${open > 1 ? 's are' : ' is'} not checked off yet.</p>` : ''}
     </div></div>
-    <div class="fmt"><button type="button" class="btn gold" data-fmt="pdf" autofocus>PDF<small>11×17 sheet</small></button>
+    <div class="fmt${own ? ' four' : ''}"><button type="button" class="btn gold" data-fmt="pdf" autofocus>PDF<small>11×17 sheet</small></button>
       <button type="button" class="btn" data-fmt="png">PNG image<small>3168×4896 px</small></button>
-      <button type="button" class="btn" id="exBa">Before and after<small>picture or 11×17 PDF</small></button>
+      ${own ? '<button type="button" class="btn" id="exBa">Before and after<small>picture or 11×17 PDF</small></button>' : ''}
       <button type="button" class="btn" data-fmt="json">Design file<small>.json to reopen later</small></button></div>
     <div class="btnrow"><button type="button" class="btn" data-close>Close</button></div>`);
   const refresh = () => { $('exPreview').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sheetSVG()); };
@@ -2865,7 +2905,7 @@ function exportDialog(err) {
   if ($('titleReset')) $('titleReset').addEventListener('click', () => { if (state.title) for (const k of ['project', 'client', 'company']) delete state.title[k]; commit('Reset title block'); exportDialog(); });
   const first = err && $('dlgBody').querySelector('[aria-invalid="true"]');
   if (first) first.focus(); else if (own && missing.length) $('dlgBody').querySelector(`[data-title="${missing[0]}"]`).focus();
-  $('exBa').addEventListener('click', () => showCompare());
+  if (own) $('exBa').addEventListener('click', () => showCompare());
   $('dlgBody').querySelectorAll('[data-fmt]').forEach((b) => b.addEventListener('click', () => {
     const need = own ? TITLE_FIELDS.filter(([k, , , req]) => req && !String(titleInfo()[k]).trim()).map(([, l]) => l.toLowerCase()) : [];
     if (need.length && b.dataset.fmt !== 'json') { exportDialog(`Fill in the ${need.join(', ').replace(/, ([^,]*)$/, ' and $1')} for the title block first.`); return; }
@@ -2946,7 +2986,8 @@ function showNew(err) {
   $('dlgBody').querySelector('[data-new="custom"]').addEventListener('click', (e) => { $('newForm').hidden = false; $('dlgBody').querySelectorAll('[data-new]').forEach((b) => b.classList.toggle('gold', b === e.currentTarget)); $('nfName').focus(); $('nfName').select(); });
   $('nfShapes').addEventListener('click', () => {
     const v = (id) => $(id).value, num = (id, d) => (parseFloat(v(id)) > 0 ? parseFloat(v(id)) : d), side = v('nfStreet') === 'left' || v('nfStreet') === 'right', w = num('nfW', 75), h = num('nfH', 120), house = $('nfHouse').checked;
-    showProject({ own: true, fields: { step: 1, kind: v('nfKind'), name: v('nfName') === 'My yard' ? '' : v('nfName'), client: v('nfClient'), lot: lotPlan({ k: 'rect', w: side ? h : w, d: side ? w : h }), street: v('nfStreet'), streetName: v('nfStreetName'), walk: $('nfWalk').checked, north: v('nfNorth'), hk: house ? 'rect' : 'none', house: housePlan({ k: 'rect', w: num('nfHW', 40), d: num('nfHD', 30) }), garage: 'none', fence: $('nfFence').checked ? 'all' : '', fstyle: v('nfFenceStyle'), file: ($('nfImg').files && $('nfImg').files[0]) || null } });
+    const own = (id, was) => (house && v(id) !== was && parseFloat(v(id)) >= 0 ? parseFloat(v(id)) : null), sx = own('nfHX', '15');   // where the house stands, if that was changed; the setup counts from the left seen from the street
+    showProject({ own: true, fields: { step: 1, kind: v('nfKind'), name: v('nfName') === 'My yard' ? '' : v('nfName'), client: v('nfClient'), lot: lotPlan({ k: 'rect', w: side ? h : w, d: side ? w : h }), street: v('nfStreet'), streetName: v('nfStreetName'), walk: $('nfWalk').checked, north: v('nfNorth'), hk: house ? 'rect' : 'none', house: housePlan({ k: 'rect', w: num('nfHW', 40), d: num('nfHD', 30) }), setback: own('nfHS', '25'), side: sx === null || !/top|right/.test(v('nfStreet')) ? sx : Math.max(0, (side ? h : w) - sx - num('nfHW', 40)), garage: 'none', fence: $('nfFence').checked ? 'all' : '', fstyle: v('nfFenceStyle'), file: ($('nfImg').files && $('nfImg').files[0]) || null } });
   });
   $('nfHouse').addEventListener('change', (e) => { $('nfHouseBox').hidden = !e.target.checked; });
   $('nfKind').addEventListener('change', (e) => { const b = BRIEFS[e.target.value]; $('nfKindNote').textContent = b.note; $('nfHouse').checked = e.target.value === 'home'; $('nfHouseBox').hidden = !$('nfHouse').checked; if (b.site && /^(My yard|.* garden)?$/.test($('nfName').value.trim())) $('nfName').value = b.site; });
@@ -3333,7 +3374,7 @@ $('optCtx').addEventListener('click', (e) => {
   if (b.dataset.setfence) { one.style = b.dataset.setfence; one.height = FENCE_HEIGHT[one.style]; Object.assign(lastFence, { style: one.style, height: one.height }); syncGates(); renderPlan(); renderProps(); commit('Change fence style'); return; }
   if (b.dataset.setform) { one.form = b.dataset.setform; renderItems([one.id]); renderProps(); commit('Change bed shape'); return; }
   if (b.dataset.freeform !== undefined) { makeFreeform(); return; }
-  if (b.dataset.setsmooth) { one.smooth = b.dataset.setsmooth === 'curved'; renderItems([one.id]); renderProps(); renderOptCtx(); commit(one.smooth ? 'Curved edges' : 'Straight edges'); }
+  if (b.dataset.setsmooth) { if (!setSmooth(one, b.dataset.setsmooth === 'curved')) return; renderItems([one.id]); renderProps(); renderOptCtx(); commit(one.smooth ? 'Curved edges' : 'Straight edges'); }
 });
 
 
@@ -3477,6 +3518,7 @@ function dropEntry(id, cx, cy) {
   toast(`${e.name} placed`);
 }
 function setLibTab(tab) {
+  if (tab !== libTab) $('libList').scrollTop = 0;   // each tab starts at its top
   libTab = tab;
   document.querySelectorAll('[data-libtab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.libtab === tab));
   $('libPlantTools').hidden = tab !== 'plants';

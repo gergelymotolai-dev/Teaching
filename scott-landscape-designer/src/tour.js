@@ -25,11 +25,13 @@ const changedSince = (key) => { const was = new Map(tour.at.items.map((i) => [i.
  * needs: something on the plan to try it with · lib: the step uses the library (on small screens it is closed otherwise) */
 const TOUR = [
   {
-    t: 'Welcome to Verdant Studio',
-    p: () => '<p>Eight short steps show you the main parts. The app keeps working while the tutorial is open, so try things on the plan as you go.</p>' +
+    /* a design opened or started while the welcome is up (tour.own): the card steps aside, to the panels, and leaves the plan free */
+    get t() { return tour && tour.own ? 'Your design is open' : 'Welcome to Verdant Studio'; },
+    p: () => tour.own ? '<p>Eight short steps show you the main parts, here on your own plan.</p><p>There is no hurry: the tutorial is always in the <b>Help</b> menu.</p>' : '<p>Eight short steps show you the main parts. The app keeps working while the tutorial is open, so try things on the plan as you go.</p>' +
       (isScott() && !state.items.length ? '<p>This plan is the <b>Scott Residence</b> lab. <b>New</b>, at the top, starts a professional project for a client, or your own yard or garden.</p>'
         : `<p>You have <b>${esc(projName())}</b> open. <b>New</b>, at the top, starts another design: the Scott lab, a professional project or your own yard.</p>`),
-    ring: () => [$('bNew')],
+    ring: () => (tour.own ? [] : [$('bNew')]),
+    get plan() { return !!(tour && tour.own); }, get side() { return tour && tour.own ? 'dock' : undefined; },
   },
   {
     t: 'Start with the ground',
@@ -193,6 +195,7 @@ function seenBox(el) {
 function tourTick() {
   if (!tour) return;
   const { i, card, box } = tour, s = TOUR[i], small = tourSmall();
+  if (i === 0 && state.pid !== tour.pid) { Object.assign(tour, { own: true, pid: state.pid, base: JSON.stringify(state.items), seen: '' }); tourFill(); }
   if (s.tri && !tour.did[i] && s.tri[1]()) { tour.did[i] = true; tourFill(); }
   else if (card.querySelector('[data-tour="tree"]') && state.items.some(canMove)) { tour.at.items = clone(state.items); tourFill(); }
   const parts = s.ring().filter(Boolean).map((a) => (Array.isArray(a) ? a : [a]));

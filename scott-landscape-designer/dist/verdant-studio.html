@@ -39,7 +39,7 @@ header.top h1 span{color:var(--muted);font-weight:500;margin-left:6px}
 .menubar>div{position:relative}
 .menubar>div>button{height:28px;padding:0 9px;border:0;border-radius:2px;background:transparent;color:var(--text);font-size:13px}
 .menubar>div>button:hover,.menubar>div>button[aria-expanded="true"]{background:var(--hover)}
-.menu{position:absolute;left:0;top:100%;z-index:40;min-width:230px;padding:4px 0;background:#262724;border:1px solid #4A4C46;border-radius:3px;box-shadow:0 12px 32px rgba(0,0,0,.55);display:none}
+.menu{position:absolute;left:0;top:100%;z-index:40;min-width:230px;padding:4px 0;background:#262724;border:1px solid #4A4C46;border-radius:3px;box-shadow:0 12px 32px rgba(0,0,0,.55);display:none;max-height:calc(100vh - 40px);overflow-y:auto}
 .menu.open{display:block}
 .menu button{display:flex;width:100%;align-items:center;gap:10px;padding:5px 14px 5px 26px;border:0;background:transparent;color:var(--text);font-size:13px;text-align:left;position:relative}
 .menu button:hover:not(:disabled),.menu button:focus-visible{background:#2F5E8A;outline:0}
@@ -445,7 +445,7 @@ dialog.wide{max-width:min(1080px,96vw);width:min(1080px,96vw)}
 .bahand svg{width:24px;height:24px;fill:none;stroke:var(--green);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .bahand:focus-visible{outline:0}.bahand:focus-visible span{outline:3px solid var(--gold);outline-offset:2px}
 .bapan{position:relative}
-.bapan summary{list-style:none;cursor:pointer}.bapan summary::-webkit-details-marker{display:none}
+.bapan summary{list-style:none;cursor:pointer}.bapan summary::-webkit-details-marker{display:none}.bapan summary span{overflow:hidden;text-overflow:ellipsis}
 .bapop{position:absolute;right:0;top:calc(100% + 6px);z-index:3;width:300px;padding:12px 14px;background:var(--chrome-2);border:1px solid var(--line-2);border-radius:3px;box-shadow:0 10px 28px rgba(0,0,0,.55)}
 .bapop .check{align-items:center;min-height:30px}.bapop .check input{margin:0}
 .bapop .check small{display:block;color:var(--muted);font-size:12px}
@@ -1288,17 +1288,19 @@ function pointAlong(pts, d) {
 }
 function ftIn(v) { const tot = Math.round(v * 12); return `${Math.floor(tot / 12)}'-${tot % 12}"`; }
 const ptsD = (pts) => 'M' + pts.map((p) => `${n(p[0])},${n(p[1])}`).join('L');
-/* `smooth: 'corners'`: a curve through the points that stays sharp wherever the outline turns by more than about 48 degrees,
- * for beds that sweep across a lawn and meet a wall or a walk squarely. One entry per side: [from, handle, handle, to, straight] */
-function cornerCurve(pts) {
-  const N = pts.length, U = pts.map((p, i) => { const q = pts[(i + 1) % N], L = dist(p, q) || 1e-6; return [(q[0] - p[0]) / L, (q[1] - p[1]) / L, L]; });
-  const dir = pts.map((p, i) => { const a = U[(i - 1 + N) % N], b = U[i]; if (a[0] * b[0] + a[1] * b[1] < 0.67) return null; const x = a[0] * a[2] + b[0] * b[2], y = a[1] * a[2] + b[1] * b[2], L = Math.hypot(x, y) || 1; return [x / L, y / L]; });
+/* `smooth` as a list of point numbers: a curve through the points that stays sharp at those, for beds that sweep across a lawn and
+ * meet a wall or a walk squarely. cornersOf() makes the list: wherever the outline turns by more than about 48 degrees. It is kept
+ * with the item, so a point pulled out of a curve stays part of the curve. One entry per side: [from, handle, handle, to, straight] */
+const cornersOf = (pts) => pts.map((p, i) => i).filter((i) => { const N = pts.length, p = pts[i], a = pts[(i - 1 + N) % N], b = pts[(i + 1) % N]; return ((p[0] - a[0]) * (b[0] - p[0]) + (p[1] - a[1]) * (b[1] - p[1])) / ((dist(a, p) * dist(p, b)) || 1e-6) < 0.67; });
+function cornerCurve(pts, sharp) {
+  const N = pts.length, U = pts.map((p, i) => { const q = pts[(i + 1) % N], L = dist(p, q) || 1e-6; return [(q[0] - p[0]) / L, (q[1] - p[1]) / L, L]; }), hard = new Set(sharp);
+  const dir = pts.map((p, i) => { const a = U[(i - 1 + N) % N], b = U[i]; if (hard.has(i)) return null; const x = a[0] * a[2] + b[0] * b[2], y = a[1] * a[2] + b[1] * b[2], L = Math.hypot(x, y) || 1; return [x / L, y / L]; });
   return pts.map((p, i) => { const j = (i + 1) % N, q = pts[j], h = U[i][2] / 3, s = dir[i] || U[i], e = dir[j] || U[i]; return [p, [p[0] + s[0] * h, p[1] + s[1] * h], [q[0] - e[0] * h, q[1] - e[1] * h], q, !dir[i] && !dir[j]]; });
 }
 /* closed outline: straight polygon or smooth Catmull-Rom curve through the points */
 function shapeD(pts, smooth) {
   if (!smooth || pts.length < 3) return ptsD(pts) + 'Z';
-  if (smooth === 'corners') return `M${n(pts[0][0])},${n(pts[0][1])}` + cornerCurve(pts).map(([, a, b, q, line]) => (line ? `L${n(q[0])},${n(q[1])}` : `C${n(a[0])},${n(a[1])} ${n(b[0])},${n(b[1])} ${n(q[0])},${n(q[1])}`)).join('') + 'Z';
+  if (Array.isArray(smooth)) return `M${n(pts[0][0])},${n(pts[0][1])}` + cornerCurve(pts, smooth).map(([, a, b, q, line]) => (line ? `L${n(q[0])},${n(q[1])}` : `C${n(a[0])},${n(a[1])} ${n(b[0])},${n(b[1])} ${n(q[0])},${n(q[1])}`)).join('') + 'Z';
   const N = pts.length, P = (i) => pts[(i + N) % N];
   let d = `M${n(pts[0][0])},${n(pts[0][1])}`;
   for (let i = 0; i < N; i++) {
@@ -1310,7 +1312,7 @@ function shapeD(pts, smooth) {
 /* the shape flattened to a polygon (for hit tests, areas and checks) */
 function shapePoly(pts, smooth) {
   if (!smooth || pts.length < 3) return pts.map((p) => p.slice());
-  if (smooth === 'corners') return cornerCurve(pts).flatMap(([p, a, b, q, line]) => (line ? [p.slice()] : [0, 1, 2, 3, 4, 5, 6, 7].map((s) => { const t = s / 8, u = 1 - t; return [0, 1].map((k) => u * u * u * p[k] + 3 * u * u * t * a[k] + 3 * u * t * t * b[k] + t * t * t * q[k]); })));
+  if (Array.isArray(smooth)) return cornerCurve(pts, smooth).flatMap(([p, a, b, q, line]) => (line ? [p.slice()] : [0, 1, 2, 3, 4, 5, 6, 7].map((s) => { const t = s / 8, u = 1 - t; return [0, 1].map((k) => u * u * u * p[k] + 3 * u * u * t * a[k] + 3 * u * t * t * b[k] + t * t * t * q[k]); })));
   const N = pts.length, P = (i) => pts[(i + N) % N], out = [];
   for (let i = 0; i < N; i++) {
     const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
@@ -1950,7 +1952,7 @@ function fencePosts(pts, gap) {
   return posts.concat(pts);
 }
 /* planting positions on a jittered hex grid, split between the plants in drifts (natural groups, not confetti) */
-function bedSpots(mix, insideF, bb, rng) {
+function bedSpots(mix, insideF, bb, rng, free) {
   const spc = mix.reduce((a, m) => a + (m.sp.spc || 1.5) * m.w, 0) || 1.5;
   const inside = insideF(spc * 0.4), pts = [];
   for (let y = bb[1] + spc / 2, row = 0; y < bb[3]; y += spc * 0.87, row++) {
@@ -1959,7 +1961,7 @@ function bedSpots(mix, insideF, bb, rng) {
       if (inside(px, py)) pts.push([px, py]);
     }
   }
-  if (!pts.length && mix.length) pts.push([(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2]);   // a big plant in a small bed: one in the middle
+  if (!pts.length && mix.length && !free) pts.push([(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2]);   // a big plant in a small bed: one in the middle
   if (mix.length > 1) {
     const s1 = rng() * 6, s2 = rng() * 6, s3 = rng() * 6, f = 0.9 / Math.max(3, Math.sqrt((bb[2] - bb[0]) * (bb[3] - bb[1])) / 3);
     const val = pts.map((p, i) => [Math.sin(p[0] * f * 3 + s1) + Math.sin(p[1] * f * 2.6 + s2) + 0.6 * Math.sin((p[0] - p[1]) * f * 1.7 + s3) + p[0] * 0.02, i]).sort((a, c) => a[0] - c[0]);
@@ -1979,20 +1981,21 @@ function edgeOver(d, edge, o, ring, seed, smooth) {
   const P = (stroke, w) => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round"/>`;
   return edge === 'steel' ? P(INK, n(o.u * 2.2)) : P(INK, 0.8) + P(o.color ? '#F4F1EA' : '#fff', 0.55);
 }
-/* a planted bed of any outline d (local coords; `ring` is the same outline as points), with an optional raised edge */
-function plantedBed(d, insideF, bb, mix, o, rng, it, ring) {
+/* a planted bed of any outline d (local coords; `ring` is the same outline as points), with an optional raised edge. free: insideF leaves
+ * out what stands in the bed already */
+function plantedBed(d, insideF, bb, mix, o, rng, it, ring, free) {
   const edge = it.edge, rows = bedRowsOn(it);
-  return edgeUnder(ring, edge, o) + (rows && mix.length ? bedRowsDraw(d, insideF, bb, mix, o, rng) : plantedBedInner(d, insideF, bb, mix, o, rng, it.drift && mix.length > 0)) + edgeOver(d, edge, o, ring, it.id, it.smooth);
+  return edgeUnder(ring, edge, o) + (rows && mix.length ? bedRowsDraw(d, insideF, bb, mix, o, rng) : plantedBedInner(d, insideF, bb, mix, o, rng, it.drift && mix.length > 0, free)) + edgeOver(d, edge, o, ring, it.id, it.smooth);
 }
 /* drift: plants only, in the mulch of the bed they stand in */
-function plantedBedInner(d, insideF, bb, mix, o, rng, drift) {
-  const carpet = mix.length === 1 && mix[0].sp.t === 'groundcover';
+function plantedBedInner(d, insideF, bb, mix, o, rng, drift, free) {
+  const carpet = !free && mix.length === 1 && mix[0].sp.t === 'groundcover';
   if (!o.render) {
     const tint = o.color ? (mix.length ? T[mix[0].sp.t].tint : T.bedShape.tint) : '#fff';
     let s = `<path d="${d}" fill="${tint}" fill-opacity="${o.color ? 0.55 : 1}" stroke="${INK}" stroke-width="${n(o.u * 1.2)}"/>`;
     if (!mix.length) return s + `<path d="${d}" fill="url(#dd-dots)"/>`;
     if (carpet) return s + `<path d="${d}" fill="url(#dd-hatch)"/>`;
-    const { spc, pts } = bedSpots(mix, insideF, bb, rng);
+    const { spc, pts } = bedSpots(mix, insideF, bb, rng, free);
     return s + pts.map(([x, y, sp]) => (sp.t === 'annual' ? `<circle cx="${n(x)}" cy="${n(y)}" r="${n(Math.max(0.08, o.u * 0.7))}" fill="${INK}"/>`
       : sp.t === 'groundcover' ? `<path d="M${n(x - spc * 0.25)},${n(y)}h${n(spc * 0.5)}M${n(x)},${n(y - spc * 0.25)}v${n(spc * 0.5)}" stroke="${INK}" stroke-width="${n(o.u * 0.6)}"/>`
       : `<circle cx="${n(x)}" cy="${n(y)}" r="${n((sp.spc || spc) * 0.32)}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 0.6)}"/>`)).join('');
@@ -2000,14 +2003,14 @@ function plantedBedInner(d, insideF, bb, mix, o, rng, drift) {
   if (carpet) { const sp = bedPlantNow(mix[0].sp, o) || mix[0].sp; return groundMat(d, insideF, bb, sp, o, rng); }
   const s = drift ? `<path d="${d}" fill="#000" fill-opacity="0"/>` : `<path d="${d}" fill="none" stroke="#1A120A" stroke-opacity="0.22" stroke-width="0.4" stroke-linejoin="round"/><path d="${d}" fill="url(#ld-mulch)" stroke="#2A1C12" stroke-opacity="0.8" stroke-width="${n(o.u * 0.7)}"/>` + unrepeat('mulch', d, bb, o, 'm' + seedOf(d));
   if (!mix.length) return s;
-  const { spc, pts } = bedSpots(mix, insideF, bb, rng);
+  const { spc, pts } = bedSpots(mix, insideF, bb, rng, free);
   return s + drawPlants(pts.map(([x, y, sp]) => [x, y, sp, bedR(sp, sp.spc || spc)]), rng, o);
 }
 /* ------------------------------------------------------------------ crops in rows
  * A bed of vegetables is planted in rows, not drifts. Each crop in the mix takes a band of the bed in proportion to
  * its share, with rows at its own row spacing running the long way of the bed. Closely sown crops (carrots, beans)
  * are drawn as a solid row; spaced crops (tomatoes, squash) as single plants. */
-const bedRowsOn = (it) => (it.rows !== undefined ? !!it.rows : (() => { const m = bedMix(it); return m.length > 0 && m.every((x) => x.sp.v); })());
+const bedRowsOn = (it) => !it.drift && (it.rows !== undefined ? !!it.rows : (() => { const m = bedMix(it); return m.length > 0 && m.every((x) => x.sp.v); })());
 function bedRowPlan(mix, insideF, bb) {
   const W = bb[2] - bb[0], H = bb[3] - bb[1], alongX = W >= H, len = alongX ? W : H, across = alongX ? H : W, inside = insideF(0.12);
   const at = (a, t) => (alongX ? [bb[0] + t, bb[1] + a] : [bb[0] + a, bb[1] + t]);
@@ -2023,17 +2026,16 @@ function bedRowPlan(mix, insideF, bb) {
         if (ok && start === null) start = t;
         if ((!ok || t + 0.25 > len) && start !== null) { if (t - start > 0.4) runs.push([start, ok ? Math.min(t, len) : t - 0.25]); start = null; }
       }
-      rows.push({ a, sp: m.sp, step, runs });
+      rows.push({ a, sp: m.sp, m, step, runs });
     }
     a0 += band;
   }
   return { rows, at };
 }
-/* how many plants of each kind stand in a bed planted in rows: every row that is drawn, at the crop's own spacing */
-function rowCounts(it) {
-  const G = bedGround(it), out = new Map();
-  for (const r of bedRowPlan(bedMix(it), G.insideF, G.bb).rows) for (const [t0, t1] of r.runs) out.set(r.sp.id, (out.get(r.sp.id) || 0) + Math.max(1, Math.round((t1 - t0) / (r.sp.spc || 1.5))));
-  return out;
+/* how many plants stand in a bed planted in rows, for each entry of its mix: every row that is drawn, at the crop's own spacing */
+function rowCounts(it, items) {
+  const G = freeGround(it, bedGround(it), items), mix = bedMix(it), rows = bedRowPlan(mix, G.insideF, G.bb).rows;
+  return mix.map((m) => rows.filter((r) => r.m === m).reduce((sum, r) => sum + r.runs.reduce((s, [t0, t1]) => s + Math.max(1, Math.round((t1 - t0) / (r.sp.spc || 1.5))), 0), 0));
 }
 function bedRowsDraw(d, insideF, bb, mix, o, rng) {
   const { rows, at } = bedRowPlan(mix, insideF, bb);
@@ -2109,6 +2111,34 @@ function bedGround(it) {
   const rx = it.w / 2, ry = it.h / 2, oval = bedForm(it) === 'oval';
   return { insideF: (pad) => (oval ? (x, y) => (x / Math.max(0.1, rx - pad)) ** 2 + (y / Math.max(0.1, ry - pad)) ** 2 < 1 : (x, y) => Math.abs(x) < rx - pad && Math.abs(y) < ry - pad), bb: [-rx, -ry, rx, ry] };
 }
+/* the plantings, shrubs and trees standing in a drawn bed; items: everything on the plan. Empty unless plantings of their own
+ * (drifts) lie in it, as in a starter layout: only then do the plants belong to the bed */
+function standsIn(bed, items) {
+  if (bed.type !== 'bedShape' || bed.drift || !items) return [];
+  const P = shapePoly(bed.pts, bed.smooth), b = bbOf(P), isIn = (q) => q[0] > b[0] && q[0] < b[2] && q[1] > b[1] && q[1] < b[3] && inPoly(q, P);
+  const on = items.filter((i) => {
+    const t = T[i.type];
+    if (i === bed || i.id === bed.id || i.ex || i.bg || i.gone || t.note || t.sys || t.layer === 'diagram' || t.kind === 'line' || t.kind === 'text' || (i.type === 'bedShape' && !i.drift) || i.type === 'building' || i.type === 'lawnShape' || i.type === 'ground') return false;
+    return i.pts ? i.pts.filter(isIn).length > i.pts.length / 2 : isIn([i.x, i.y]);
+  });
+  return on.some((i) => i.drift) ? on : [];
+}
+/* where the bed's own plants go when plantings, shrubs and trees stand in it: only the ground they leave free */
+function freeGround(it, G, items) {
+  if (!bedMix(it).length) return G;
+  const on = standsIn(it, items).filter((i) => !i.hidden && (T[i.type].plant || i.drift || i.type === 'paveShape'));
+  if (!on.length) return G;
+  const holes = on.map((i) => { if (i.pts) { const P = shapePoly(i.pts, i.smooth); return { P, b: bbOf(P) }; } return { c: [i.x, i.y], r: T[i.type].tree ? 1 : i.r * 0.85 }; });
+  const taken = (x, y) => holes.some((h) => (h.c ? dist(h.c, [x, y]) < h.r : x > h.b[0] && x < h.b[2] && y > h.b[1] && y < h.b[3] && inPoly([x, y], h.P)));
+  return { bb: G.bb, free: true, insideF: (pad) => { const f = G.insideF(pad); return (x, y) => f(x, y) && !taken(x, y); } };
+}
+/* how many of each plant of its mix a bed holds beside the plantings in it (as many as are drawn); null when nothing stands in it */
+function freeCounts(it, items) {
+  const G = freeGround(it, bedGround(it), items);
+  if (!G.free) return null;
+  const mix = bedMix(it), pts = bedSpots(mix, G.insideF, G.bb, rngFor(it.id), true).pts;
+  return mix.map((m) => pts.filter((p) => p[2] === m.sp).length);
+}
 function bedRender(it, o, rng) {
   const G = bedGround(it);
   return plantedBed(bedPathD(it), G.insideF, G.bb, bedMix(it), o, rng, it, bedRing(it));
@@ -2139,8 +2169,8 @@ function shapeRender(it, o, rng) {
     return `<path d="${d}" fill="${finishFill(f, o)}" stroke="#5F574C" stroke-width="${n(o.u * 1.2)}"/>` + unrepeat(f, d, bbOf(shapePoly(it.pts, it.smooth)), o, it.id);
   }
   // planting bed
-  const G = bedGround(it);
-  return plantedBed(d, G.insideF, G.bb, bedMix(it), o, rng, it, shapePoly(it.pts, it.smooth));
+  const G = freeGround(it, bedGround(it), o.items);
+  return plantedBed(d, G.insideF, G.bb, bedMix(it), o, rng, it, shapePoly(it.pts, it.smooth), G.free);
 }
 const bbOf = (q) => { const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
 const rectD = (w, h, r) => (r ? RR(-w / 2, -h / 2, w, h, r) : `M${n(-w / 2)},${n(-h / 2)}h${n(w)}v${n(h)}h${n(-w)}Z`);
@@ -2921,7 +2951,7 @@ function itemLabel(it, o) {
   if (o.tags && tagSp.length && tagSp[0].t !== 'turf') {
     const code = tagSp.map((q) => PLANT_CODE[q.id]).join(' · ');
     let x, y;
-    if (t.kind === 'circle') { x = it.x + it.r * 0.62; y = it.y + it.r * 0.62; } else [x, y] = itemCenter(it);
+    if (t.kind === 'circle') { x = it.x + it.r * 0.62; y = it.y + it.r * 0.62; } else [x, y] = heartOf(it);
     const fs = 1.15, w = code.length * fs * 0.62 + 0.7;
     s += `<g><rect x="${n(x - w / 2)}" y="${n(y - fs * 0.62)}" width="${n(w)}" height="${n(fs * 1.24)}" rx="0.25" fill="#fff" stroke="${INK}" stroke-width="0.08"/>` +
       `<text x="${n(x)}" y="${n(y)}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="${fs}" fill="${INK}">${code}</text></g>`;
@@ -2933,7 +2963,7 @@ function itemLabel(it, o) {
   } else if (it.label) {
     const fs = 1.45;
     let x, y;
-    if (t.kind === 'circle') { x = it.x; y = it.y + it.r + fs * 0.9; } else if (t.kind === 'line') { [x, y] = itemCenter(it); y -= (it.width || 0) / 2 + fs * 1.1; } else { [x, y] = itemCenter(it); if (o.tags && sp) y -= fs * 1.4; }
+    if (t.kind === 'circle') { x = it.x; y = it.y + it.r + fs * 0.9; } else if (t.kind === 'line') { [x, y] = itemCenter(it); y -= (it.width || 0) / 2 + fs * 1.1; } else { [x, y] = heartOf(it); if (o.tags && sp) y -= fs * 1.4; }
     s += `<text x="${n(x)}" y="${n(y)}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="${fs}" letter-spacing="0.05em" fill="${INK}" paint-order="stroke" stroke="#fff" stroke-width="${n(fs * 0.3)}" stroke-linejoin="round">${esc(it.label)}</text>`;
   }
   return s;
@@ -5271,7 +5301,7 @@ let madeId = 0, madeBox = null, madeTimer = 0;
 function madeFrame(it) {
   if (!it.pts) return { x: 0, y: 0, w: it.w || it.r * 2, h: it.h || it.r * 2, more: '' };
   const P = shapePoly(it.pts, it.smooth), b = bbOf(P), x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2;
-  return { x, y, w: b[2] - b[0], h: b[3] - b[1], pts: P.map((p) => [p[0] - x, p[1] - y]), more: it.pts.map((p) => `${n(p[0] - x)},${n(p[1] - y)}`).join(' ') + (it.smooth ? 's' : '') };
+  return { x, y, w: b[2] - b[0], h: b[3] - b[1], pts: P.map((p) => [p[0] - x, p[1] - y]), more: it.pts.map((p) => `${n(p[0] - x)},${n(p[1] - y)}`).join(' ') + (it.smooth ? 's' + (it.smooth === true ? '' : it.smooth) : '') };
 }
 /* five versions of each thing, picked by the item's id, so a row of chairs is not one chair stamped five times. The seed leaves out the size: nothing reshuffles while a handle is dragged */
 const madeSeed = (it, o) => it.type + (o.icon ? 0 : Math.floor(rngFor(it.id + 'v')() * 5));
@@ -5442,8 +5472,8 @@ function bandPieces(pts, hw, closed, lenFn, sharp) {
       s += lens[i] * k;
       for (const q of [s0, ...cum.filter((c, j) => j && j < m && c > s0 + 0.05 && c < s1 - 0.05), s1]) { const c = cutAt(q); A.push([c.c[0] - c.v[0] * hw, c.c[1] - c.v[1] * hw]); B.unshift([c.c[0] + c.v[0] * hw, c.c[1] + c.v[1] * hw]); }
       let poly = wound(A.concat(B));
-      if (e0) { const t = mit(a0, u(0)); poly = clipped(poly, P[a0], [-t[0], -t[1]]); }
-      if (e1) poly = clipped(poly, P[a1], mit(a1, u(m - 1)));
+      if (e0 && s0 < hw * 3) { const t = mit(a0, u(0)); poly = clipped(poly, P[a0], [-t[0], -t[1]]); }   // only the pieces beside a corner are cut to its miter: on a curve that line would hit others too
+      if (e1 && s1 > L - hw * 3) poly = clipped(poly, P[a1], mit(a1, u(m - 1)));
       if (poly.length < 3) continue;
       const mid = cutAt((clamp(s0, 0, L) + clamp(s1, 0, L)) / 2);
       out.push({ poly, c: mid.c, v: mid.v, u: [mid.v[1], -mid.v[0]], len: s1 - s0, i });
@@ -6024,7 +6054,7 @@ function renderViewModes() {
   const pick = (id, opts, cur) => `<select id="${id}">${Object.entries(opts).map(([k, l]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const chk = (id, on, label) => `<label class="check"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}> <span>${label}</span></label>`;
   let h = `<div class="fieldlabel">Presentation</div><div class="row2">${fld('Season', pick('vmSeason', SEASON_NAMES, view.season || ''))}${fld('Plant size', pick('vmGrow', { '': 'Mature', y5: 'At 5 years', p: 'At planting' }, view.grow || ''))}</div>` +
-    '<div class="btnrow" style="margin:0 0 6px"><button type="button" class="btn" id="vmBa">Before and after…</button></div>' +
+    (isScott() ? '' : '<div class="btnrow" style="margin:0 0 6px"><button type="button" class="btn" id="vmBa">Before and after…</button></div>') +
     chk('vmNight', view.night, 'Night view: see the landscape lighting') + chk('vmSun', view.sun, 'Sun and shade study');
   if (view.sun) {
     h += `<div class="sunbox">${fld('Day', pick('vmDay', Object.fromEntries(Object.entries(SUN_DAYS).map(([k, v]) => [k, v[0]])), view.sunDay))}${view.sunMap ? '' : `<div class="field"><label for="vmHr">Time of day: <b id="vmHrText">${hrText(view.sunHr)}</b></label><input type="range" id="vmHr" min="6" max="20" step="0.5" value="${view.sunHr}"></div><p class="muted" id="vmSunNote">${sunNote()}</p>`}` +
@@ -6138,7 +6168,7 @@ function renderCost() {
   h += `<tr class="grp"><td colspan="4">Totals</td></tr><tr><td colspan="3">Plants and materials</td><td class="n">${money(e.sub)}</td></tr>` + pct('labor', 'Installation labor, % of the above', e.labor) + pct('tax', 'Sales tax, %', e.tax) + pct('fee', 'Design fee, $', e.fee) +
     `<tr class="tot"><td colspan="3">Estimated total</td><td class="n">${money(e.total)}</td></tr></tbody></table>` +
     `<div class="btnrow" style="margin-top:8px"><button type="button" class="btn gold" data-cost="pdf">Proposal (PDF)</button><button type="button" class="btn" data-cost="csv">Spreadsheet (CSV)</button></div>` +
-    `<label class="check" style="margin:0 0 8px"><input type="checkbox" id="estBa"${e.E.ba ? ' checked' : ''}> Add a before and after page to the proposal</label>` +
+    (isScott() ? '' : `<label class="check" style="margin:0 0 8px"><input type="checkbox" id="estBa"${e.E.ba ? ' checked' : ''}> Add a before and after page to the proposal</label>`) +
     `<div class="btnrow"><button type="button" class="btn" data-cost="reset"${Object.keys(state.prices || {}).length ? '' : ' disabled'}>Reset to the starting prices</button></div>` +
     '<p class="muted" style="margin-top:8px">The starting prices are round planning numbers, not quotes. Type your own supplier\'s prices in the Each $ column; they are saved with the design.</p>';
   el.innerHTML = h;
@@ -6198,7 +6228,7 @@ function proposalPages() {
     first = false;
   }
   if (pages[pages.length - 1].rows.length > (pages[pages.length - 1].first ? 18 : 39)) pages.push({ first: false, rows: [] });   // room for the totals and signatures
-  const total = pages.length + (e.E.ba ? 1 : 0);
+  const ba = e.E.ba && !isScott(), total = pages.length + (ba ? 1 : 0);
   return pages.map((pg, pi) => {
     let s = `<svg xmlns="${NS}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><style>${fontCss}</style>${DEFS}<defs><filter id="gray"><feColorMatrix type="saturate" values="0"/></filter>${turfClipDefs()}</defs><rect width="${W}" height="${H}" fill="#fff"/>`;
     let y;
@@ -6239,7 +6269,7 @@ function proposalPages() {
     }
     s += tx(W / 2, H - 28, `Page ${pi + 1} of ${total}`, 9.5, 'fill="#8A8F84" text-anchor="middle"');
     return withMade(s + '</svg>');
-  }).concat(e.E.ba ? [comparePages(false, total, total)] : []);
+  }).concat(ba ? [comparePages(false, total, total)] : []);
 }
 async function svgToCanvas(svgText, w, h, scale) {
   const img = await svgImage(svgText, 'The page could not be drawn.');
@@ -6283,12 +6313,12 @@ function repeatDialog() {
   $('rpGo').addEventListener('click', () => {
     const N = clamp(Math.round(+$('rpN').value) || 1, 1, 60), M = clamp(Math.round(+$('rpM').value) || 1, 1, 60), dx = clamp(+$('rpSx').value || sx, 0.5, 200), dy = clamp(+$('rpSy').value || sy, 0.5, 200), a = (+$('rpA').value || 0) * Math.PI / 180;
     if (N * M < 2) { $('rpErr').textContent = 'Ask for at least two across or two rows.'; return; }
-    if (N * M * items.length > 600) { $('rpErr').textContent = 'That is more than 600 new items. Use fewer copies.'; return; }
-    const all = [];
+    if (N * M * withLoads(items).length > 600) { $('rpErr').textContent = 'That is more than 600 new items. Use fewer copies.'; return; }
+    const all = [], from = withLoads(items);   // a bed is repeated with everything planted in it
     for (let r = 0; r < M; r++) for (let c = 0; c < N; c++) {
       if (!r && !c) continue;
-      const copies = cloneItems(items, r1(c * dx * Math.cos(a) - r * dy * Math.sin(a)), r1(c * dx * Math.sin(a) + r * dy * Math.cos(a)));
-      addCopies(copies, items); all.push(...copies);
+      const copies = cloneItems(from, r1(c * dx * Math.cos(a) - r * dy * Math.sin(a)), r1(c * dx * Math.sin(a) + r * dy * Math.cos(a)));
+      addCopies(copies, from); all.push(...copies.slice(0, items.length));
     }
     closeDialog();
     sel = items.map((i) => i.id).concat(all.map((c) => c.id));
@@ -6300,7 +6330,7 @@ function flipSel(axis) {
   if (!items.length) return;
   const bs = items.map(bbox), cx = (Math.min(...bs.map((b) => b.x1)) + Math.max(...bs.map((b) => b.x2))) / 2, cy = (Math.min(...bs.map((b) => b.y1)) + Math.max(...bs.map((b) => b.y2))) / 2;
   const fx = (p) => (axis === 'h' ? [r1(2 * cx - p[0]), p[1]] : [p[0], r1(2 * cy - p[1])]);
-  for (const it of items) {
+  for (const it of withLoads(items)) {
     if (it.pts) it.pts = it.pts.map(fx); else { [it.x, it.y] = fx([it.x, it.y]); if (it.rot) it.rot = axis === 'h' ? -it.rot : 180 - it.rot; }
     if (it.dir !== undefined) it.dir = axis === 'h' ? (360 - it.dir) % 360 : (540 - it.dir) % 360;
   }
@@ -6317,8 +6347,8 @@ const withGroups = (ids) => { const gs = new Set(ids.map((id) => (byId(id) || {}
 /* ------------------------------------------------------------------ Help: where the professional tools are */
 function showProGuide() {
   const rows = [
-    ...(isScott() ? [] : [['Starter layouts', 'Arrange menu, or the top of Library → Garden: a front yard, patio garden, kitchen garden, pollinator garden or privacy planting, fitted to the yard. New projects offer them on the last step.']]),
-    ['Before and after', 'View menu, the Show tab or Export: the yard as it is today beside the finished design, with a slider or side by side. Saves a picture or an 11×17 PDF, and the Cost tab can add the page to the proposal.'],
+    ...(isScott() ? [] : [['Starter layouts', 'Arrange menu, or the top of Library → Garden: a front yard, patio garden, kitchen garden, pollinator garden or privacy planting, fitted to the yard. New projects offer them on the last step.'],
+      ['Before and after', 'View menu, the Show tab or Export: the yard as it is today beside the finished design, with a slider or side by side. Saves a picture or an 11×17 PDF, and the Cost tab can add the page to the proposal.']]),
     ['Dimensions and callout notes', 'Library → Build → Dimensions and notes. A dimension is two clicks and reads its own length; a callout names the plant or feature its arrow points at.'],
     ['Irrigation', 'Library → Build → Irrigation: spray and rotor heads with their coverage, pipe, valves, drip zones. The design check counts gallons a minute against the zone valves.'],
     ['Landscape lighting', 'Library → Outdoor → Landscape lighting: path lights, spotlights, well lights, a transformer and cable. The check adds up the watts.'],
@@ -6771,7 +6801,7 @@ function showProject(opt) {
   });
   pane.addEventListener('input', pjInput);
   pane.addEventListener('change', pjInput);
-  pane.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'file' && !pj.edit) { e.preventDefault(); e.target.blur(); if (pj.step < 3) pjStep(pj.step + 1); else pjCreate(); } });
+  pane.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.starter) { e.preventDefault(); e.target.click(); return; } if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'file' && !pj.edit) { e.preventDefault(); e.target.blur(); if (pj.step < 3) pjStep(pj.step + 1); else pjCreate(); } });
   pjStep(pj.step);
 }
 /* on a corner lot the garage goes on the side away from the second street, unless you chose its side yourself */
@@ -7024,22 +7054,23 @@ function slim(A, tol) {
 /* what an item is to a new layout. Lawns, backgrounds, notes, pipes, cables and the bubble diagram are not in the way */
 function thingOf(it) {
   const t = T[it.type];
-  if (!t || it.hidden || it.bg || t.layer === 'diagram' || t.note || t.kind === 'text' || t.sys || ['lawn', 'lawnShape', 'ground', 'lights', 'gate'].includes(it.type)) return null;
+  if (!t || it.gone || it.bg || t.layer === 'diagram' || t.note || t.kind === 'text' || t.sys || ['lawn', 'lawnShape', 'ground', 'lights', 'gate'].includes(it.type)) return null;
   const o = { it };
   if (t.kind === 'circle') { o.c = [it.x, it.y]; o.r = it.r; o.cat = t.tree ? 'tree' : t.plant ? 'plant' : 'thing'; }
   else if (t.kind === 'line') { o.L = it.smooth ? openSpline(it.pts, 1) : it.pts; o.r = (it.width || 0.4) / 2; o.cat = it.type === 'path' ? 'pave' : it.type === 'stream' ? 'water' : 'wall'; }
-  else { o.A = slim(itemPoly(it)); o.cat = it.type === 'building' || it.type === 'shed' || it.type === 'hoophouse' ? 'bld' : ['paveShape', 'patio', 'deck', 'stairs'].includes(it.type) ? 'pave' : isBedType(it.type) || it.type === 'veg' ? 'bed' : /^pool|^pond|hottub/.test(it.type) ? 'water' : 'thing'; }
+  else { o.A = slim(itemPoly(it)); o.cat = it.type === 'building' || it.type === 'shed' || it.type === 'hoophouse' ? 'bld' : ['paveShape', 'patio', 'deck', 'stairs'].includes(it.type) ? 'pave' : isBedType(it.type) || it.type === 'veg' ? (it.sl ? (it.sl === 'front' || it.sl === 'patio' ? 'home' : 'bed') : 'own') : /^pool|^pond|hottub/.test(it.type) ? 'water' : 'thing'; }
   const q = o.c ? [[o.c[0] - o.r, o.c[1] - o.r], [o.c[0] + o.r, o.c[1] + o.r]] : o.A || o.L, b = bbOf(q), k = o.L ? o.r : 0;
   o.bb = [b[0] - k, b[1] - k, b[2] + k, b[3] + k];
   return o;
 }
 const wallsOf = (A) => A.map((a, i) => { const b = A[(i + 1) % A.length], L = dist(a, b) || 1e-6; return { a, b, L, u: [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n: [(b[1] - a[1]) / L, -(b[0] - a[0]) / L] }; });
-function yardOf(st) {
+/* loose: things on the plan that don't count, for they stand on the patio that is laid anew. ways: see keepSpot() */
+function yardOf(st, loose, ways) {
   const S = st.site, P0 = Array.isArray(S.lotPts) && S.lotPts.length >= 3 ? S.lotPts : [[0, 0], [S.w, 0], [S.w, S.h], [0, S.h]];
   const b = bbOf(P0), sideways = S.street === 'left' || S.street === 'right', W = sideways ? b[3] - b[1] : b[2] - b[0], H = sideways ? b[2] - b[0] : b[3] - b[1];
   const turn = (TURN[S.street] || TURN.bottom)(W, H), deg = TURN_DEG[S.street] || 0;
   const undo = { top: (x, y) => [W - x, H - y], left: (x, y) => [y, H - x], right: (x, y) => [W - y, x] }[S.street] || ((x, y) => [x, y]);
-  const Y = { site: S, W, H, deg, items: [], things: [] };
+  const Y = { site: S, W, H, deg, items: [], things: [], spots: [], ways };
   Y.toPage = (p) => { const q = turn(p); return [q[0] + b[0], q[1] + b[1]]; };
   Y.toYard = (p) => undo(p[0] - b[0], p[1] - b[1]);
   Y.P = P0.map(Y.toYard);
@@ -7048,14 +7079,20 @@ function yardOf(st) {
   /* the whole plan, turned */
   const spin = (it) => { const c = Object.assign({}, it); if (it.pts) c.pts = it.pts.map(Y.toYard); else { [c.x, c.y] = Y.toYard([it.x, it.y]); if (T[it.type].kind === 'box') c.rot = (it.rot || 0) - deg; } return c; };
   Y.old = st.items.map(spin);
-  for (const it of Y.old) { const o = thingOf(it); if (o) Y.things.push(o); }
+  for (const [k, it] of Y.old.entries()) {
+    const o = thingOf(it);
+    if (!o || (loose && o.cat === 'thing' && loose(st.items[k]))) continue;
+    Y.things.push(o);
+    if (o.cat === 'tree') { const r = clamp(it.r * 0.2, 0.5, 3); Y.things.push({ c: o.c, r, bb: boxAt(it.x, it.y, r), cat: 'trunk', it }); }   // with the roots beside it
+  }
+  Y.gates = Y.old.filter((g) => g.type === 'gate' && !g.gone).map((g) => [g.x, g.y, Math.max(1.5, g.w / 2)]);
+  for (const g of Y.old) if (g.type === 'gate' && !g.gone) { const r = (g.rot || 0) * Math.PI / 180, w = g.w / 2 + 0.5; keepOpen(Y, [[-w, -4.5], [w, -4.5], [w, 4.5], [-w, 4.5]].map(([s, t]) => [g.x + s * Math.cos(r) - t * Math.sin(r), g.y + s * Math.sin(r) + t * Math.cos(r)])); }
   Y.lot = { A: Y.P, bb: [-1e9, -1e9, 1e9, 1e9], cat: 'lot' };
   /* the house: the one labelled so, else the biggest building; with it whatever is built on to it */
-  const B = Y.old.filter((i) => i.type === 'building' && !i.hidden).map((it) => { const A = shapePoly(it.pts, it.smooth); if (signedArea(A) < 0) A.reverse(); return { it, A, area: Math.abs(signedArea(A)), name: String(it.label || '').toUpperCase() }; });
+  const B = Y.old.filter((i) => i.type === 'building' && !i.gone).map((it) => { const A = shapePoly(it.pts, it.smooth); if (signedArea(A) < 0) A.reverse(); return { it, A, area: Math.abs(signedArea(A)), name: String(it.label || '').toUpperCase() }; });
   Y.home = B.filter((q) => /HOUSE|HOME/.test(q.name)).sort((p, q) => q.area - p.area)[0] || B.filter((q) => !/GARAGE|SHED|BARN/.test(q.name)).sort((p, q) => q.area - p.area)[0] || null;
   Y.mass = Y.home ? [Y.home] : [];
   for (let grew = true; grew;) { grew = false; for (const q of B) if (!Y.mass.includes(q) && Y.mass.some((m) => q.A.some((p) => polyDist(p, m.A) < 1) || m.A.some((p) => polyDist(p, q.A) < 1))) { Y.mass.push(q); grew = true; } }
-  Y.buildings = B;
   /* the way the house stands: its walls' own direction, up to 45 degrees off the street, and everything seen square to it */
   let sx = 0, sy = 0;
   if (Y.home) for (const w of wallsOf(Y.home.A)) { const a = 4 * Math.atan2(w.u[1], w.u[0]); sx += Math.cos(a) * w.L; sy += Math.sin(a) * w.L; }
@@ -7087,7 +7124,7 @@ function yardOf(st) {
   Y.gap = (x, y, m) => {
     let g = m.lot === undefined ? Infinity : -sdTo(Y.lot, x, y) - m.lot;
     for (const o of Y.things) {
-      const k = m[o.cat];
+      const k = m[o.cat] !== undefined ? m[o.cat] : o.cat === 'lane' ? m.door : o.cat === 'home' || o.cat === 'own' ? m.bed : undefined;
       if (k === undefined) continue;
       const bb = o.bb, dx = x < bb[0] ? bb[0] - x : x > bb[2] ? x - bb[2] : 0, dy = y < bb[1] ? bb[1] - y : y > bb[3] ? y - bb[3] : 0;
       if ((dx || dy) && Math.sqrt(dx * dx + dy * dy) - k >= g) continue;
@@ -7100,7 +7137,7 @@ function yardOf(st) {
   Y.add = (type, props, cat) => {
     const it = Object.assign({ type }, props), o = thingOf(Object.assign({ id: '' }, it));
     Y.items.push(it);
-    if (o) { o.it = it; if (cat) o.cat = cat; Y.things.push(o); }
+    if (o) { o.it = it; if (cat || o.cat === 'own') o.cat = cat || 'bed'; Y.things.push(o); }
     return it;
   };
   return Y;
@@ -7136,13 +7173,14 @@ function region(f, box, opt) {
   const to = (v) => spread(W, H, cell, (k) => { const x = v(k); return x > 0 ? 0 : x > -1.2 * cell ? -x : Infinity; }), open = (k) => !G || G[k] > 0;
   if (o.strip) {
     const s = o.strip / 2, near = to((k) => (open(k) ? V[k] : -99)), D = to((k) => (open(k) ? V[k] : 0.01)), C = to((k) => D[k] - s);
-    for (let k = 0; k < N; k++) V[k] = Math.max(V[k], Math.min(C[k] - s - 0.35 * cell, s * 3 - near[k]));
+    for (let k = 0; k < N; k++) if (open(k)) V[k] = Math.max(V[k], Math.min(C[k] - s - 0.35 * cell, s * 3 - near[k]));
   }
   if (o.roll) {
     const [R, r] = o.roll, S = o.stand ? new Float64Array(N) : null;
     if (S) for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) S[j * W + i] = o.stand(x0 + i * cell, y0 + j * cell);
     let D = to((k) => (G ? Math.min(V[k], G[k]) : V[k])), C = to((k) => (S && S[k] <= 0 ? -99 : D[k] - R));     // where a ball of radius R can stand on the lawn, and how far it reaches
     for (let k = 0; k < N; k++) if (C[k] - R > V[k]) { const v = o.fill && C[k] - R > -2 * cell ? Math.min(C[k] - R, o.fill(x0 + (k % W) * cell, y0 + Math.floor(k / W) * cell)) : C[k] - R; if (v > V[k]) V[k] = v; }
+    if (o.soft) for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * W + i; if (V[k] > -cell) V[k] = Math.min(V[k], o.soft(x0 + i * cell, y0 + j * cell)); }
     D = spread(W, H, cell, (k) => (!open(k) ? Infinity : V[k] <= 0 ? 0 : V[k] < 1.2 * cell ? V[k] : Infinity)); C = to((k) => D[k] - r);   // and one of radius r in the bed
     for (let k = 0; k < N; k++) V[k] = Math.min(V[k], r - C[k]);
   }
@@ -7176,10 +7214,10 @@ function fitOutline(ring, tol, ok) {   // coarser until the shape has few enough
   for (let i = 0; i < 7; i++, t *= 1.35) {
     const all = tracePoints(ring, t);
     if (all.length < 3) break;
-    for (const P of [thinPoints(all, ring, t * 1.6), all]) { const A = shapePoly(P, 'corners'); if (crosses(A) || (ok && !ok(A))) continue; best = P; break; }
+    for (const P of [thinPoints(all, ring, t * 1.6), all]) { const A = shapePoly(P, cornersOf(P)); if (crosses(A) || (ok && !ok(A))) continue; best = P; break; }
     if (best && best.length <= 26) break;
   }
-  if (best) return { pts: best, smooth: 'corners' };
+  if (best) return { pts: best, smooth: cornersOf(best) };
   for (const e of [0.25, 0.1]) { const P = slim(ring, e).map((p) => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]); if (e < 0.2 || !crosses(P)) return { pts: P, smooth: false }; }
 }
 /* the same outline without the points it can do without: one goes when the curve still runs within tol of the traced line and no bend turns into a kink */
@@ -7301,7 +7339,8 @@ function linesAt(sd, off, box, ok) {
 }
 
 /* ------------------------------------------------------------------ the plants of a layout
- * For each style and light (F full sun, P part shade, S shade) the plants for each job, best first; for central Arkansas. */
+ * For each style and light (F full sun, P part shade, S shade) the plants for each job, best first; for central Arkansas. What a
+ * style leaves out comes from the classic list, except for the native one: it says native, so it must name a plant for every job. */
 const PLANTINGS = {
   classic: {
     F: { shade: 'quph qush acru gibi', small: 'lain ceca magg', screen: 'ilns thgg magg', tall: 'abgr loch', low: 'ilvn bumi', flower: 'itvi abgr loch', grass: 'muca peal', back: 'phpa peat', mid: 'ruhi ecpu lisp', front: 'sane hesd cove', edge: 'limu phsu' },
@@ -7310,8 +7349,8 @@ const PLANTINGS = {
   },
   native: {
     F: { shade: 'qush quph acru', small: 'ceca amar magg', screen: 'juvi magg', tall: 'caam vaas', low: 'ilvn itvi', flower: 'itvi caam', grass: 'muca pavi', back: 'syno baau phpa', mid: 'ecpu soru lisp', front: 'ruhi astu cove', edge: 'phsu' },
-    P: { shade: 'acru', small: 'cofl ceca amar', screen: 'magg', tall: 'hyqu caam', low: 'ilvn itvi', flower: 'hyqu itvi caam', back: 'phpa eupu', mid: 'pedi pymu modi', front: 'pedi phpa' },
-    S: { tall: 'hyqu', low: 'ilvn itvi', flower: 'hyqu itvi', back: 'chla' },
+    P: { shade: 'acru', small: 'cofl ceca amar', screen: 'magg', tall: 'hyqu caam', low: 'ilvn itvi', flower: 'hyqu itvi caam', grass: 'itvi hyqu', back: 'phpa eupu', mid: 'pedi pymu modi', front: 'pedi phpa', edge: 'chla' },
+    S: { tall: 'hyqu', low: 'ilvn itvi', flower: 'hyqu itvi', back: 'chla', mid: 'chla', front: 'chla', edge: 'chla' },
   },
   easy: {
     F: { shade: 'qush gibi quph', small: 'lain ceca', screen: 'ilns juvi', tall: 'abgr caam', low: 'ilvn', flower: 'abgr caam', grass: 'muca pavi', back: 'baau peat', mid: 'ecpu ruhi', front: 'hesd cove', edge: 'limu' },
@@ -7321,10 +7360,10 @@ const PLANTINGS = {
 };
 /* choose(role, x, y, skip) gives the plants for a job at a spot, best first, by the sun it gets there */
 function chooser(Y, style) {
-  const own = PLANTINGS[style] || PLANTINGS.classic, sp = (ids, skip) => ids.split(' ').filter((id) => !(skip || []).includes(id)).map((id) => PLANT_BY_ID[id]).filter(Boolean);
+  const own = PLANTINGS[style] || PLANTINGS.classic, sets = style === 'native' ? [own] : [own, PLANTINGS.classic], last = sets[sets.length - 1], sp = (ids, skip) => ids.split(' ').filter((id) => !(skip || []).includes(id)).map((id) => PLANT_BY_ID[id]).filter(Boolean);
   /* red cedar carries a rust that spoils serviceberries and apples: never both in one design */
   const has = (...ids) => Y.old.concat(Y.items).some((i) => ids.includes(i.sp) || (i.mix || []).some((m) => ids.includes(m.sp))), rust = () => (has('juvi') ? ['amar', 'mado'] : has('amar', 'mado') ? ['juvi'] : []);
-  const all = (role, x, y, not) => { const skip = (not || []).concat(rust()), li = Y.light(x, y), order = li === 'F' ? ['F', 'P'] : li === 'P' ? ['P'] : ['S', 'P']; for (const L of order) for (const set of [own, PLANTINGS.classic]) if (set[L][role]) { const l = sp(set[L][role], skip); if (l.length) return l; } return sp(PLANTINGS.classic.P[role] || PLANTINGS.classic.F[role]); };
+  const all = (role, x, y, not) => { const skip = (not || []).concat(rust()), li = Y.light(x, y), order = li === 'F' ? ['F', 'P'] : li === 'P' ? ['P'] : ['S', 'P']; for (const L of order) for (const set of sets) if (set[L][role]) { const l = sp(set[L][role], skip); if (l.length) return l; } return sp(last.P[role] || last.F[role]); };
   return { all, one: (role, x, y, skip) => all(role, x, y, skip)[0], style: PLANTINGS[style] ? style : 'classic' };
 }
 const asMix = (l) => { const w = Math.floor(100 / l.length); return l.length > 1 ? { sp: l[0].id, mix: l.map((sp, i) => ({ sp: sp.id, w: i ? w : 100 - w * (l.length - 1) })) } : { sp: l[0].id }; };
@@ -7333,9 +7372,9 @@ const mixFrom = (txt) => { const m = txt.split(' ').map((t) => t.split(':')).fil
 /* ------------------------------------------------------------------ beds and planting */
 const grow = (b, d) => [b[0] - d, b[1] - d, b[2] + d, b[3] + d];
 const boxAt = (x, y, d) => [x - d, y - d, x + d, y + d];
-/* what a new bed keeps clear of */
-const BED_OK = { lot: 0.02, bld: -0.4, pave: -0.4, thing: 0, water: 0 };
-const BED_GAP = { lot: 0.35, bld: 0, pave: 0, door: 0, wall: 0.6, thing: 1.5, water: 2, bed: 0.6 };
+/* what a new bed keeps clear of. Beds: 'own' are the ones drawn by hand, 'home' the ones of the front yard and the patio, 'bed' those of the other layouts */
+const BED_OK = { lot: 0.02, bld: -0.4, pave: -0.4, thing: 0, water: 0, own: 0 };
+const BED_GAP = { lot: 0.35, bld: 0, pave: 0, door: 0, lane: -9, wall: 0.6, thing: 1.5, water: 2, own: 0.15, bed: -0.45 };   // two beds that meet run a little into each other, so no thread of lawn is left between them
 /* the distance to some lines, kept as a table over a box and read between its points: exact beside the lines, within 2 percent
  * farther off. With `ring` (a closed outline) it is negative inside. */
 function table(segs, bb, cell, ring) {
@@ -7352,17 +7391,47 @@ function table(segs, bb, cell, ring) {
 const blob = (cx, cy, a, b, ang, seed) => { const c = Math.cos(ang), s = Math.sin(ang), m = Math.min(a, b); return (x, y) => { const dx = x - cx, dy = y - cy, u = dx * c + dy * s, v = dy * c - dx * s, t = Math.atan2(v / b, u / a); return (1 + 0.07 * Math.sin(2 * t + seed) + 0.05 * Math.sin(3 * t + seed * 1.7) - Math.hypot(u / a, v / b)) * m; }; };
 /* two regions as one, with a sweeping join */
 const blend = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.max(a, b) + h * h * k / 4; };
+/* ground that stays open: the way out of a patio, the spot before a gate. A = its outline */
+const keepOpen = (Y, A) => { Y.things.push({ A, bb: bbOf(A), cat: 'lane' }); };
+/* such a spot of a layout, which one must be able to walk to from the front of the house. When a first try has shown that the layouts shut one in (Y.ways), the way there is kept open too */
+function keepSpot(Y, A) {
+  keepOpen(Y, A); Y.spots.push([0, 1].map((k) => A.reduce((s, p) => s + p[k], 0) / A.length));
+  const L = Y.ways && walkFrom(Y, Y.spots.length - 1); if (!L || L.length < 2) return;
+  const o = { L, r: 1.9, cat: 'lane' }, b = bbOf(L); o.bb = [b[0] - 1.9, b[1] - 1.9, b[2] + 1.9, b[3] + 1.9]; Y.things.push(o);
+}
+/* the shortest way on foot from a spot to the lawn in front of the house (without a house: to the first spot), with a foot to each side. null when there is none */
+const FEET = { bld: 1, own: 1, home: 1, bed: 1, planted: 1, plant: 0.6, water: 1, thing: 0.9, trunk: 1, wall: 1 };
+function walkFrom(Y, n0) {
+  if (!Y.home && !n0) return [];
+  const a = bbOf(Y.P), h = hubOf(Y), b = [Math.max(a[0], h[0] - 130), Math.max(a[1], h[1] - 130), Math.min(a[2], h[0] + 130), Math.min(a[3], h[1] + 130)], W = Math.ceil(b[2] - b[0]), H = Math.ceil(b[3] - b[1]), shut = new Uint8Array(W * H), at = (k) => [b[0] + (k % W) + 0.5, b[1] + Math.floor(k / W) + 0.5];
+  for (let k = 0; k < shut.length; k++) { const p = at(k); if (sdTo(Y.lot, p[0], p[1]) > -0.6) shut[k] = 1; }
+  for (const o of Y.things) {
+    const c = FEET[o.cat]; if (c === undefined) continue;
+    for (let j = Math.max(0, Math.floor(o.bb[1] - c - b[1])); j < Math.min(H, o.bb[3] + c - b[1]); j++) for (let i = Math.max(0, Math.floor(o.bb[0] - c - b[0])); i < Math.min(W, o.bb[2] + c - b[0]); i++) { const k = j * W + i, p = at(k); if (!shut[k] && sdTo(o, p[0], p[1]) < c && !(o.cat === 'wall' && Y.gates.some((g) => dist(g, p) < g[2]))) shut[k] = 1; }
+  }
+  const goal = Y.home ? (() => { const F = facade(Y, 1); return (p) => Y.sq(p[0], p[1])[1] > F.far + 1; })() : (p) => dist(p, Y.spots[0]) < 2.5, from = new Int32Array(W * H).fill(-1), todo = [];
+  for (let k = 0; k < shut.length; k++) if (!shut[k] && dist(at(k), Y.spots[n0]) < 2.6) { from[k] = k; todo.push(k); }
+  for (let q = 0; q < todo.length; q++) {
+    const k = todo[q], i = k % W; if (goal(at(k))) { const L = [at(k)]; for (let e = k; from[e] !== e; e = from[e]) L.push(at(from[e])); return slim2(L, 0.8); }
+    for (const [d, x] of [[1, 1], [-1, -1], [W, 0], [-W, 0], [W + 1, 1], [W - 1, -1], [1 - W, 1], [-W - 1, -1]]) { const e = k + d; if (i + x < 0 || i + x >= W || e < 0 || e >= shut.length || shut[e] || from[e] >= 0) continue; from[e] = k; todo.push(e); }
+  }
+  return null;
+}
+/* a line with only the points that matter */
+const slim2 = (L, tol) => { const go = (i, j) => { let far = -1, d = tol; for (let k = i + 1; k < j; k++) { const e = segDist(L[k], L[i], L[j]); if (e > d) { d = e; far = k; } } return far < 0 ? [] : [...go(i, far), L[far], ...go(far, j)]; }; return L.length < 3 ? L : [L[0], ...go(0, L.length - 1), L[L.length - 1]]; };
+/* the way around the house stays open as well: the other layouts keep this far from it and from the beds beside it (cat 'home') */
+const PASSAGE = 3.6, roundHouse = (Y) => (x, y) => Y.gap(x, y, { bld: PASSAGE, home: PASSAGE });
 /* lays a bed for every piece of a region and returns them. lawnD: how far a spot is from the edge toward the lawn */
 function layBeds(Y, f, box, opt) {
-  return region(f, box, Object.assign({ stand: (x, y) => Y.gap(x, y, { bld: 0 }) }, opt)).map((R) => {
-    const it = Y.add('bedShape', fitOutline(R.ring, opt.tol, (A) => A.every((p) => Y.gap(p[0], p[1], BED_OK) >= 0))), pts = slim(shapePoly(it.pts, it.smooth), 0.05), bb = bbOf(pts), all = pts.map((a, i) => [a, pts[(i + 1) % pts.length]]);
+  return region(f, box, Object.assign({ stand: (x, y) => Y.gap(x, y, { bld: 0 }) }, opt, { soft: (x, y) => Math.min(Y.gap(x, y, { lane: 0 }), opt.soft ? opt.soft(x, y) : 99) })).map((R) => {
+    const it = Y.add('bedShape', fitOutline(R.ring, 0, (A) => A.every((p) => Y.gap(p[0], p[1], BED_OK) >= 0))), pts = slim(shapePoly(it.pts, it.smooth), 0.05), bb = bbOf(pts), all = pts.map((a, i) => [a, pts[(i + 1) % pts.length]]);
     const open = all.filter(([a, b]) => Y.gap((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, { lot: 0.9, bld: 0.5, pave: 0.5, wall: 1, door: 0.3 }) > 0), to = table(all, bb, 0.5, true), lawn = open.length ? table(open, bb, 0.5) : () => 99;
     return { it, pts, bb, area: R.area, in: (x, y) => -to(x, y), lawnD: lawn, open: open.length > 0 };
   });
 }
 function dropBed(Y, B) { Y.items.splice(Y.items.indexOf(B.it), 1); Y.things.splice(Y.things.findIndex((o) => o.it === B.it), 1); return false; }
 /* room for a shrub of radius r in bed B: clear of walls, walks, doors and its neighbours */
-const shrubRoom = (Y, B, r, k) => (x, y) => Math.min(B.in(x, y) - r * (k || 0.7), Y.gap(x, y, { lot: r + 0.15, bld: r + 0.6, pave: r + 0.2, door: r * 0.5, wall: r + 0.2, water: r + 0.5, thing: r + 0.3, plant: r * 0.93, trunk: r + 1.4 }));
+const shrubRoom = (Y, B, r, k) => (x, y) => Math.min(B.in(x, y) - r * (k || 0.7), Y.gap(x, y, { lot: r + 0.15, bld: r + 0.6, pave: r + 0.2, door: r * 0.5, wall: r + 0.2, water: r + 0.5, thing: r + 0.3, plant: r * 0.93, own: r * 0.7, trunk: r + 1.4 }));
 function shrubAt(Y, B, sp, x, y, reach, k, r0) { const r = r0 || sp.w / 2, q = settle(x, y, shrubRoom(Y, B, r, k), reach); if (q) Y.add(sp.t, { x: q[0], y: q[1], r, sp: sp.id }); return q; }
 /* a row of one shrub along the line at a distance from the walls (or anything else), evenly spaced on every free stretch */
 function shrubRow(Y, B, sp, sd, off, max) {
@@ -7375,18 +7444,20 @@ function shrubRow(Y, B, sp, sd, off, max) {
 }
 /* a few of one shrub standing together, starting near a spot */
 function shrubGroup(Y, B, sp, x, y, many, reach) { const out = []; for (let i = 0; i < many; i++) { const c = out.length ? [out.reduce((s, q) => s + q[0], 0) / out.length, out.reduce((s, q) => s + q[1], 0) / out.length] : [x, y], q = shrubAt(Y, B, sp, c[0], c[1], out.length ? sp.w * 1.6 + 1 : reach || 3); if (!q) break; out.push(q); } return out; }
+/* the spot along an outline with the middling amount of sun. The plants for a strip are picked there, not for the middle of its box, which may be under the house */
+const typical = (Y, P) => { const k = Math.max(1, Math.floor(P.length / 9)), l = P.filter((_, i) => i % k === 0).map((p) => [Y.sun(p[0], p[1]), p]).sort((a, b) => a[0] - b[0]); return l[l.length >> 1][1]; };
 /* perennials: every part of the bed where f is above zero, clear of shrubs, trunks and furniture, as shapes of one mix */
 function underplant(Y, B, f, mix, opt) {
   const o = opt || {}, out = [];
-  for (const R of region((x, y) => { const v = Math.min(B.in(x, y) - 0.35, f(x, y)); return v < -1.5 ? v : Math.min(v, Y.gap(x, y, { plant: 0.12, trunk: 1.3, thing: 0.5, pave: 0.3, bld: 0.9, planted: 0.12 })); }, B.bb, { cell: o.cell || 0.5, thin: o.thin || 0.8, min: o.min || 14 })) {
-    const m = typeof mix === 'function' ? mix((R.bb[0] + R.bb[2]) / 2, (R.bb[1] + R.bb[3]) / 2, R.area) : mix, it = Y.add('bedShape', Object.assign({ drift: true }, fitOutline(R.ring, 0.2, (A) => A.every((p) => sdTo(Y.lot, p[0], p[1]) < -0.02)), m), 'planted');
+  for (const R of region((x, y) => { const v = Math.min(B.in(x, y) - 0.35, f(x, y)); return v < -1.5 ? v : Math.min(v, Y.gap(x, y, { plant: 0.12, trunk: 1.3, thing: 0.5, pave: 0.3, bld: 0.9, own: 0.3, planted: 0.12 })); }, B.bb, { cell: 0.5, thin: o.thin || 0.8, min: o.min || 14 })) {
+    const m = typeof mix === 'function' ? mix(...typical(Y, R.ring), R.area) : mix, it = Y.add('bedShape', Object.assign({ drift: true }, fitOutline(R.ring, 0.2, (A) => A.every((p) => sdTo(Y.lot, p[0], p[1]) < -0.02)), m), 'planted');
     out.push(it);
   }
   return out;
 }
 /* a low ribbon along the lawn, then the flowers behind it: low ones first, taller ones where the bed is deep */
 function flowers(Y, B, choose, back, opt) {
-  const o = opt || {}, mid = [(B.bb[0] + B.bb[2]) / 2, (B.bb[1] + B.bb[3]) / 2], edge = o.edge !== false && B.open && B.area > 70 && choose.style !== 'native' ? choose.one('edge', mid[0], mid[1]) : null, from = edge ? 2 : 0.4;
+  const o = opt || {}, rim = B.pts.filter((p) => B.lawnD(p[0], p[1]) < 0.6), mid = typical(Y, rim.length > 3 ? rim : B.pts), edge = o.edge !== false && B.open && B.area > 70 && choose.style !== 'native' ? choose.one('edge', mid[0], mid[1]) : null, from = edge ? 2 : 0.4;
   if (edge) underplant(Y, B, (x, y) => { const d = B.lawnD(x, y); return Math.min(d - 0.3, 1.75 - d); }, { sp: edge.id }, { thin: 0.55, min: 9 });
   const some = (role, k) => (x, y, area) => { const l = choose.all(role, x, y), m = l.slice(0, area > 70 ? k : area > 30 ? 2 : 1); return asMix(m.length ? m : l); }, deep = o.deep || 4.9;
   underplant(Y, B, (x, y) => { const d = B.lawnD(x, y); return Math.min(d - from, deep - d, back(x, y)); }, some('front', 3));
@@ -7396,7 +7467,8 @@ function flowers(Y, B, choose, back, opt) {
 /* ------------------------------------------------------------------ trees */
 /* room for a tree of radius r: crown inside the lot and off every roof, trunk 15 ft from buildings and clear of paving, crowns that don't crowd each other */
 const treeRoom = (Y, r, near) => (x, y) => {
-  let g = Math.min(-sdTo(Y.lot, x, y) - r - 0.15, Y.gap(x, y, Object.assign({ bld: Math.max(15.2, r + 0.3), pave: 4, door: 1, wall: 1.6, water: 3, thing: 2.5, plant: 1.8, planted: 0.5 }, near)));
+  let g = Math.min(-sdTo(Y.lot, x, y) - r - 0.15, Y.gap(x, y, Object.assign({ bld: Math.max(15.2, r + 0.3), pave: 4, door: 1, wall: 1.6, water: Math.max(5, r + 1), bed: 2, thing: 2.5, plant: 1.8, planted: 0.5 }, near)));
+  for (const o of Y.things) if (o.it && (o.it.type === 'veg' || o.it.rows || o.it.type === 'gpumpkin')) g = Math.min(g, sdTo(o, x, y) - r * 0.9);   // vegetables keep their sun
   for (const o of Y.things) if (o.cat === 'tree') g = Math.min(g, dist([x, y], o.c) - (o.r + r) * 0.75);
   return g;
 };
@@ -7435,7 +7507,7 @@ function frontYard(Y, choose, notes) {
   const small = treeFor(Y, choose.all('small', ...mid), near, from(shade ? -first : first), -26, { pave: 4.5 }) || (shade ? null : treeFor(Y, choose.all('small', ...mid), near, from(-first), -26, { pave: 4.5 })); if (small) { addTree(Y, small); isles.push(small); }
   if (shade && shade.r < 13) isles.push(shade);
   /* the walk: a border along its far side when it runs across the front, or beds that open around it when it goes to the street */
-  const walk = Y.old.find((i) => i.type === 'path' && !i.hidden && [i.pts[0], i.pts[i.pts.length - 1]].some((p) => dist(p, [door.x, door.y]) < 6)), kw = clamp(deep * 0.17, 3, 4.6), wl = walk ? walk.pts : null, across = wl && !wl.some((p) => sdTo(Y.lot, p[0], p[1]) > -3);
+  const walk = Y.old.find((i) => i.type === 'path' && !i.gone && [i.pts[0], i.pts[i.pts.length - 1]].some((p) => dist(p, [door.x, door.y]) < 6)), kw = clamp(deep * 0.17, 3, 4.6), wl = walk ? walk.pts : null, across = wl && !wl.some((p) => sdTo(Y.lot, p[0], p[1]) > -3);
   const arms = isles.map((t) => { const c = F.corners.reduce((a, b) => (dist([a.x, a.y], [t.x, t.y]) < dist([b.x, b.y], [t.x, t.y]) ? a : b)); return { t, c, joined: dist([c.x, c.y], [t.x, t.y]) < 26 }; });
   const f = (x, y) => {
     const d = F.wall(x, y); let v = Math.min(d0 - d, F.ahead(x, y) + wrap);
@@ -7447,10 +7519,10 @@ function frontYard(Y, choose, notes) {
   };
   if (shade && shade.r >= 13) isles.push(shade);
   const out = grow(bbOf([[F.bb[0] - d0 - 6, F.bb[1]], [F.bb[2] + d0 + 6, F.bb[3] + d0 + 6], ...isles.flatMap((t) => [[t.x - 9, t.y - 9], [t.x + 9, t.y + 9]]), ...(across ? wl : [])]), 1);
-  const ring = shade && shade.r >= 13 ? blob(shade.x, shade.y, 5.6, 4.8, 0.4, shade.x) : null, beds = layBeds(Y, ring ? (x, y) => Math.max(f(x, y), ring(x, y)) : f, out, { only: (x, y) => Math.min(Y.gap(x, y, BED_GAP), F.ahead(x, y) + wrap + 4), roll: [7, 2.4], strip: 3, thin: 1.3, min: 22 });
+  const beside = lotSidesAt(Y), ring = shade && shade.r >= 13 ? blob(shade.x, shade.y, 5.6, 4.8, 0.4, shade.x) : null, beds = layBeds(Y, ring ? (x, y) => Math.max(f(x, y), ring(x, y)) : f, out, { only: (x, y) => Math.min(Y.gap(x, y, BED_GAP), F.ahead(x, y) + wrap + 4), soft: (x, y) => beside(x, y)[0] - 4.2, roll: [7, 2.4], strip: 3, thin: 1.3, min: 22 });
   const low = choose.one('low', ...F.un(du, F.far + 3));
   for (const c of F.corners) for (const B of beds) if (B.in(c.x + c.dx * 3, c.y + c.dy * 3) > 0.5) { const l = choose.all('tall', c.x + c.dx * 4, c.y + c.dy * 4), sp = (c.k !== first && l[1]) || l[0], r = sp.w / 2; shrubAt(Y, B, sp, c.x + c.dx * (r + 0.9), c.y + c.dy * (r + 0.9), 2.4); }
-  for (const s of [-1, 1]) for (const B of beds) { const p = F.un(du + s * 4.3, Y.sq(door.x, door.y)[1] + 2.7); if (B.in(p[0], p[1]) > 0.8) { const sp = PLANT_BY_ID.bumi; if (choose.style === 'classic' && sp) shrubAt(Y, B, sp, p[0], p[1], 0.8, 0.7, 1.7); } }
+  for (const s of [-1, 1]) for (const B of beds) { const p = F.un(du + s * 4.3, Y.sq(door.x, door.y)[1] + 2.7); if (B.in(p[0], p[1]) > 0.8) { const sp = PLANT_BY_ID.bumi; if (choose.style === 'classic' && sp && Y.light(p[0], p[1]) !== 'S') shrubAt(Y, B, sp, p[0], p[1], 0.8, 0.7, 1.7); } }
   for (const B of beds) {
     if (ring && ring(shade.x, shade.y) > 0 && B.in(shade.x, shade.y) > 0 && B.area < 140) { underplant(Y, B, () => 9, (x, y) => ({ sp: choose.one('edge', x, y).id })); continue; }
     const row = shrubRow(Y, B, low, F.wall, low.w / 2 + 0.9);
@@ -7483,7 +7555,7 @@ function backDoor(Y) {
 }
 /* the place people look at the garden from: the patio, the back door, or the middle of the street side when there is no house */
 function hubOf(Y) {
-  const seat = Y.items.concat(Y.old).find((i) => i.nm === 'Patio' || i.type === 'patio' || i.type === 'deck');
+  const seat = Y.items.concat(Y.old).find((i) => !i.gone && (i.nm === 'Patio' || i.type === 'patio' || i.type === 'deck'));
   if (seat) { const b = bbOf(seat.pts || itemPoly(seat)); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; }
   if (Y.home) { const d = backDoor(Y) || { x: (Y.home.A[0][0]), y: Y.home.A[0][1], n: [0, -1] }; return [d.x + d.n[0] * 6, d.y + d.n[1] * 6]; }
   const b = bbOf(Y.P); return [(b[0] + b[2]) / 2, b[3] - 4];
@@ -7513,13 +7585,18 @@ function patioGarden(Y, choose, notes) {
   const { a, b, m } = P, sd = (x, y) => { const [s, t] = F.st(x, y); return Math.max(inRect([a[0], a[1], -2, a[3]], s, t), b ? inRect(b, s, t) : -99); };
   const poly = (b ? (m > 0 ? [[a[0], 0], [a[1], 0], [a[1], a[3]], [b[1], a[3]], [b[1], b[3]], [b[0], b[3]], [b[0], b[2]], [a[0], b[2]]] : [[a[1], 0], [a[0], 0], [a[0], a[3]], [b[0], a[3]], [b[0], b[3]], [b[1], b[3]], [b[1], b[2]], [a[1], b[2]]]) : [[a[0], 0], [a[1], 0], [a[1], a[3]], [a[0], a[3]]]).map((q) => F.at(q[0], q[1]));
   Y.add('paveShape', { pts: poly, smooth: false, finish: choose.style === 'native' ? 'flagstone' : choose.style === 'easy' ? 'pavers' : 'stone', nm: 'Patio' });
-  const last = b || a, gapS = b ? (m > 0 ? b[1] - 5 : b[0] + 5) : m > 0 ? a[1] - 4.5 : a[0] + 4.5, hub = F.at((last[0] + last[1]) / 2, (last[2] + last[3]) / 2), exit = [F.at(gapS, last[3]), F.at(gapS, last[3] + 16)];
+  const last = b || a, little = !b && a[1] - a[0] < 16, wide = a[0] + a[1] >= 0 ? 1 : -1;   // on a small terrace the table stands on the wider side of the door, and the other side is the way out
+  const gapS = b ? (m > 0 ? b[1] - 4 : b[0] + 4) : little ? (wide > 0 ? a[0] + 2.8 : a[1] - 2.8) : m > 0 ? a[1] - 4.5 : a[0] + 4.5, hub = F.at((last[0] + last[1]) / 2, (last[2] + last[3]) / 2), deep = b ? 6 : 5;
+  /* the way out: over the far edge on to the lawn, or to a side of the terrace where the lot ends or something stands behind it */
+  const way = { lot: 0, bld: 1, water: 1, thing: 0.5, wall: 0.5, bed: 0, plant: 0, trunk: 0.5 }, far = deep + 3.6, ways = [[gapS - 2.2, gapS + 2.2, last[3] + 0.4, last[3] + far], [a[1] + 0.4, a[1] + far, 2.2, 6.6], [a[0] - far, a[0] - 0.4, 2.2, 6.6]], out = Math.max(0, ways.findIndex((r) => rectFree(Y, F, r, way)));
+  const exit = [[F.at(gapS, last[3]), F.at(gapS, last[3] + 16)], [F.at(a[1], 4.4), F.at(a[1] + 16, 4.4)], [F.at(a[0], 4.4), F.at(a[0] - 16, 4.4)]][out], [s1, s2, t1, t2] = ways[out];
+  keepSpot(Y, [[s1 - (out === 1), t1 - !out], [s2 + (out === 2), t1 - !out], [s2 + (out === 2), t2], [s1 - (out === 1), t2]].map((q) => F.at(q[0], q[1])));
   /* furniture */
   const put = (type, s, t, rot, more) => { const p = F.at(s, t); return Y.add(type, Object.assign({ x: p[0], y: p[1], w: T[type].d.w, h: T[type].d.h, rot: rot + F.deg }, more), 'seat'); };
-  const cx = b ? (a[0] + a[1]) / 2 + m * 2.4 : (a[0] + a[1]) / 2, small = a[1] - a[0] < 16;
-  if (small) put('table_round', m > 0 ? a[1] - 3.9 : a[0] + 3.9, a[3] - 3.9, 0); else put('table_rect', cx, a[3] / 2 + (b ? 0 : 0.6), 0);
-  if (b) { const lx = (b[0] + b[1]) / 2, ly = (b[2] + b[3]) / 2 + 0.6; put('firetable', lx, ly, 0, { w: 4, h: 4 }); put('sofa', lx, ly + (b[3] - b[2] > 15 ? 5 : 4.6), 180); put('chair', lx - 5.2, ly, -90); put('chair', lx + 5.2, ly, 90); }
-  if (b) put('grill', m > 0 ? (b[0] + a[0]) / 2 : (b[1] + a[1]) / 2, b[2] + 1.6, 0); else if (!small) put('grill', m > 0 ? a[0] + 1.7 : a[1] - 1.7, a[3] - 3.2, m > 0 ? -90 : 90);
+  const cx = b ? (a[0] + a[1]) / 2 + m * 2.4 : (a[0] + a[1]) / 2;
+  if (little) put('table_round', wide > 0 ? a[1] - 3.9 : a[0] + 3.9, a[3] - 3.9, 0); else put('table_rect', cx, a[3] / 2 + (b ? 0 : 0.6), 0);
+  if (b) { const lx = (b[0] + b[1]) / 2 - m * Math.min(1.5, (b[1] - b[0]) / 2 - 6.8), ly = (b[2] + b[3]) / 2 + 0.6; put('firetable', lx, ly, 0, { w: 4, h: 4 }); put('sofa', lx, ly + (b[3] - b[2] > 15 ? 5 : 4.6), 180); put('chair', lx - 5.2, ly, -90); put('chair', lx + 5.2, ly, 90); }
+  if (b) put('grill', m > 0 ? (b[0] + a[0]) / 2 : (b[1] + a[1]) / 2, b[2] + 1.6, 0); else if (!little) put('grill', m > 0 ? a[0] + 1.7 : a[1] - 1.7, a[3] - 3.2, m > 0 ? -90 : 90);
   /* a shade tree on the afternoon side: west or south-west of the seats */
   const round = [hub[0] - 48, hub[1] - 48, hub[0] + 48, hub[1] + 48], yard = behind(Y);
   const sunny = (x, y, sp) => { const r = sp.w / 2, q = [x - hub[0], y - hub[1]], L = Math.hypot(...q) || 1, p = -sd(x, y); if (p < Math.max(4, r - 4) || p > 24 || L < r + (b ? 7 : 5) || yard(x, y) < 0 || segDist([x, y], exit[0], exit[1]) < r * 0.45 + 4) return -1e6; return (q[0] * west[0] + q[1] * west[1]) / L * 10 - Math.abs(p - Math.max(5, r - 3)); };
@@ -7527,15 +7604,15 @@ function patioGarden(Y, choose, notes) {
   const tree = treeFor(Y, choose.all('shade', hub[0], hub[1]).filter((sp) => sp.w / 2 <= clamp(reach * 0.23, 8, 17.6)).concat(choose.all('small', hub[0], hub[1])), round, sunny, -14);
   if (tree) addTree(Y, tree);
   /* beds around the paving, open where people walk out on to the lawn */
-  const deep = b ? 6 : 5, corner = b ? F.at(m > 0 ? a[1] : a[0], a[3]) : null;
-  const f = (x, y) => { const [s, t] = F.st(x, y); let v = deep + sd(x, y); if (corner) v = blend(v, 7 - dist([x, y], corner), 4); if (tree && tree.r <= 13) v = blend(v, 4.5 - dist([x, y], [tree.x, tree.y]), 6); return t > last[3] - 1.5 ? Math.min(v, Math.abs(s - gapS) - 3.1 - Math.max(0, t - last[3]) * 0.3) : v; };
+  const corner = b ? F.at(m > 0 ? a[1] : a[0], a[3]) : null;
+  const f = (x, y) => { const [s, t] = F.st(x, y); let v = deep + sd(x, y); if (corner) v = blend(v, 7 - dist([x, y], corner), 4); if (tree && tree.r <= 13) v = blend(v, 4.5 - dist([x, y], [tree.x, tree.y]), 6); return !out && t > last[3] - 1.5 ? Math.min(v, Math.abs(s - gapS) - 3.1 - Math.max(0, t - last[3]) * 0.3) : v; };
   const beds = layBeds(Y, f, grow(bbOf(poly), 14), { only: (x, y) => Math.min(Y.gap(x, y, BED_GAP), back.ahead(x, y) + 1), roll: [5, 2], strip: 3, thin: 1.4, min: 18 });
   /* taller shrubs by the wall and toward the neighbours, medium ones along the far side, flowers in front */
   const tall = choose.all('tall', ...F.at(a[0] - 2, 3)), mid = choose.all('flower', ...hub), wallD = back.wall;
   for (const B of beds) {
-    for (const [s, k] of [[a[0], -1], [a[1], 1]]) { const p = F.at(s + k * (tall[0].w / 2 + 0.6), tall[0].w / 2 + 0.9); if (B.in(p[0], p[1]) > 0) shrubGroup(Y, B, tall[0], p[0], p[1], b ? 2 : 1, 2.5); }
+    for (const [s, k] of [[a[0], -1], [a[1], 1]]) { const p = F.at(s + k * (tall[0].w / 2 + 0.6), tall[0].w / 2 + 0.9); if (B.in(p[0], p[1]) > 0) shrubGroup(Y, B, choose.one('tall', p[0], p[1]), p[0], p[1], b ? 2 : 1, 2.5); }
     const sp = mid[0].id === tall[0].id ? mid[1] || mid[0] : mid[0];
-    if (sp && B.area > 60) { const far = F.at(m > 0 ? (b ? b[0] - 3 : a[0] - 3) : (b ? b[1] + 3 : a[1] + 3), last[3] - 3), other = F.at(m > 0 ? last[1] + 3 : last[0] - 3, last[3] - 2); for (const p of [far, other]) if (B.in(p[0], p[1]) > -1) shrubGroup(Y, B, sp, p[0], p[1], 3, 3); }
+    if (sp && B.area > 60) { const far = F.at(m > 0 ? (b ? b[0] - 3 : a[0] - 3) : (b ? b[1] + 3 : a[1] + 3), last[3] - 3), other = F.at(m > 0 ? last[1] + 3 : last[0] - 3, last[3] - 2); for (const p of [far, other]) if (B.in(p[0], p[1]) > -1) shrubGroup(Y, B, choose.all('flower', p[0], p[1]).find((q) => q.id !== tall[0].id) || sp, p[0], p[1], 3, 3); }
     flowers(Y, B, choose, (x, y) => Math.min(wallD(x, y) - 1, -sd(x, y) - 0.4), { edge: false, deep: 4.2 });
   }
 }
@@ -7543,7 +7620,7 @@ function patioGarden(Y, choose, notes) {
 /* ------------------------------------------------------------------ pollinator garden */
 const POLLINATOR = {
   classic: { F: ['syno:28 eupu:22 baau:22 phpa:28', 'ecpu:34 agfo:22 lisp:22 pymu:22', 'sane:26 astu:26 ruhi:26 cove:22'] },
-  native: { F: ['eupu:20 scsc:28 syno:28 baau:24', 'ecpu:30 pedi:24 soru:22 pymu:24', 'astu:36 ruhi:34 cove:30'] },
+  native: { F: ['eupu:20 scsc:28 syno:28 baau:24', 'ecpu:30 pedi:24 soru:22 pymu:24', 'astu:36 ruhi:34 cove:30'], P: ['eupu:36 phpa:40 chla:24', 'pedi:38 modi:30 pymu:32', 'pedi:60 chla:40'] },
   easy: { F: ['scsc:40 baau:26 soru:34', 'ecpu:42 pymu:26 pedi:32', 'astu:34 ruhi:36 cove:30'] },
   any: { P: ['eupu:36 phpa:40 chla:24', 'pedi:38 modi:30 pymu:32', 'alsc:34 pecr:30 pedi:36'] },
 };
@@ -7565,23 +7642,30 @@ function pollinatorGarden(Y, choose, notes) {
     if (at) { Z = z; break; }
   }
   if (!at) return void notes.push('Pollinator garden doesn’t fit: it needs about 16 × 16 ft of open ground.');
-  const c = [at.x, at.y], h = Y.sun(...c), li = h >= 5 ? 'F' : 'P', mix = (li === 'F' ? POLLINATOR[choose.style].F : POLLINATOR.any.P).map(mixFrom), corner = sides(...c), edge = corner[0] < Z.rc + 14, L = dist(hub, c) || 1, u = [(hub[0] - c[0]) / L, (hub[1] - c[1]) / L];
+  const c = [at.x, at.y], h = Y.sun(...c), li = h >= 5 ? 'F' : 'P', mix = (POLLINATOR[choose.style][li] || POLLINATOR.any.P).map(mixFrom), corner = sides(...c), edge = corner[0] < Z.rc + 14, L = dist(hub, c) || 1, to = [(hub[0] - c[0]) / L, (hub[1] - c[1]) / L];
   if (h < 6) notes.push(`Pollinator garden: the sunniest open place gets about ${Math.round(h)} hours of sun, so it has plants for part shade.`);
-  const lotD = (x, y) => -sdTo(Y.lot, x, y), shape = blob(c[0], c[1], Z.R * 1.16, Z.R * 0.98, Math.atan2(u[1], u[0]) + Math.PI / 2, c[0]);
-  const f = (x, y) => { const v = shape(x, y); if (!edge) return v; const l = lotD(x, y), D = dist([x, y], c); return D > Z.arm + 3 ? -9 : blend(v, Math.min(Z.band - l, Z.arm - D, sides(x, y)[0] < Z.band + 2 ? 99 : -1), 8); };
-  const pathD = (x, y) => Math.max(Z.rc - dist([x, y], c), 2 - segDist([x, y], c, [c[0] + u[0] * 30, c[1] + u[1] * 30])), only = (x, y) => Math.min(Y.gap(x, y, Object.assign({}, BED_GAP, { pave: 1.5, bld: 3, plant: 0.6, tree: 0.3 })));
-  const beds = layBeds(Y, f, boxAt(c[0], c[1], (edge ? Z.arm : Z.R * 1.2) + 4), { only, roll: [10, 2.2], strip: 3, thin: 1.6, min: 60 }).filter((B) => B.in(c[0], c[1]) > 0 || dropBed(Y, B)), B = beds[0];
+  const lotD = (x, y) => -sdTo(Y.lot, x, y);
+  const bedFor = (u) => { const shape = blob(c[0], c[1], Z.R * 1.16, Z.R * 0.98, Math.atan2(u[1], u[0]) + Math.PI / 2, c[0]); return (x, y) => { const v = shape(x, y); if (!edge) return v; const l = lotD(x, y), D = dist([x, y], c); return D > Z.arm + 3 ? -9 : blend(v, Math.min(Z.band - l, Z.arm - D, sides(x, y)[0] < Z.band + 2 ? 99 : -1), 8); }; };
+  /* the way in is from the patio, or as near to that as there is open ground in front of the bed */
+  const inFrom = (u, wide) => { const f = bedFor(u), at = (d) => [c[0] + u[0] * d, c[1] + u[1] * d]; let d = Z.rc; while (d < Z.R * 2.4 && f(...at(d)) > 0) d += 0.5; for (let e = 0.5; e <= 5; e += 1.5) if (Y.gap(...at(d + e), { lot: 0, bld: 0, water: 0, thing: 0, wall: 0, bed: 0, plant: 0, trunk: 0 }) < 1.6 + e * wide) return 0; return d < Z.R * 2.4 ? d : 0; };
+  const dirs = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6].map((k) => { const s = Math.sin(k * Math.PI / 6), q = Math.cos(k * Math.PI / 6); return [to[0] * q - to[1] * s, to[1] * q + to[0] * s]; });
+  const u = dirs.find((q) => inFrom(q, 0.5)) || dirs.find((q) => inFrom(q, 0)) || to, f = bedFor(u), mouth = inFrom(u, 0);
+  if (mouth) keepSpot(Y, [[1.5, -2], [6, -2], [6, 2], [1.5, 2]].map(([d, s]) => [c[0] + u[0] * (mouth + d) - u[1] * s, c[1] + u[1] * (mouth + d) + u[0] * s]));
+  const pathD = (x, y) => Math.max(Z.rc - dist([x, y], c), 2 - segDist([x, y], c, [c[0] + u[0] * (mouth ? mouth + 4 : 30), c[1] + u[1] * (mouth ? mouth + 4 : 30)])), only = (x, y) => Math.min(Y.gap(x, y, Object.assign({}, BED_GAP, { pave: 1.5, bld: 3, plant: 0.6, tree: 0.3 })));
+  const beds = layBeds(Y, f, boxAt(c[0], c[1], (edge ? Z.arm : Z.R * 1.2) + 4), { only, soft: roundHouse(Y), roll: [10, 2.2], strip: 3, thin: 1.6, min: 60 }).filter((B) => B.in(c[0], c[1]) > 0 || dropBed(Y, B)), B = beds[0];
   if (!B) return void notes.push('Pollinator garden doesn’t fit: it needs about 16 × 16 ft of open ground.');
   B.it.nm = 'Pollinator bed';
   /* a round place to sit inside it, reached by a gravel path */
-  const pave = region(pathD, boxAt(c[0], c[1], Z.R * 2.4), { cell: 0.45, only: (x, y) => Math.min(B.in(x, y) + 1.2, Y.gap(x, y, { lot: 0.4, bld: 1, pave: 0, water: 1, thing: 0.5, wall: 0.5, plant: 0.3, trunk: 1.5 })), min: 20 })[0];
+  let end = Z.rc; while (end < 40 && B.in(c[0] + u[0] * end, c[1] + u[1] * end) > 0) end += 0.25;
+  const pave = region(pathD, boxAt(c[0], c[1], Z.R * 2.4), { cell: 0.45, only: (x, y) => Math.min(Math.max(B.in(x, y), end + 0.9 - (x - c[0]) * u[0] - (y - c[1]) * u[1]), Y.gap(x, y, { lot: 0.4, bld: 1, pave: 0, water: 1, thing: 0.5, wall: 0.5, plant: 0.3, trunk: 1.5 })), min: 20 })[0];
   if (pave) Y.add('paveShape', Object.assign(fitOutline(pave.ring, 0.12), { finish: 'gravel', nm: 'Garden path' }));
   const n0 = [-u[1], u[0]], deg = Math.atan2(u[1], u[0]) * 180 / Math.PI - 90, put = (type, along, side, rot, more) => { const D = T[type].d, R = D.r || Math.hypot(D.w, D.h) / 2; if (Y.gap(c[0] + u[0] * along + n0[0] * side, c[1] + u[1] * along + n0[1] * side, { lot: R + 0.3, bld: R, water: R, wall: R, thing: R + 0.2, plant: R, trunk: R + 0.5 }) >= 0) return Y.add(type, Object.assign({ x: c[0] + u[0] * along + n0[0] * side, y: c[1] + u[1] * along + n0[1] * side }, T[type].kind === 'box' ? { w: T[type].d.w, h: T[type].d.h, rot } : { r: T[type].d.r }, more)); };
   put('bench', -(Z.rc - 1.7), 0, deg);
   put('birdbath', 0.4, Z.rc - 1.4, 0, { r: 1.2 });
   put('beehotel', -(Z.rc + 1.4), -Z.rc * 0.5, deg);
   put('puddler', Z.rc * 0.55, -(Z.rc + 1.3), 0);
-  put('sign', Z.R * 0.98, 3.3, deg);
+  /* the sign stands in the bed beside the path, where one comes in; outside it would be in the way */
+  const spot = [end - 1.5, end - 2.4, end - 3.3, Z.rc + 1.5].flatMap((d) => [[d, 3.2], [d, -3.2]]).find(([d, e]) => B.in(c[0] + u[0] * d + n0[0] * e, c[1] + u[1] * d + n0[1] * e) > 0.7); if (spot) put('sign', spot[0], spot[1], deg);
   /* tall ones at the back, low ones along the lawn and the path */
   const back = (x, y) => (edge ? lotD(x, y) : Z.R + (x - c[0]) * u[0] + (y - c[1]) * u[1]), hole = (x, y) => -pathD(x, y), T1 = edge ? 6.2 : Z.R * 0.62;
   underplant(Y, B, (x, y) => Math.min(hole(x, y) - 1.2, T1 - back(x, y), hole(x, y) - 2.6), mix[0]);
@@ -7596,7 +7680,7 @@ function kitchenGarden(Y, choose, notes) {
   const hub = hubOf(Y), sun = sunMap(Y), sides = lotSidesAt(Y), yard = behind(Y), all = bbOf(Y.P), box = [Math.max(all[0], hub[0] - 110), Math.max(all[1], hub[1] - 110), Math.min(all[2], hub[0] + 110), Math.min(all[3], hub[1] + 110)], step = clamp(Math.sqrt((box[2] - box[0]) * (box[3] - box[1])) / 40, 1.5, 4);
   /* square to the nearest side of the lot */
   const turns = [...new Set([Y.rot, ...wallsOf(Y.P).filter((w) => w.L > 25).map((w) => { let a = Math.atan2(w.u[1], w.u[0]) * 180 / Math.PI; a = ((a % 90) + 90) % 90; return a > 45 ? a - 90 : a; })].map((a) => Math.round(a * 2) / 2))].slice(0, 4);
-  const near = { lot: 1.2, bld: 6, pave: 3, door: 2, water: 4, thing: 2, bed: 2, wall: 0.8, plant: 1.5, tree: 3 };
+  const near = { lot: 1.2, bld: 6, pave: 3, door: 2, water: 4, thing: 2, bed: 2, home: PASSAGE, wall: 0.8, plant: 1.5, tree: 3 };
   let best = null;
   for (const [cols, rows] of [[2, 3], [2, 2], [1, 3], [1, 2]]) {
     const w = 6 + cols * 8 + (cols - 1) * 4, h = 6.5 + rows * 4 + (rows - 1) * 3, half = Math.min(w, h) / 2;
@@ -7608,7 +7692,9 @@ function kitchenGarden(Y, choose, notes) {
     if (best) break;
   }
   if (!best) return void notes.push('Kitchen garden doesn’t fit: it needs 14 × 18 ft of open ground.');
-  const { F, cols, rows, w, h, a } = best, hrs = Y.sun(best.x, best.y), li = hrs >= 5.5 ? 'F' : 'P', to = [hub[0] - best.x, hub[1] - best.y], front = F.at(0, 1), dir = (to[0] * (front[0] - best.x) + to[1] * (front[1] - best.y)) >= 0 ? 1 : -1;
+  const { F, cols, rows, w, h, a } = best, hrs = Y.sun(best.x, best.y), li = hrs >= 5.5 ? 'F' : 'P', to = [hub[0] - best.x, hub[1] - best.y], front = F.at(0, 1), toward = (to[0] * (front[0] - best.x) + to[1] * (front[1] - best.y)) >= 0 ? 1 : -1;
+  /* the gate is on the side toward the patio, unless something stands in front of it there and the other side is open */
+  const before = (d) => rectFree(Y, F, d > 0 ? [-2.5, 2.5, h / 2 + 0.5, h / 2 + 5] : [-2.5, 2.5, -h / 2 - 5, -h / 2 - 0.5], { lot: 0, bld: 1, water: 1, thing: 0, bed: 0, wall: 0.5, plant: 0, trunk: 1 }), dir = before(toward) || !before(-toward) ? toward : -toward;
   if (hrs < 6) notes.push(`Kitchen garden: the sunniest open place gets about ${Math.round(hrs)} hours of sun, so it has leafy crops and herbs instead of tomatoes.`);
   const P = (s, t) => F.at(s, t * dir), rot = a + (dir < 0 ? 180 : 0), ring = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map((q) => P(q[0], q[1]));
   Y.add('paveShape', { pts: ring, smooth: false, finish: 'gravel', nm: PLOT });
@@ -7616,8 +7702,9 @@ function kitchenGarden(Y, choose, notes) {
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const p = P(-w / 2 + 3 + 4 + i * 12, -h / 2 + 3 + 2 + j * 7), l = CROPS[li]; Y.add('annual', Object.assign({ x: p[0], y: p[1], w: 8, h: 4, rot, form: 'rect', edge: 'wood', rows: true }, mixFrom(l[k++ % l.length])), 'planted'); }
   Y.add('fence', { pts: [...ring, ring[0]], style: 'picket', height: 4 });
   const g = P(0, h / 2); Y.add('gate', { x: g[0], y: g[1], w: 4, h: 2, rot, style: 'picket', leaves: 1 });
+  keepSpot(Y, [[-2.5, h / 2], [2.5, h / 2], [2.5, h / 2 + 5], [-2.5, h / 2 + 5]].map((q) => P(q[0], q[1])));
   /* work things outside the fence, on whichever side has room */
-  const outside = (type, tries) => { const d = T[type].d; for (const [s, t, r] of tries) { const c = P(s, t), G = { at: (p, q) => { const th = (rot + r) * Math.PI / 180; return [c[0] + p * Math.cos(th) - q * Math.sin(th), c[1] + p * Math.sin(th) + q * Math.cos(th)]; } }; if (rectFree(Y, G, [-d.w / 2 - 0.4, d.w / 2 + 0.4, -d.h / 2 - 0.4, d.h / 2 + 0.4], { lot: 0.5, bld: 1, pave: 0.2, water: 2, thing: 0.4, bed: 0.4, plant: 0.4, wall: 0.4, trunk: 1.5 })) { Y.add(type, { x: c[0], y: c[1], w: d.w, h: d.h, rot: rot + r }); return true; } } return false; };
+  const outside = (type, tries) => { const d = T[type].d; for (const [s, t, r] of tries) { const c = P(s, t), G = { at: (p, q) => { const th = (rot + r) * Math.PI / 180; return [c[0] + p * Math.cos(th) - q * Math.sin(th), c[1] + p * Math.sin(th) + q * Math.cos(th)]; } }; if (rectFree(Y, G, [-d.w / 2 - 0.4, d.w / 2 + 0.4, -d.h / 2 - 0.4, d.h / 2 + 0.4], { lot: 0.5, bld: 1, pave: 0.2, water: 2, thing: 0.4, bed: 0.4, plant: 0.4, wall: 0.4, door: -0.4, trunk: 1.5 })) { Y.add(type, { x: c[0], y: c[1], w: d.w, h: d.h, rot: rot + r }); return true; } } return false; };
   outside('compost', [[w / 2 + 2.9, -h / 2 + 6.2, 90], [-w / 2 - 2.9, -h / 2 + 6.2, -90]]);
   outside('potting', [[-w / 2 + 3.4, h / 2 + 2.2, 0], [w / 2 - 3.4, h / 2 + 2.2, 0]]);
 }
@@ -7625,17 +7712,19 @@ function kitchenGarden(Y, choose, notes) {
 /* ------------------------------------------------------------------ privacy planting */
 function privacy(Y, choose, notes) {
   const hub = hubOf(Y), yard = behind(Y), lotD = (x, y) => -sdTo(Y.lot, x, y), sides = lotSidesAt(Y), all = bbOf(Y.P), box = [Math.max(all[0], hub[0] - 130) - 2, Math.max(all[1], hub[1] - 130) - 2, Math.min(all[2], hub[0] + 130) + 2, Math.min(all[3], hub[1] + 130) + 2];
-  const list = choose.all('screen', hub[0], hub[1] - 20), sp = list[0], alt = choose.all('flower', hub[0], hub[1] - 20)[0], r = sp.w / 2, tree = T[sp.t].tree, put = [];
-  const room = (R, isTree) => (x, y) => { let g = Math.min(lotD(x, y) - R - 0.2, Y.gap(x, y, { bld: isTree ? Math.max(15.2, R + 0.3) : R + 3, pave: isTree ? 3 : R + 0.4, door: R, wall: 1, water: R + 1, thing: R, bed: R * 0.6, plant: R * 0.8, planted: R })); for (const o of Y.things) if (o.cat === 'tree') g = Math.min(g, dist([x, y], o.c) - (o.r + R) * 0.72); else if (o.it && o.it.nm === PLOT) g = Math.min(g, sdTo(o, x, y) - R - 0.4); return g; };   // crops keep their sun
+  const alt = choose.all('flower', hub[0], hub[1] - 20)[0], put = [];
+  const room = (R, isTree) => (x, y) => { let g = Math.min(lotD(x, y) - R - 0.2, Y.gap(x, y, { bld: isTree ? Math.max(15.2, R + 0.3) : R + 1 + PASSAGE, pave: isTree ? 3 : R + 0.4, door: R, wall: R * 0.85, water: R + 1, thing: R, bed: R * 0.6, home: R + 1 + PASSAGE, plant: R * 0.8, planted: R })); for (const o of Y.things) if (o.cat === 'tree') g = Math.min(g, dist([x, y], o.c) - (o.r + R) * 0.72); else if (o.it && o.it.nm === PLOT) g = Math.min(g, sdTo(o, x, y) - R - 0.4); return g; };   // crops keep their sun
   /* along the sides and the back, nearest the patio first: evergreens in staggered groups of three to five, flowering shrubs between the groups */
-  const off = r + 0.6, runs = linesAt((x, y) => 2 * off - lotD(x, y), off, box, (x, y) => yard(x, y) > 4 && lotD(x, y) < off + 1 && Math.abs(sides(x, y)[0] - lotD(x, y)) < 0.8 && room(r, tree)(x, y) >= -0.4);
+  const along = (sp) => { const r = sp.w / 2, tree = T[sp.t].tree, off = r + 0.6, runs = linesAt((x, y) => 2 * off - lotD(x, y), off, box, (x, y) => yard(x, y) > 4 && lotD(x, y) < off + 1 && Math.abs(sides(x, y)[0] - lotD(x, y)) < 0.8 && room(r, tree)(x, y) >= -0.4); return { sp, r, tree, runs, near: runs.flat().filter((p) => dist(p, hub) < 45).length }; };
+  /* a narrower evergreen when that one leaves room to walk by the patio and the first choice doesn't */
+  const lines = choose.all('screen', hub[0], hub[1] - 20).filter((sp, i, l) => !i || sp.w < l[0].w).map(along), most = Math.max(...lines.map((l) => l.near)), { sp, r, tree, runs } = lines.find((l) => l.near >= most * 0.6);
   const spots = []; for (const run of runs) { const L = (run.length - 1) * 0.4; if (L < r * 1.5) continue; for (let d = 0, i = 0; d <= L; i++) { const g = i % 6 > 3, q = g ? alt : sp, R = q.w / 2, p = run[Math.round(d / 0.4)]; spots.push({ p, i, sp: q, R, g }); d += g ? (i % 6 === 5 ? r + R : R * 2) * 0.92 : (i % 6 === 3 ? r + R : r * 1.72); } }
   spots.sort((p, q) => dist(p.p, hub) - dist(q.p, hub));
   const inward = (x, y, d) => { const e = 0.5, gx = lotD(x + e, y) - lotD(x - e, y), gy = lotD(x, y + e) - lotD(x, y - e), L = Math.hypot(gx, gy) || 1; return [x + gx / L * d, y + gy / L * d]; };
   let ever = 0;
   for (const q of spots.slice(0, 40)) {
     if (ever >= 14) break;
-    const c = inward(q.p[0], q.p[1], q.g ? q.R - r + (q.i % 2 ? 1.6 : 0) : q.i % 2 ? r * 0.5 : 0), s = settle(c[0], c[1], room(q.R, !q.g && tree), 1.6);
+    const c = inward(q.p[0], q.p[1], q.g ? q.R - r + (q.i % 2 ? 1.6 : 0) : q.i % 2 ? r * 0.5 : 0), s = settle(c[0], c[1], room(q.R, !q.g && tree), 4);
     if (!s) continue;
     if (!q.g) ever++;
     put.push({ x: s[0], y: s[1], r: q.R, g: q.g }); if (!q.g && tree) addTree(Y, { sp: q.sp, x: s[0], y: s[1], r: q.R }); else Y.add(q.sp.t, { x: s[0], y: s[1], r: q.R, sp: q.sp.id });
@@ -7652,7 +7741,7 @@ function privacy(Y, choose, notes) {
   const f = (x, y) => { let v = -9, n0 = 99; for (const q of put) { const D = dist([x, y], [q.x, q.y]); n0 = Math.min(n0, D - q.r); v = v === -9 ? q.r * (q.g ? 1.25 : 0.95) + 1 - D : blend(v, q.r * (q.g ? 1.25 : 0.95) + 1 - D, 5); } return Math.max(v, Math.min(7 - lotD(x, y), 2.2 - n0), nook(x, y, 9)); };   // out to the lot line, and into its corners
   /* the curves close up between two plants, and just past the last one */
   const fill = (x, y) => { let a = 99, b = 99; for (const q of put) { const d = dist([x, y], [q.x, q.y]) - q.r; if (d < a) { b = a; a = d; } else if (d < b) b = d; } return Math.max(Math.min(10.5, r * 1.72 + 3.5) - b, 3 - a, nook(x, y, 15)); };
-  const beds = layBeds(Y, f, grow(bbOf(put.map((q) => [q.x, q.y])), 26), { only: (x, y) => Y.gap(x, y, Object.assign({}, BED_GAP, { pave: 1, bld: 2 })), stand: (x, y) => Math.min(Y.gap(x, y, { bld: 0 }), lotD(x, y)), roll: [10, 2.2], fill, strip: 3, thin: 1.4, min: 30 }).filter((B) => put.some((q) => B.in(q.x, q.y) > 0) || dropBed(Y, B));
+  const beds = layBeds(Y, f, grow(bbOf(put.map((q) => [q.x, q.y])), 26), { only: (x, y) => Y.gap(x, y, Object.assign({}, BED_GAP, { pave: 1, bld: 2 })), soft: roundHouse(Y), stand: (x, y) => Math.min(Y.gap(x, y, { bld: 0 }), lotD(x, y)), roll: [10, 2.2], fill, strip: 3, thin: 1.4, min: 30 }).filter((B) => put.some((q) => B.in(q.x, q.y) > 0) || dropBed(Y, B));
   for (const B of beds) underplant(Y, B, (x, y) => { let g = 99; for (const q of put) if (!q.g) g = Math.min(g, dist([x, y], [q.x, q.y]) - q.r * 0.75); return Math.min(g, 4.5 - B.lawnD(x, y)); }, (x, y, area) => asMix(choose.all('front', x, y).slice(0, area > 60 ? 2 : 1)), { min: 20, thin: 1 });
 }
 
@@ -7665,25 +7754,42 @@ const STARTERS = {
   privacy: { name: 'Privacy planting', make: privacy },
 };
 /* Adds layouts to a design. opt: style (a key of PLANT_STYLES), ids (what the new ids start with: a plan with the ids of its preview looks just like it). A layout that is already
- * there is taken off first. Gives back what was added, and a note { k, t } for each layout that could not be placed as usual */
+ * there is taken off first, and stays when there is no room for it any more. Gives back what was added, and a note { k, t } for each layout that could not be placed as usual */
 function applyStarters(st, kinds, opt) {
-  const o = opt || {}, on = Object.keys(STARTERS).filter((k) => kinds.includes(k));
-  st.items = st.items.filter((i) => !on.includes(i.sl));
-  const Y = yardOf(st), notes = [], choose = chooser(Y, o.style), done = [];
-  for (const k of on) {
-    const n0 = Y.items.length, own = [];
-    STARTERS[k].make(Y, choose, own);
-    for (const it of Y.items.slice(n0)) it.sl = k;
-    if (Y.items.length > n0) done.push(k);
-    for (const t of own) notes.push({ k, t });
-  }
+  const o = opt || {}, on = Object.keys(STARTERS).filter((k) => kinds.includes(k)), was = st.items;
+  st.items = was.filter((i) => !on.includes(i.sl));
+  const floors = was.filter((i) => i.nm === 'Patio' && i.pts && on.includes(i.sl)).map((i) => i.pts), loose = floors.length ? (i) => floors.some((P) => inPoly(itemCenter(i), P)) : null;
+  const make = (ways) => {
+    const Y = yardOf(st, loose, ways), notes = [], choose = chooser(Y, o.style), done = [];
+    for (const k of on) {
+      const n0 = Y.items.length, own = [];
+      STARTERS[k].make(Y, choose, own);
+      for (const it of Y.items.slice(n0)) it.sl = k;
+      if (k === 'front' || k === 'patio') for (const o of Y.things) if (o.cat === 'bed' && o.it.sl === k) o.cat = 'home';
+      if (Y.items.length > n0) done.push(k);
+      for (const t of own) notes.push({ k, t });
+    }
+    return { Y, notes, done, shut: Y.spots.filter((s, k) => !walkFrom(Y, k)).length };
+  };
+  let made = make(false);
+  if (made.shut) { const again = make(true); if (again.shut < made.shut && again.done.length >= made.done.length) made = again; }   // something is shut in: once more, with the ways kept open
+  const { Y, notes, done } = made;
+  const stay = on.filter((k) => !done.includes(k) && was.some((i) => i.sl === k));
+  if (stay.length) { st.items = was; const A = applyStarters(st, on.filter((k) => !stay.includes(k)), o); A.notes = notes.filter((q) => stay.includes(q.k)).map((q) => ({ k: q.k, t: q.t + ' The one on the plan stays.' })).concat(A.notes); return A; }
   const r2 = (v) => Math.round(v * 100) / 100, items = Y.items.map((it, i) => {
     const c = Object.assign({ id: o.ids ? o.ids + i : uid() }, it);
     if (c.pts) c.pts = c.pts.map((p) => Y.toPage(p).map(r2));
     else { [c.x, c.y] = Y.toPage([c.x, c.y]).map(r2); if (T[c.type].kind === 'box') c.rot = Math.round((((c.rot || 0) + Y.deg) % 360) * 10) / 10; }
     return c;
   });
-  for (const it of items) { const b = T[it.type].band || 0; let at = st.items.length; while (at > 0 && (T[st.items[at - 1].type].band || 0) > b) at--; st.items.splice(at, 0, it); }
+  /* a new bed goes under everything that stood there before, so that nothing disappears under its mulch */
+  const old = new Set(st.items), flat = (i) => i.bg || ['lawn', 'lawnShape', 'ground'].includes(i.type);
+  for (const it of items) {
+    const b = T[it.type].band || 0; let at = st.items.length;
+    while (at > 0 && (T[st.items[at - 1].type].band || 0) > b) at--;
+    if (it.type === 'bedShape' && !it.drift) { const B = bbox(it), near = (o) => { const q = bbox(o); return old.has(o) && layerOf(o) === 'design' && q.x1 < B.x2 && q.x2 > B.x1 && q.y1 < B.y2 && q.y2 > B.y1; }, k = st.items.findIndex((o) => !flat(o) && near(o)); let low = at; while (low > 0 && !(flat(st.items[low - 1]) && near(st.items[low - 1]))) low--; if (k >= 0) at = Math.min(at, Math.max(k, low)); }
+    st.items.splice(at, 0, it);
+  }
   return { items, notes, done };
 }
 
@@ -7738,34 +7844,37 @@ function showStarters(want) {
   flush();
   if (tool !== 'select') setTool('select');
   if (sel.length) select(null);
-  const house = state.items.some((i) => i.type === 'building' && !i.hidden), here = Object.keys(STARTERS).filter((k) => state.items.some((i) => i.sl === k)), no = house ? [] : ['front', 'patio'];
-  const free = Object.keys(STARTERS).filter((k) => !no.includes(k) && !here.includes(k)), pick = { on: (want || free.slice(0, 1)).filter((k) => !no.includes(k)), style: showStarters.style || 'classic' };
+  const house = state.items.some((i) => i.type === 'building' && !i.gone), here = Object.keys(STARTERS).filter((k) => state.items.some((i) => i.sl === k)), no = house ? [] : ['front', 'patio'];
+  const free = Object.keys(STARTERS).filter((k) => !no.includes(k) && !here.includes(k)), refit = (showStarters.refit === state.pid ? ['front', 'patio'] : []).filter((k) => here.includes(k)), pick = { on: (want || (refit.length ? refit : free.slice(0, 1))).filter((k) => !no.includes(k)), style: showStarters.style || 'classic' };
   openDialog(`<div class="proj stdlg"><div class="projmain"><h3>Starter layout</h3><div class="pjpane" id="stPane">${starterPicks(pick.on, pick.style, no, here)}</div>
       <div class="pjnav"><button type="button" class="btn gold" id="stAdd">Add to plan</button><button type="button" class="btn dark" data-close>Cancel</button></div></div>
     <div class="projview"><div class="pjsheet" id="stSheet" role="img" aria-label="Your plan with the layout"></div><p class="pjfacts" id="stFacts" aria-live="polite"></p><ul class="pjnotes" id="stNotes" aria-live="polite"></ul></div></div>`);
   dlg.classList.add('wide');
+  showStarters.refit = '';
+  { const l = [...$('stPane').querySelectorAll('[data-starter]')], b = l.find((q) => q.checked) || l.find((q) => !q.disabled); if (b) b.focus(); }
   const ids = uid() + '-';
   let timer = 0;
   const draw = () => {
     const box = $('stSheet');
     if (!box) return;
-    const st = Object.assign({}, state, { items: state.items.slice() }), A = applyStarters(st, pick.on, { style: pick.style, ids }), P = planSmall(st), F = P.F, again = pick.on.filter((k) => here.includes(k));
+    const st = Object.assign({}, state, { items: state.items.slice() }), A = applyStarters(st, pick.on, { style: pick.style, ids }), P = planSmall(st), F = P.F, again = A.done.filter((k) => here.includes(k));
     box.innerHTML = `<svg viewBox="${n(F.x)} ${n(F.y)} ${n(F.w)} ${n(F.h)}">${P.svg}</svg>`;
     $('stNote').textContent = (!pick.on.length ? 'Pick one or more.' : again.length ? `This replaces the ${oneOf(again.map((k) => STARTERS[k].name.toLowerCase()))} on the plan, with any changes you made to ${again.length > 1 ? 'them' : 'it'}.` : 'Fitted around what is on the plan now. Nothing is moved or removed.')
       + (no.length ? ' Front yard and patio garden need a house: add one from the library, Build → Houses and garages.' : '');
     $('stFacts').textContent = A.items.length ? `Adds ${starterSum(A.items)}. You can change all of it.` : '';
     $('stNotes').innerHTML = A.notes.map((q) => `<li>${esc(q.t)}</li>`).join('');
     $('stAdd').disabled = !A.items.length;
-    $('stAdd').textContent = again.length && again.length === pick.on.length ? 'Replace' : 'Add to plan';
+    $('stAdd').textContent = again.length && again.length === A.done.length ? 'Replace' : 'Add to plan';
   };
   const changed = (e) => { if (starterPicked(e, pick)) { clearTimeout(timer); timer = setTimeout(draw, 0); } };
   $('stPane').addEventListener('change', changed);
   $('stPane').addEventListener('click', changed);
   $('stAdd').addEventListener('click', () => {
-    const again = pick.on.some((k) => here.includes(k)), A = applyStarters(state, pick.on, { style: pick.style, ids });
+    const A = applyStarters(state, pick.on, { style: pick.style, ids }), again = A.done.some((k) => here.includes(k));
     showStarters.style = pick.style;
     closeDialog(); closeDrawer();
     if (!A.items.length) return;
+    if (!view.design) { view.design = true; $('tDesign').checked = true; }
     renderPlan(); renderProps(); fit(); commit('Starter layout: ' + starterNames(A.done));
     toast(again ? 'Layout replaced. Undo brings the last one back.' : `Layout${A.done.length > 1 ? 's' : ''} added. Undo takes ${A.done.length > 1 ? 'them' : 'it'} off.`);
   });
@@ -7773,7 +7882,9 @@ function showStarters(want) {
 }
 /* a layout is fitted once: when the house is moved or reshaped afterwards, say how to fit it again */
 function starterStays(moved) {
-  if (moved.some((i) => i.type === 'building') && state.items.some((i) => (i.sl === 'front' || i.sl === 'patio') && !moved.includes(i))) toast('The layout stays where it is. To fit it to the house again, add it again: Arrange → Starter layout.');
+  if (!moved.some((i) => i.type === 'building') || !state.items.some((i) => (i.sl === 'front' || i.sl === 'patio') && !moved.includes(i))) return;
+  showStarters.refit = state.pid;
+  toast('The layout stays where it is. To fit it to the house again, replace it: Arrange → Starter layout.');
 }
 /* under Properties while nothing is selected and nothing has been planted yet */
 function starterCard() {
@@ -7787,12 +7898,13 @@ function starterCard() {
  * After  = the design as drawn, in the plan's style, season and plant size, without notes, tags, irrigation, sun or night. */
 
 /* ------------------------------------------------------------------ what is there today */
-/* "Already on the site" under Properties. A house counts as there unless its box is cleared (a new house). */
-const isOld = (it) => it.ex === true || (it.type === 'building' && it.ex !== false);
+/* "Already on the site" under Properties. A house counts as there unless its box is cleared (a new house). The Scott lab has no
+ * before and after, so there a box says what is ticked, as it always did. */
+const isOld = (it) => it.ex === true || (it.type === 'building' && it.ex !== false && !isScott());
 const canBeOld = (it) => layerOf(it) === 'design' && !T[it.type].note && T[it.type].kind !== 'text';
 function setOld(items, on) {
   for (const it of items) {
-    if (it.type === 'building') { if (on) delete it.ex; else it.ex = false; } else if (on) it.ex = true; else delete it.ex;
+    if (it.type === 'building' && !isScott()) { if (on) delete it.ex; else it.ex = false; } else if (on) it.ex = true; else delete it.ex;
     if (!on && it.gone) { delete it.gone; delete it.hidden; }
   }
 }
@@ -7801,14 +7913,15 @@ function setGone(items, on) { for (const it of items) { if (on) it.gone = it.hid
 const oldNote = (items) => `<p class="muted" style="margin:0 0 10px">${items.length > 1 ? 'They are' : 'It is'} off the plan. The before and after view still shows ${items.length > 1 ? 'them' : 'it'} in the yard before.</p>`;
 /* the two boxes under Properties, for one item or a whole selection */
 function oldBoxes(items) {
-  const list = items.filter(canBeOld), can = list.filter((i) => !i.locked), old = list.filter(isOld), gone = list.filter((i) => i.gone);
-  if (!list.length) return '';
+  const all = items.filter(canBeOld), can = all.filter((i) => !i.locked), list = can.length ? can : all, old = list.filter(isOld), gone = list.filter((i) => i.gone);   // a locked item can't change, so it has no say while others can
+  if (!list.length || (isScott() && items.length > 1)) return '';
   const box = (f, n0, label) => `<label class="check" style="margin:2px 0 0"><input type="checkbox" data-f="${f}"${n0 === list.length ? ' checked' : ''}${n0 && n0 < list.length ? ' data-some' : ''}${can.length ? '' : ' disabled'}> ${label}</label>`;
-  return box('exist', old.length, 'Already on the site (leave it out of the schedule and the cost)') + (old.length === list.length && !list.some((i) => i.bg) ? box('gone', gone.length, 'Will be removed (shows only in the before view)') : '') + (gone.length ? oldNote(gone) : '');
+  return box('exist', old.length, 'Already on the site (leave it out of the schedule and the cost)') + (old.length === list.length && !isScott() && !list.some((i) => i.bg || T[i.type].sys === 'irr') ? box('gone', gone.length, 'Will be removed (shows only in the before view)') : '') + (gone.length ? oldNote(gone) : '');
 }
 function oldChange(f, on) {
-  const items = selItems().filter((i) => canBeOld(i) && !i.locked);
+  const items = selItems().filter((i) => canBeOld(i) && !i.locked), runs = items.filter((i) => i.type === 'fence');
   if (!items.length) return;
+  if (!isScott()) items.push(...state.items.filter((g) => g.type === 'gate' && !g.locked && !items.includes(g) && runs.some((r) => nearestOnLine([g.x, g.y], r.pts).d < 1)));   // a gate goes with its fence
   if (f === 'exist') setOld(items, on); else setGone(items, on);
   renderProps(); renderPlan();
   commit(f === 'exist' ? (on ? 'Mark as already on the site' : 'Mark as new') : on ? 'Mark to be removed' : 'Keep on the plan');
@@ -7816,38 +7929,41 @@ function oldChange(f, on) {
 }
 
 /* ------------------------------------------------------------------ drawing the two sides */
-const BEFORE_GROUND = { grass: 'Grass', soil: 'Bare soil', paper: 'Plain paper', photo: 'The photo under the plan' };
+const BEFORE_GROUND = { yard: 'The yard background', grass: 'Grass', soil: 'Bare soil', paper: 'Plain paper', photo: 'The photo under the plan' };
 const basePhoto = () => (!isScott() && state.site.img) || null;
-/* the choice saved with the design; to start with, grass if the yard has a background and plain paper if not */
+/* a yard background marked as already there (gravel, pine straw); a lawn is what 'grass' shows anyway */
+const oldGround = () => { const b = bgItem(); return b && b.type === 'ground' && b.ex ? b : null; };
+/* the choice saved with the design; to start with, a background that is there already, grass if the yard has another one, else plain paper */
 function beforeGround() {
   const g = state.before;
   if (g === 'photo') return basePhoto() ? g : 'grass';
-  return BEFORE_GROUND[g] ? g : bgItem() ? 'grass' : 'paper';
+  if (g === 'yard' || !BEFORE_GROUND[g]) return oldGround() ? 'yard' : bgItem() ? 'grass' : 'paper';
+  return g;
 }
 function compareItems(side, ground) {
   const all = sortedItems('design').filter((i) => !T[i.type].note && (!T[i.type].sys || (T[i.type].sys === 'light' && view.ltg)));
   if (side === 'after') return all.filter((i) => !i.hidden);
   if (ground === 'photo') return [];
   const bg = bgItem(), under = { id: 'ba-ground', pts: bgPts(), smooth: false, bg: true };
-  const g = ground === 'soil' ? Object.assign(under, { type: 'ground', finish: 'soil' }) : ground === 'grass' ? (bg && bg.type === 'lawnShape' ? bg : Object.assign(under, { type: 'lawnShape', sp: 'cyda' })) : null;
+  const g = ground === 'yard' ? Object.assign({}, bg, { hidden: false }) : ground === 'soil' ? Object.assign(under, { type: 'ground', finish: 'soil' }) : ground === 'grass' ? (bg && bg.type === 'lawnShape' ? Object.assign({}, bg, { hidden: false }) : Object.assign(under, { type: 'lawnShape', sp: 'cyda' })) : null;
   return (g ? [g] : []).concat(all.filter((i) => !i.bg && isOld(i) && (!i.hidden || i.gone)).map((i) => (i.hidden ? Object.assign({}, i, { hidden: false }) : i)));
 }
 /* what the design adds or takes away */
-const compareNew = () => compareItems('after').filter((i) => !i.bg && canBeOld(i) && !isOld(i)).concat(state.items.filter((i) => i.gone));
+const compareNew = () => compareItems('after').filter((i) => canBeOld(i) && !isOld(i) && (!i.bg || (i.type === 'ground' && i.finish !== 'soil'))).concat(state.items.filter((i) => i.gone));
 /* one side as SVG in feet. Its clip paths and masks get names of their own: the plan underneath has the same ones. */
 function compareMarkup(side, ground, u) {
   const keep = [SUN_MODE, view.sun, view.night];
   SUN_MODE = view.sun = view.night = false;
   try {
     const items = compareItems(side, ground), photo = ground === 'photo' && basePhoto(), lotD = ptsD(lotPoly()) + 'Z';
-    const o = drawOpts({ u: u || 0.125, tags: false, seeTrees: false, water: items.filter((i) => i.type === 'pondShape' || i.type === 'stream'), gates: items.filter((i) => i.type === 'gate') });
+    const o = drawOpts({ u: u || 0.125, items, tags: false, seeTrees: false, water: items.filter((i) => i.type === 'pondShape' || i.type === 'stream'), gates: items.filter((i) => i.type === 'gate') });
     if (side === 'before') o.grow = '';
     const draw = () => items.map((it) => drawItem(it, o)).join('');
-    let s;
+    let s = `<g${view.style === 'bw' ? ' filter="url(#ba-gray)"' : ''}>${view.style === 'bw' ? '<filter id="ba-gray"><feColorMatrix type="saturate" values="0"/></filter>' : ''}${baseMarkup(o)}</g>`;   // under a photo too: it may end before the street
     if (photo) {
-      s = `<image href="${photo.src}" x="${n(photo.x)}" y="${n(photo.y)}" width="${n(photo.w)}" height="${n(photo.h)}" preserveAspectRatio="none"/>` + (side === 'after' ? `<path d="${lotD}" fill="#fff"/>` + draw() : '') +
+      s += `<image href="${photo.src}" x="${n(photo.x)}" y="${n(photo.y)}" width="${n(photo.w)}" height="${n(photo.h)}" preserveAspectRatio="none"/>` + (side === 'after' ? `<path d="${lotD}" fill="#fff"/>` + draw() : '') +
         `<path d="${lotD}" fill="none" stroke="#1A1A1A" stroke-opacity="0.55" stroke-width="0.75"/><path d="${lotD}" fill="none" stroke="#fff" stroke-width="0.4"/>`;
-    } else s = `<g${view.style === 'bw' ? ' filter="url(#ba-gray)"' : ''}>${view.style === 'bw' ? '<filter id="ba-gray"><feColorMatrix type="saturate" values="0"/></filter>' : ''}${baseMarkup(o)}</g>` + draw();
+    } else s += draw();
     return ownIds(s, side === 'before' ? 'bb-' : 'aa-');
   } finally { [SUN_MODE, view.sun, view.night] = keep; }
 }
@@ -7873,18 +7989,19 @@ const baEl = document.getElementById('ba');
 let ba = null;   // { d, F, mode: 'slide' | 'pair', at: the line in % of the picture, k: zoom, cx, cy: the spot in the middle, ... }
 const BA_ZOOM = 10;
 function showCompare() {
+  if (isScott()) return;   // not offered in the lab
   flush(); closeMenus();
   const news = compareNew();
-  if (!news.length) { toast(isScott() ? 'Nothing new on the plan yet. Place some plants or a patio first.' : 'Nothing new on the plan yet. Add plants or a starter layout first.'); return; }
-  if (dlg.open) closeDialog();
+  if (dlg.open) closeDialog();   // or the message would sit behind it
+  if (!news.length) { toast('Nothing new on the plan yet. Add plants or a starter layout first.'); return; }
   const d = baEl, F = fitRect(), bs = news.map(bbox), mid = (Math.min(...bs.map((b) => b.x1)) + Math.max(...bs.map((b) => b.x2))) / 2;
   ba = { d, F, mode: (ba && ba.mode) || 'slide', at: clamp((mid - F.x) / F.w * 100, 30, 70), k: 1, cx: F.x + F.w / 2, cy: F.y + F.h / 2, pts: new Map() };
   const photo = basePhoto(), btn = (id, label, d2) => `<button type="button" class="btn" id="${id}" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${d2}</svg></button>`;
   d.innerHTML = `<div class="babar"><h2 id="baT">Before and after<span>${esc(projName())}</span></h2>
       <div class="seg" role="group" aria-label="How to compare"><button type="button" data-bam="slide">Slider</button><button type="button" data-bam="pair">Side by side</button></div>
       <div class="baacts"><details class="bapan" id="baPan"><summary class="btn"><span id="baG"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary><div class="bapop"><div class="fieldlabel" id="baGl">The yard before</div>
-        <div role="radiogroup" aria-labelledby="baGl">${Object.entries(BEFORE_GROUND).filter(([k]) => k !== 'photo' || !isScott()).map(([k, l]) => { const no = k === 'photo' && !photo; return `<label class="check${no ? ' no' : ''}"><input type="radio" name="bag" value="${k}"${no ? ' disabled' : ''}> <span>${l}${no ? '<small>Import one first: File menu</small>' : ''}</span></label>`; }).join('')}</div>
-        <p class="muted">The house and anything marked “Already on the site” show here too. To add an old tree or patio, place it on the plan and tick that box under Properties.</p></div></details>
+        <div role="radiogroup" aria-labelledby="baGl">${Object.entries(BEFORE_GROUND).filter(([k]) => k !== 'yard' || oldGround()).map(([k, l]) => { const no = k === 'photo' && !photo; return `<label class="check${no ? ' no' : ''}"><input type="radio" name="bag" value="${k}"${no ? ' disabled' : ''}> <span>${l}${no ? '<small>Import one first: File menu</small>' : ''}</span></label>`; }).join('')}</div>
+        <p class="muted" id="baNote"></p></div></details>
         <button type="button" class="btn" id="baPng">Save picture</button><button type="button" class="btn" id="baPdf">Save PDF</button></div>
       <button type="button" class="btn dark" id="baClose">Close</button></div>
     <div class="bastage" id="baStage"><div class="basheet" id="baB"><div class="baart" role="img" aria-label="The yard before"></div><b class="batag">Before</b></div><div class="basheet" id="baA"><div class="baart" role="img" aria-label="The finished design"></div><b class="batag r">After</b></div>
@@ -7901,6 +8018,7 @@ function baDraw(both) {
   $('baB').firstElementChild.innerHTML = art('before');
   if (both || photo !== ba.photo) $('baA').firstElementChild.innerHTML = art('after');
   ba.photo = photo;
+  $('baNote').textContent = photo ? 'The photo shows the yard as it is; nothing is drawn over it.' : 'The house and anything marked “Already on the site” show here too. To add an old tree or patio, place it on the plan and tick that box under Properties.';
   $('baG').textContent = 'Before: ' + BEFORE_GROUND[g].toLowerCase().replace(' under the plan', '').replace('the ', '');
   ba.d.querySelectorAll('[name="bag"]').forEach((r) => { r.checked = r.value === g; });
   ba.kb = 0;
@@ -7934,8 +8052,9 @@ function baFit(sharp) {
     Object.assign(el.querySelector('svg').style, { width: F.w * ba.kb + 'px', height: F.h * ba.kb + 'px', transform: `translate(${ox}px, ${oy}px) scale(${ppf / ba.kb})` });
   });
   Object.assign($('baH').style, { top: box[0][1] + 'px', height: bh + 'px' });
-  const near = ba.k > 1;
+  const near = ba.k > 1, had = document.activeElement;
   $('baIn').disabled = ba.k >= BA_ZOOM; $('baOut').disabled = $('baAll').disabled = !near;
+  if (had && had.disabled && baEl.contains(had)) $(ba.mode === 'slide' ? 'baH' : near ? 'baOut' : 'baIn').focus();   // a button that switches itself off would take the keyboard out of the window
   st.classList.toggle('near', near);
   for (const [k, v] of [['tabindex', '0'], ['role', 'group'], ['aria-label', 'The plan, zoomed in. Arrow keys move it.']]) if (near) st.setAttribute(k, v); else st.removeAttribute(k);
   baAt(ba.at);
@@ -8060,19 +8179,19 @@ function comparePicture() {
 function comparePages(big, page, pages) {
   const W = big ? 1632 : 816, H = 1056, m = big ? 44 : 48, gap = big ? 32 : 18, top = big ? 38 : 66, foot = big ? 92 : 70, lab = big ? 34 : 26, F = fitRect(), ti = titleInfo(), name = (ti.project || projName()).toUpperCase();
   const fit = pairFit(F, W - 2 * m, H - top - foot, gap, lab), ft = 96 / fit.k, sc = big ? [5, 8, 10, 16, 20, 30, 40, 50, 60, 80, 100, 150, 200, 300, 400, 600, 800, 1000].find((s) => s >= ft - 0.001) || Math.ceil(ft / 100) * 100 : 0, k = big ? 96 / sc : fit.k, col = fit.col;
-  const w = F.w * k, h = F.h * k, ph = col ? 2 * (h + lab) + gap : h + lab, x0 = col ? (W - w) / 2 : (W - 2 * w - gap) / 2, y0 = big ? top + (H - top - foot - ph) / 2 : top;
+  const w = F.w * k, h = F.h * k, apart = Math.max(gap, (big ? 130 : 96) - w), ph = col ? 2 * (h + lab) + gap : h + lab, x0 = col ? (W - w) / 2 : (W - 2 * w - apart) / 2, y0 = big ? top + (H - top - foot - ph) / 2 : top;
   let s = cmpStart(W, H);
   ['before', 'after'].forEach((side, i) => {
-    const x = col ? x0 : x0 + i * (w + gap), y = (col ? y0 + i * (h + lab + gap) : y0) + lab;
+    const x = col ? x0 : x0 + i * (w + apart), y = (col ? y0 + i * (h + lab + gap) : y0) + lab;
     s += cmpHead(x, y - 11, side.toUpperCase(), big ? 21 : 15, `font-weight="700" fill="${GREEN}" letter-spacing="0.12em"`) + cmpArt(side, x, y, w, h, F) + `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="none" stroke="#C9CCC2"/>`;
   });
   if (!big) {
     return withMade(s + `<rect width="${W}" height="6" fill="${GREEN}"/>` + cmpHead(48, 44, name + ' · BEFORE AND AFTER', 13, `font-weight="600" fill="${GREEN}" letter-spacing="0.1em"${squeeze(name + ' · BEFORE AND AFTER', 700, 15)}`) + cmpText(x0, y0 + ph + 20, compareNote(), 11, 'fill="#5A5F55"') + cmpText(W / 2, H - 28, `Page ${page} of ${pages}`, 9.5, 'fill="#8A8F84" text-anchor="middle"') + '</svg>');
   }
-  const y = H - 66, third = (W - 2 * m) / 3, bx = W - m - 162, line = (x, dy, t, size, extra, mw) => cmpText(x, y + dy, t, size, (extra || '') + squeeze(t, mw || third - 20, size));
-  s += `<line x1="${m}" y1="${y - 8}" x2="${W - m}" y2="${y - 8}" stroke="${GREEN}" stroke-width="2"/>` + cmpHead(m, y + 18, name, 21, `font-weight="700" fill="${GREEN}" letter-spacing="0.05em"${squeeze(name, third * 1.1, 23, '700')}`) + line(m, 38, [ti.client && 'For ' + ti.client, ti.address].filter(Boolean).join(' · '), 13.5, 'fill="#3A3F36"', third * 1.1);
+  const y = H - 66, third = (W - 2 * m) / 3, bx = W - m - 162, line = (x, dy, t, size, extra) => cmpText(x, y + dy, t, size, (extra || '') + squeeze(t, third - 20, size));
+  s += `<line x1="${m}" y1="${y - 8}" x2="${W - m}" y2="${y - 8}" stroke="${GREEN}" stroke-width="2"/>` + cmpHead(m, y + 18, name, 21, `font-weight="700" fill="${GREEN}" letter-spacing="0.05em"${squeeze(name, third - 20, 23, '700')}`) + line(m, 38, [ti.client && 'For ' + ti.client, ti.address].filter(Boolean).join(' · '), 13.5, 'fill="#3A3F36"');
   s += line(W / 2, 17, [ti.company, ti.designer].filter(Boolean).join(' · '), 14.5, 'font-weight="600" fill="#1A1A1A" text-anchor="middle"') + line(W / 2, 38, [ti.date, compareNote()].filter(Boolean).join(' · '), 13.5, 'fill="#3A3F36" text-anchor="middle"');
-  s += `<path d="M${n(bx)},${y + 14}h96M${n(bx)},${y + 8}v12M${n(bx + 48)},${y + 10}v8M${n(bx + 96)},${y + 8}v12" stroke="#1A1A1A" stroke-width="1.6" fill="none"/>` + cmpText(bx + 48, y + 38, `1 in = ${sc} ft`, 13.5, 'fill="#1A1A1A" text-anchor="middle"') + northSymbol(W - m - 22, y + 16, 17, northDeg(), arrowStyle());
+  s += `<path d="M${n(bx)},${y + 14}h96M${n(bx)},${y + 8}v12M${n(bx + 48)},${y + 10}v8M${n(bx + 96)},${y + 8}v12" stroke="#1A1A1A" stroke-width="1.6" fill="none"/>` + cmpText(bx + 48, y + 38, `1 in = ${sc} ft`, 13.5, 'fill="#1A1A1A" text-anchor="middle"') + northSymbol(W - m - 22, y + 21, 17, northDeg(), arrowStyle());
   return withMade(s + '</svg>');
 }
 async function saveCompare(fmt, btn) {
@@ -8080,6 +8199,7 @@ async function saveCompare(fmt, btn) {
   btn.disabled = true; btn.textContent = 'Working…';
   try {
     await new Promise((r) => setTimeout(r, 30));   // let the button say so first
+    if (!baOpen()) return;   // closed again already
     const file = slug() + '-before-after', P = fmt === 'png' ? comparePicture() : { svg: comparePages(true), W: 1632, H: 1056, scale: 3 }, c = await svgToCanvas(P.svg, P.W, P.H, P.scale);
     const other = (r, why) => pngFallback(c.toDataURL('image/png'), r === 'framed' ? FRAMED_NOTE : why, 'picture');
     if (fmt === 'png') {
@@ -8096,7 +8216,7 @@ async function saveCompare(fmt, btn) {
     if (r === 'saved') toast('PDF saved'); else if (r === 'declined') toast('Save canceled'); else other(r, "This page can't save a PDF here.");
   } catch (e) {
     openDialog(`<h3>That didn't work</h3><p class="err">${esc(e.message || 'Something went wrong.')}</p><div class="btnrow"><button type="button" class="btn" data-close>Close</button></div>`);
-  } finally { if (btn.isConnected) { btn.disabled = false; btn.innerHTML = old; } }
+  } finally { if (btn.isConnected) { btn.disabled = false; btn.innerHTML = old; if (document.activeElement === document.body) btn.focus(); } }
 }
 
 /* ------------------------------------------------------------------ the tutorial
@@ -8126,11 +8246,13 @@ const changedSince = (key) => { const was = new Map(tour.at.items.map((i) => [i.
  * needs: something on the plan to try it with · lib: the step uses the library (on small screens it is closed otherwise) */
 const TOUR = [
   {
-    t: 'Welcome to Verdant Studio',
-    p: () => '<p>Eight short steps show you the main parts. The app keeps working while the tutorial is open, so try things on the plan as you go.</p>' +
+    /* a design opened or started while the welcome is up (tour.own): the card steps aside, to the panels, and leaves the plan free */
+    get t() { return tour && tour.own ? 'Your design is open' : 'Welcome to Verdant Studio'; },
+    p: () => tour.own ? '<p>Eight short steps show you the main parts, here on your own plan.</p><p>There is no hurry: the tutorial is always in the <b>Help</b> menu.</p>' : '<p>Eight short steps show you the main parts. The app keeps working while the tutorial is open, so try things on the plan as you go.</p>' +
       (isScott() && !state.items.length ? '<p>This plan is the <b>Scott Residence</b> lab. <b>New</b>, at the top, starts a professional project for a client, or your own yard or garden.</p>'
         : `<p>You have <b>${esc(projName())}</b> open. <b>New</b>, at the top, starts another design: the Scott lab, a professional project or your own yard.</p>`),
-    ring: () => [$('bNew')],
+    ring: () => (tour.own ? [] : [$('bNew')]),
+    get plan() { return !!(tour && tour.own); }, get side() { return tour && tour.own ? 'dock' : undefined; },
   },
   {
     t: 'Start with the ground',
@@ -8294,6 +8416,7 @@ function seenBox(el) {
 function tourTick() {
   if (!tour) return;
   const { i, card, box } = tour, s = TOUR[i], small = tourSmall();
+  if (i === 0 && state.pid !== tour.pid) { Object.assign(tour, { own: true, pid: state.pid, base: JSON.stringify(state.items), seen: '' }); tourFill(); }
   if (s.tri && !tour.did[i] && s.tri[1]()) { tour.did[i] = true; tourFill(); }
   else if (card.querySelector('[data-tour="tree"]') && state.items.some(canMove)) { tour.at.items = clone(state.items); tourFill(); }
   const parts = s.ring().filter(Boolean).map((a) => (Array.isArray(a) ? a : [a]));
@@ -8491,7 +8614,7 @@ const view = { cx: 41, cy: 58, k: 6, site: false, util: false, grid: false, diag
 let hist = [], hIdx = -1, commitTimer = null, pendingLabel = 'Edit';
 let checkRun = false;
 let draft = null, hover = null, measure = null, marquee = null, snapMark = null, snapPond = false, snapGuide = [], stateRev = 0;
-let clip = [], pasteN = 0;
+let clip = [], clipN = 0, pasteN = 0;   // clipN: how many of them were selected; the rest stands in a copied bed
 const toolPreset = { wall: { style: 'seat', height: 1.5, width: 1.5 } };
 const bedFormPref = { perennial: 'oval', annual: 'oval', groundcover: 'round' };
 const drawSmooth = { bedShape: true, lawnShape: true, paveShape: false, wall: false, lights: false, pondShape: true, stream: true };
@@ -8507,7 +8630,7 @@ const DRIVE_POLY = (() => {   // the driveway with its flare to the street, as d
 })();
 const keepOut = () => (isScott() ? [HOUSE, GARAGE, DRIVE_POLY, [[0, 107], [82, 107], [82, 110.5], [0, 110.5]]] : []);
 const turfClipDefs = () => `<clipPath id="turfClip"><path clip-rule="evenodd" d="M-600,-600H900V900H-600Z${keepOut().map((p) => ptsD(p) + 'Z').join('')}"/></clipPath>`;
-const drawOpts = (extra) => Object.assign({ u: 0.125, render: view.style === 'render', color: view.style !== 'bw', tags: view.tags, seeTrees: view.seeTrees, water: waterItems(), gates: state.items.filter((i) => i.type === 'gate' && !i.hidden), turfClip: isScott(), season: view.style === 'render' ? view.season : '', grow: view.grow, night: view.night && view.style === 'render', turfShadow: isScott() && view.style === 'render' && !view.floor && !view.sun ? `${ptsD(HOUSE)}Z${ptsD(GARAGE)}Z` : '' }, extra || {});
+const drawOpts = (extra) => Object.assign({ u: 0.125, items: state.items, render: view.style === 'render', color: view.style !== 'bw', tags: view.tags, seeTrees: view.seeTrees, water: waterItems(), gates: state.items.filter((i) => i.type === 'gate' && !i.hidden), turfClip: isScott(), season: view.style === 'render' ? view.season : '', grow: view.grow, night: view.night && view.style === 'render', turfShadow: isScott() && view.style === 'render' && !view.floor && !view.sun ? `${ptsD(HOUSE)}Z${ptsD(GARAGE)}Z` : '' }, extra || {});
 
 /* ------------------------------------------------------------------ history */
 /* An imported site photo can be half a megabyte of text. Undo keeps up to 100 snapshots, so each snapshot holds
@@ -8595,6 +8718,8 @@ function saveView() {
 }
 
 /* ------------------------------------------------------------------ validation */
+/* is this text one of the names in a table? (every object also has names of its own, like `constructor`) */
+const inTable = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
 function numOr(v, min, max, def) {
   const x = typeof v === 'number' ? v : parseFloat(v);
   if (!Number.isFinite(x)) { if (def === undefined) throw new Error('bad number'); return def; }
@@ -8624,7 +8749,7 @@ function cleanState(raw) {
     if (SCALES.includes(+r.scale)) st.site.scale = +r.scale;
     cleanSite(st.site, r);
     const im = r.img;
-    if (im && typeof im === 'object' && typeof im.src === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(im.src) && im.src.length < 6e6) {
+    if (im && typeof im === 'object' && typeof im.src === 'string' && im.src.length < 6e6 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(im.src)) {
       try { st.site.img = { src: im.src, x: numOr(im.x, -2000, 4000), y: numOr(im.y, -2000, 4000), w: numOr(im.w, 1, 6000), h: numOr(im.h, 1, 6000), op: numOr(im.op, 0.05, 1, 0.6) }; } catch (e) { /* drop a broken image */ }
     }
     if (!Array.isArray(raw.wants)) st.wants = [];
@@ -8649,7 +8774,11 @@ function cleanState(raw) {
         it.pts = r.pts.map((p) => { if (!Array.isArray(p)) throw 0; return [numOr(p[0], -FAR, 2 * FAR), numOr(p[1], -FAR, 2 * FAR)]; });
         if (r.type === 'path') it.width = numOr(r.width, 1, 30, 4);
         if (r.type === 'stream') { it.width = numOr(r.width, 1, 20, 3); it.smooth = r.smooth === undefined ? true : !!r.smooth; }
-        if (t.kind === 'shape') it.smooth = r.smooth === undefined ? !!t.d.smooth : r.smooth === 'corners' ? 'corners' : !!r.smooth;
+        if (t.kind === 'shape') {
+          const sharp = (v) => (v === 'corners' ? cornersOf(it.pts) : Array.isArray(v) ? [...new Set(v.filter((i) => Number.isInteger(i) && i >= 0 && i < it.pts.length))].sort((a, b) => a - b) : null), was = sharp(r.curve);
+          it.smooth = r.smooth === undefined ? !!t.d.smooth : sharp(r.smooth) || !!r.smooth;
+          if (was && !it.smooth) it.curve = was;
+        }
       } else {
         it.x = numOr(r.x, -FAR, 2 * FAR); it.y = numOr(r.y, -FAR, 2 * FAR);
         if (t.kind === 'circle') it.r = numOr(r.r, 0.25, 60, t.d.r);
@@ -8663,7 +8792,7 @@ function cleanState(raw) {
     if (typeof r.nm === 'string' && r.nm) it.nm = r.nm.slice(0, 40);
     if (r.ex === true || (r.ex === false && r.type === 'building')) it.ex = r.ex;
     if (r.drift === true && r.type === 'bedShape') it.drift = true;
-    if (typeof r.sl === 'string' && STARTERS[r.sl]) it.sl = r.sl;
+    if (inTable(STARTERS, r.sl)) it.sl = r.sl;
     if (r.type === 'patio' || r.type === 'paveShape') it.finish = FINISHES[r.finish] ? r.finish : t.d.finish;
     if (r.type === 'ground') it.finish = GROUNDS[r.finish] ? r.finish : 'mulch';
     if (r.bg === true && (r.type === 'ground' || r.type === 'lawnShape') && !st.items.some((i) => i.bg)) it.bg = true;
@@ -8693,12 +8822,12 @@ function cleanState(raw) {
     if (Number.isFinite(+r.op) && +r.op >= 0.1 && +r.op < 1) it.op = Math.round(+r.op * 100) / 100;
     if (r.locked) it.locked = true;
     if (r.hidden) it.hidden = true;
-    if (r.gone === true && r.hidden && isOld(it)) it.gone = true;
+    if (st.site && r.gone === true && r.hidden && (it.ex === true || (it.type === 'building' && it.ex !== false))) it.gone = true;
     proClean(it, r);
     st.items.push(it);
   });
   if (!(raw.version >= 3)) st.items = st.items.map((it, i) => [it, i]).sort((a, b) => (T[a[0].type].band - T[b[0].type].band) || (a[1] - b[1])).map(([it]) => it);
-  if (BEFORE_GROUND[raw.before]) st.before = raw.before;
+  if (inTable(BEFORE_GROUND, raw.before)) st.before = raw.before;
   proCleanState(st, raw);
   return st;
 }
@@ -8723,7 +8852,7 @@ css.textContent = `
 .dlg .btnrow{margin-top:12px}
 .dlg .warn{background:#3A3320;border:1px solid #8A7428;color:#F5E3A3;padding:8px 10px;border-radius:3px}
 .dlg .err{background:#3D2320;border:1px solid #8E4338;color:#F6C2B9;padding:8px 10px;border-radius:3px}
-.dlg .fmt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.dlg .fmt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.dlg .fmt.four{grid-template-columns:repeat(4,minmax(0,1fr))}
 .dlg .fmt .btn{flex-direction:column;justify-content:center;min-height:60px;text-align:center;font-size:13px}
 .dlg .fmt .btn small{font-weight:400;color:var(--muted);font-size:12px}
 .dlg .fmt .btn.gold small{color:#3D3300}
@@ -8753,7 +8882,7 @@ css.textContent = `
 .dlg .exgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 .dlg .exgrid .preview img{max-height:48vh}
 .dlg [aria-invalid="true"]{border-color:#E0705F !important;box-shadow:0 0 0 1px #E0705F}
-@media (max-width:640px){.dlg .exgrid{grid-template-columns:1fr}.dlg .fmt{grid-template-columns:1fr 1fr}}
+@media (max-width:640px){.dlg .exgrid{grid-template-columns:1fr}.dlg .fmt.four{grid-template-columns:1fr 1fr}}
 .shapeseg button{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;white-space:nowrap}
 .shapeseg svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #optCtx{display:flex;align-items:center;gap:8px;flex:none}
@@ -8780,7 +8909,7 @@ css.textContent = `
 .want .iconbtn{width:22px;height:22px}
 .want .iconbtn svg{width:13px;height:13px}
 .wedit{flex:1;min-width:0;height:28px;padding:3px 7px;border:1px solid var(--line-2);border-radius:2px;background:var(--well);color:var(--text)}
-@media (max-width:560px){.dlg .fmt{grid-template-columns:1fr}.dlg .keys{grid-template-columns:1fr}}
+@media (max-width:560px){.dlg .fmt,.dlg .fmt.four{grid-template-columns:1fr}.dlg .keys{grid-template-columns:1fr}}
 `;
 document.head.appendChild(css);
 
@@ -9287,7 +9416,7 @@ function nameOf(it) {
 function areaOf(it) {
   const t = T[it.type];
   if (t.kind === 'shape') return polyArea(shapePoly(it.pts, it.smooth));
-  if (t.kind === 'box') return isBedType(it.type) ? bedArea(it) : it.type === 'bubble' ? Math.PI * it.w * it.h / 4 : it.w * it.h;
+  if (t.kind === 'box') return it.type === 'bubble' || (isScott() && (it.type === 'perennial' || it.type === 'annual')) ? Math.PI * it.w * it.h / 4 : isBedType(it.type) && !isScott() ? bedArea(it) : it.w * it.h;   // the Scott lab keeps the way it always counted, so classes stay comparable
   if (it.type === 'path') return polyLen(it.pts) * it.width;
   if (it.type === 'stream') return polyLen(it.smooth ? wallLine(it) : it.pts) * it.width;
   return 0;
@@ -9460,11 +9589,11 @@ function pickPlant(id) {
   const sp = PLANT_BY_ID[id];
   if (!sp) return;
   libSp = id;
-  const type = bedTypeFor(sp, false);
+  const type = bedTypeFor(sp, false), one = single(), bed = one && isBedType(one.type), takes = one && !one.locked && spCats(one.type).includes(sp.t) && (bed || one.sp !== id);
   curSp[type] = id;
-  if (sel.length) select(null);
+  if (sel.length && !takes) select(null);   // a selected item that can take this plant stays selected: the card offers to swap or add it
   renderLib(); renderRail(); setTool(type); closeDrawer();
-  toast(T[type].kind === 'shape' ? `Click around the plan to draw a bed of ${sp.cn}` : `Click the plan to plant ${sp.cn}${T[type].stay ? '. Keep clicking for more; Esc when done.' : '.'}`);
+  toast((T[type].kind === 'shape' ? `Click around the plan to draw a bed of ${sp.cn}` : `Click the plan to plant ${sp.cn}`) + (takes ? bed ? ', or add it to the selected bed: see its card.' : ', or swap the selected plant for it: see its card.' : T[type].kind === 'shape' ? '' : T[type].stay ? '. Keep clicking for more; Esc when done.' : '.'));
 }
 function addToBed(bed, sp) {
   const mix = mixOf(bed);
@@ -9543,18 +9672,19 @@ $('libList').addEventListener('click', (e) => {
   const b = e.target.closest('[data-sp]');
   if (b) pickPlant(b.dataset.sp);
 });
+let libTimer = 0;
 function renderLibInfo(id) { const sp = PLANT_BY_ID[id || libShown || libSp]; $('libInfo').innerHTML = sp ? speciesInfo(sp) : ''; }
 let libShown = null;
-$('libList').addEventListener('mouseover', (e) => { const b = e.target.closest('[data-sp]'); if (b && !libDrag && b.dataset.sp !== libShown) { libShown = b.dataset.sp; renderLibInfo(libShown); } });
-/* the card keeps the last plant pointed at, so its buttons can be reached */
+/* the card shows the plant the pointer rests on, and keeps it: passing over others on the way to its buttons changes nothing */
+$('libList').addEventListener('mouseover', (e) => { const b = e.target.closest('[data-sp]'); clearTimeout(libTimer); if (b && !libDrag && b.dataset.sp !== libShown) libTimer = setTimeout(() => { libShown = b.dataset.sp; renderLibInfo(libShown); }, 150); });
+$('libList').addEventListener('mouseleave', () => clearTimeout(libTimer));
 $('libAddPlant').addEventListener('click', () => showPlantForm());
 $('libInfo').addEventListener('click', (e) => {
   const act = e.target.closest('[data-lib-act]');
   if (act) {
     const sp = PLANT_BY_ID[act.dataset.id], one = single();
     if (act.dataset.libAct === 'plant') pickPlant(sp.id);
-    if (act.dataset.libAct === 'swap' && one) { libSp = sp.id; swapPlant(one, sp); renderLib(); }
-    if (act.dataset.libAct === 'bed' && one) { libSp = sp.id; addToBed(one, sp); renderLib(); }
+    if (act.dataset.libAct !== 'plant' && one) { libSp = sp.id; if (tool !== 'select') setTool('select'); (act.dataset.libAct === 'bed' ? addToBed : swapPlant)(one, sp); renderLib(); }
     return;
   }
   const ed = e.target.closest('[data-cp-edit]'), del = e.target.closest('[data-cp-del]');
@@ -9628,9 +9758,11 @@ function renderProps() {
     const mix = bedMix(it);
     const opts = (sel0) => plantOptions(cats, sel0), inRows = bedRowsOn(it);
     h += `<div class="fieldlabel" style="margin-bottom:4px">Plants in this bed</div>`;
-    h += mix.map((m, i) => `<div class="mixrow"><span class="chip">${plantThumb(m.sp)}</span><select data-mix="${i}" aria-label="Plant ${i + 1}"${dis}>${opts(m.sp.id)}</select>${mix.length > 1 ? `<input type="number" data-mixw="${i}" value="${Math.round(m.w * 100)}" min="1" max="100" aria-label="Share of the bed in percent"${dis}><span class="muted">%</span>` : ''}<button type="button" class="iconbtn" data-mixdel="${i}" aria-label="Remove ${esc(m.sp.cn)} from the bed"${dis || (mix.length === 1 && it.type !== 'bedShape') ? ' disabled style="visibility:hidden"' : ''}><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`).join('');
-    if (it.drift) h += '<p class="muted" style="margin-bottom:6px">A drift: plants only, in the mulch of the bed under them.</p>';
-    if (!mix.length) h += '<p class="muted" style="margin-bottom:6px">Mulch only. Add plants, or place trees and shrubs on top of it.</p>';
+    h += mix.map((m, i) => `<div class="mixrow"><span class="chip">${plantThumb(m.sp)}</span><select data-mix="${i}" aria-label="Plant ${i + 1}"${dis}>${opts(m.sp.id)}</select>${mix.length > 1 ? `<input type="number" data-mixw="${i}" value="${Math.round(m.w * 100)}" min="1" max="100" aria-label="Share of the bed in percent"${dis}><span class="muted">%</span>` : ''}<button type="button" class="iconbtn" data-mixdel="${i}" aria-label="Remove ${esc(m.sp.cn)} from the bed"${dis || (mix.length === 1 && (it.type !== 'bedShape' || it.drift)) ? ' disabled style="visibility:hidden"' : ''}><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`).join('');
+    const on = standsIn(it, state.items), room = on.length && mix.length ? freeCounts(it, state.items) : null;
+    if (it.drift) h += `<p class="muted" style="margin-bottom:6px">Plants only, in the mulch of the bed under them.</p>${bedUnder(it) ? '<div class="btnrow" style="margin-bottom:6px"><button type="button" class="btn" data-act="bedunder">Select the bed under it</button></div>' : ''}`;
+    if (on.length) h += `<p class="muted" style="margin-bottom:6px">Everything planted in this bed goes along when you move, copy or delete it. Click a plant on the plan to change just that one.${room ? (room.some((q) => q) ? '' : ' There is no open mulch left between them for the plants above.') : ' Plants you add here fill the open mulch between them.'}</p>`;
+    else if (!mix.length) h += '<p class="muted" style="margin-bottom:6px">Mulch only. Add plants, or place trees and shrubs on top of it.</p>';
     h += `<div class="btnrow" style="margin-bottom:6px"><button type="button" class="btn" data-act="mixadd"${dis}>+ Add a plant to this bed</button></div>`;
     if (!it.drift) h += `<label class="check" style="margin-bottom:6px"><input type="checkbox" data-f="rows" ${inRows ? 'checked' : ''}${dis}> Plant in rows (vegetable garden)</label>`;
     h += `<p class="muted" style="margin-bottom:10px">${inRows ? 'Rows run the long way of the bed, each crop at its own row spacing. ' : mix.length > 1 ? 'Plants are set out in natural drifts by their share. ' : ''}Tip: drag a plant from the library onto this bed to add it.</p>`;
@@ -9754,7 +9886,7 @@ $('props').addEventListener('change', (e) => {
     renderPlan(); renderProps(); commit('Change plant'); return;
   }
   if (f === 'rows') { it.rows = e.target.checked; renderItems([it.id]); renderProps(); renderOptCtx(); commit(it.rows ? 'Plant in rows' : 'Plant in drifts'); return; }
-  if (f === 'smooth') { it.smooth = e.target.checked; renderItems([it.id]); renderProps(); commit(it.smooth ? 'Smooth edge' : 'Straight edge'); return; }
+  if (f === 'smooth') { setSmooth(it, e.target.checked); renderItems([it.id]); renderProps(); commit(it.smooth ? 'Smooth edge' : 'Straight edge'); return; }
   if (f === 'zone') { it.zone = ZONES[v] ? v : 'private'; renderItems([it.id]); commit('Change zone'); return; }
   if (f === 'finish') { it.finish = v; renderItems([it.id]); commit('Change surface'); return; }
   if (f === 'form') { it.form = v; renderItems([it.id]); commit('Change bed shape'); return; }
@@ -9783,7 +9915,7 @@ $('props').addEventListener('click', (e) => {
   if (al) { align(al.dataset.align); return; }
   const a = e.target.closest('[data-act]');
   if (!a) return;
-  ({ dup: duplicate, del: removeSel, front: () => reorder(2), fwd: () => reorder(1), bwd: () => reorder(-1), back: () => reorder(-2), lock: toggleLock, mixadd: mixAdd, freeform: makeFreeform, unbg: () => { const b = single(); if (!b || !b.bg) return; delete b.bg; renderPlan(); renderProps(); renderOverlay(); commit('Make background a shape'); toast('Drag the corner points to reshape it'); } })[a.dataset.act]();
+  ({ dup: duplicate, del: removeSel, front: () => reorder(2), fwd: () => reorder(1), bwd: () => reorder(-1), back: () => reorder(-2), lock: toggleLock, mixadd: mixAdd, bedunder: () => { const b = single() && bedUnder(single()); if (b) select(b.id); }, freeform: makeFreeform, unbg: () => { const b = single(); if (!b || !b.bg) return; delete b.bg; renderPlan(); renderProps(); renderOverlay(); commit('Make background a shape'); toast('Drag the corner points to reshape it'); } })[a.dataset.act]();
 });
 
 /* ------------------------------------------------------------------ selection and edits */
@@ -9796,14 +9928,20 @@ function setSel(ids) {
 function markObjSel() { if (tabOpen('pObjects')) for (const r of $('objList').querySelectorAll('[data-obj]')) { const on = sel.includes(r.dataset.obj); if ((r.getAttribute('aria-selected') === 'true') !== on) r.setAttribute('aria-selected', on); } }
 const select = (id) => setSel(id ? [id] : []);
 const editable = () => selItems().filter((i) => !i.locked && !i.bg);
+/* What goes along with each item: a bed that has plantings in it, as the starter layouts make them, carries everything standing in it
+ * when it is moved, copied or deleted. The selection stays what was clicked. */
+function loads(items) { const has = new Set(items.map((i) => i.id)); return items.map((b) => standsIn(b, state.items).filter((i) => !i.locked && !has.has(i.id) && has.add(i.id))); }
+const withLoads = (items) => items.concat(...loads(items));
+const bedUnder = (drift) => state.items.slice().reverse().find((b) => !b.hidden && standsIn(b, [drift]).length);
 function removeSel() {
   const items = selItems().filter((i) => !i.locked);
   if (!items.length) { if (sel.length) toast('Unlock it first'); return; }
-  const ids = new Set(items.map((i) => i.id));
+  const load = [].concat(...loads(items)), more = load.filter((i) => !T[i.type].tree), trees = load.length - more.length, all = items.concat(more), one = items.length === 1 ? items[0] : null;
+  const ids = new Set(all.map((i) => i.id)), name = one && (one.drift ? nameOf(one) : T[one.type].name);
   state.items = state.items.filter((i) => !ids.has(i.id));
   sel = sel.filter((id) => !ids.has(id));
-  renderProps(); renderPlan(); commit(items.length > 1 ? `Delete ${items.length} items` : 'Delete ' + T[items[0].type].name.toLowerCase());
-  toast(items.length > 1 ? `${items.length} items deleted` : `${T[items[0].type].name} deleted`);
+  renderProps(); renderPlan(); commit(!one ? `Delete ${all.length} items` : 'Delete ' + (one.drift ? 'planting' : name.toLowerCase()));
+  toast((!one ? `${all.length} items deleted` : more.length ? 'Bed deleted with everything planted in it' : `${name} deleted`) + (trees ? `. The tree${trees > 1 ? 's stay' : ' stays'}.` : ''));
 }
 function moveItem(it, dx, dy) {
   if (it.pts) it.pts = it.pts.map((p) => [r1(p[0] + dx), r1(p[1] + dy)]);
@@ -9811,27 +9949,36 @@ function moveItem(it, dx, dy) {
 }
 function cloneItems(items, dx, dy) { const gmap = {}; return items.map((it) => { const c = clone(it); c.id = uid(); delete c.locked; delete c.bg; delete c.sl; if (c.grp) c.grp = gmap[c.grp] = gmap[c.grp] || uid(); moveItem(c, dx, dy); return c; }); }
 function duplicate() {
-  const items = selItems();
+  const items = selItems(), all = withLoads(items);
   if (!items.length) return;
-  const copies = cloneItems(items, 3, 3);
-  addCopies(copies, items);
-  sel = copies.map((c) => c.id);
+  const copies = cloneItems(all, 3, 3);
+  addCopies(copies, all);
+  sel = copies.slice(0, items.length).map((c) => c.id);
   renderProps(); renderPlan(); commit('Duplicate');
 }
 function copySel(cut) {
   const items = selItems();
   if (!items.length) return;
-  clip = clone(items); pasteN = 0;
-  if (cut) removeSel(); else toast(`Copied ${items.length} item${items.length > 1 ? 's' : ''}`);
+  const all = withLoads(items).filter((i, k) => !cut || k < items.length || !T[i.type].tree);   // a cut leaves the trees in a bed standing
+  clip = clone(all); clipN = items.length; pasteN = 0;
+  if (cut) removeSel(); else toast(items.length === 1 && all.length > 1 ? 'Bed copied with everything planted in it' : `Copied ${all.length} item${all.length > 1 ? 's' : ''}`);
 }
 function paste() {
   if (!clip.length) { toast('Nothing to paste'); return; }
   pasteN++;
   const copies = cloneItems(clip, 2 * pasteN, 2 * pasteN);
   addCopies(copies, clip.map((c) => byId(c.id)));
-  sel = copies.map((c) => c.id);
+  sel = copies.slice(0, clipN).map((c) => c.id);
   renderProps(); renderPlan(); commit('Paste');
 }
+/* curved or straight edges; false when they are so already. A curve that keeps some corners sharp comes back the same after straight */
+function setSmooth(it, on) {
+  if (!!it.smooth === on) return false;
+  if (on) { it.smooth = it.curve || true; delete it.curve; } else { if (Array.isArray(it.smooth)) it.curve = it.smooth; it.smooth = false; }
+  return true;
+}
+/* those corners go by point number: d = 1 after a point was put in at i, -1 after point i was taken out */
+function sharpShift(it, i, d) { for (const k of ['smooth', 'curve']) if (Array.isArray(it[k])) it[k] = it[k].filter((c) => d > 0 || c !== i).map((c) => (c >= i ? c + d : c)); }
 function selectAll() { setSel(state.items.filter((i) => !i.locked && !i.bg && !i.hidden && (layerOf(i) === 'design' ? view.design && proShown(i) : view.diagram)).map((i) => i.id)); }
 /* dir: 2 to front, 1 forward, -1 backward, -2 to back. Forward/backward step past the next item that overlaps it */
 function reorder(dir) {
@@ -9872,20 +10019,20 @@ function rotate90() {
 function align(mode) {
   const items = editable();
   if (items.length < 2) return;
-  const bs = items.map(bbox);
+  const bs = items.map(bbox), load = loads(items), move = (i, dx, dy) => [items[i]].concat(load[i]).forEach((it) => moveItem(it, dx, dy));
   const X1 = Math.min(...bs.map((b) => b.x1)), X2 = Math.max(...bs.map((b) => b.x2)), Y1 = Math.min(...bs.map((b) => b.y1)), Y2 = Math.max(...bs.map((b) => b.y2));
   if (mode === 'disth' || mode === 'distv') {
     if (items.length < 3) { toast('Select three or more to distribute'); return; }
     const ax = mode === 'disth' ? 0 : 1;
-    const order = items.map((it, i) => ({ it, c: ax ? (bs[i].y1 + bs[i].y2) / 2 : (bs[i].x1 + bs[i].x2) / 2 })).sort((a, b) => a.c - b.c);
+    const order = items.map((it, i) => ({ i, c: ax ? (bs[i].y1 + bs[i].y2) / 2 : (bs[i].x1 + bs[i].x2) / 2 })).sort((a, b) => a.c - b.c);
     const first = order[0].c, step = (order[order.length - 1].c - first) / (order.length - 1);
-    order.forEach((o, i) => { const d = first + step * i - o.c; moveItem(o.it, ax ? 0 : d, ax ? d : 0); });
+    order.forEach((o, i) => { const d = first + step * i - o.c; move(o.i, ax ? 0 : d, ax ? d : 0); });
   } else {
     items.forEach((it, i) => {
       const b = bs[i];
       const dx = { left: X1 - b.x1, right: X2 - b.x2, hcenter: (X1 + X2) / 2 - (b.x1 + b.x2) / 2 }[mode] || 0;
       const dy = { top: Y1 - b.y1, bottom: Y2 - b.y2, vmiddle: (Y1 + Y2) / 2 - (b.y1 + b.y2) / 2 }[mode] || 0;
-      moveItem(it, dx, dy);
+      move(i, dx, dy);
     });
   }
   renderPlan(); commit(ALIGN_NAMES[mode]);
@@ -10096,7 +10243,7 @@ svg.addEventListener('pointerdown', (e) => {
     if (hEl && one && !one.locked) {
       const h = hEl.getAttribute('data-h');
       if (h[0] === 'v' && e.altKey) { removeVertex(one, +h.slice(1)); return; }
-      if (h[0] === 'm') { const i = +h.slice(1); if (one.doors) doorsAfterAdd(one, i, 0.5); one.pts.splice(i + 1, 0, [r1(p[0]), r1(p[1])]); drag = { mode: 'handle', h: 'v' + (i + 1), moved: true, label: 'Add point' }; renderOverlay(); return; }
+      if (h[0] === 'm') { const i = +h.slice(1); if (one.doors) doorsAfterAdd(one, i, 0.5); one.pts.splice(i + 1, 0, [r1(p[0]), r1(p[1])]); sharpShift(one, i + 1, 1); drag = { mode: 'handle', h: 'v' + (i + 1), moved: true, label: 'Add point' }; renderOverlay(); return; }
       drag = { mode: 'handle', h, moved: false, label: { r: 'Resize', size: 'Resize', rot: 'Rotate' }[h] || (h[0] === 'd' ? 'Move door' : 'Move point') };
       return;
     }
@@ -10104,9 +10251,10 @@ svg.addEventListener('pointerdown', (e) => {
     if (it && !it.locked && !it.bg) {   // the yard background never moves: dragging over it works like empty paper, clicking it selects it
       if (e.shiftKey) { setSel(sel.includes(it.id) ? sel.filter((x) => x !== it.id && !(it.grp && (byId(x) || {}).grp === it.grp)) : sel.concat(it.id)); return; }
       if (!sel.includes(it.id)) select(it.id);
-      let moving = editable(), copied = false;
+      const own = editable().length;
+      let moving = withLoads(editable()), copied = false;
       if (e.altKey) {   // Alt-drag copies
-        const origs = moving; moving = cloneItems(origs, 0, 0); addCopies(moving, origs); sel = moving.map((c) => c.id); copied = true; renderPlan(); renderProps();
+        const origs = moving; moving = cloneItems(origs, 0, 0); addCopies(moving, origs); sel = moving.slice(0, own).map((c) => c.id); copied = true; renderPlan(); renderProps();
       }
       const a0 = moving[0] ? (moving[0].pts ? moving[0].pts[0] : [moving[0].x, moving[0].y]) : p;
       drag = { mode: 'move', start: p, orig: moving.map((m) => clone(m)), moved: false, copied, sx: e.clientX, sy: e.clientY, label: copied ? 'Copy' : 'Move', anchor: a0 };
@@ -10132,7 +10280,7 @@ svg.addEventListener('pointerdown', (e) => {
 function removeVertex(it, i) {
   const min = T[it.type].kind === 'shape' ? 3 : 2;
   if (it.pts.length <= min) { toast(`Needs at least ${min} points`); return; }
-  it.pts.splice(i, 1);
+  it.pts.splice(i, 1); sharpShift(it, i, -1);
   if (it.doors) doorsAfterCut(it, i);
   renderItems([it.id]); renderProps(); commit('Delete point');
 }
@@ -10243,7 +10391,7 @@ if (window.ResizeObserver) new ResizeObserver(() => { sizeCache = null; applyVie
 /* ------------------------------------------------------------------ menus (menu bar and right-click) */
 const ctx = $('ctx');
 function menuButtons(items) {
-  return items.map((m) => {
+  return items.filter((m) => !m.not || !m.not()).map((m) => {
     if (m === '-') return '<hr>';
     const en = m.en ? m.en() : true, ck = m.ck ? m.ck() : null;
     return `<button type="button" role="${ck === null ? 'menuitem' : 'menuitemcheckbox'}" data-m="${esc(m.id)}"${ck === null ? '' : ` aria-checked="${ck}"`}${en ? '' : ' disabled'}>${esc(m.l)}${m.k ? `<kbd>${m.k}</kbd>` : ''}</button>`;
@@ -10263,13 +10411,13 @@ const MENUS = [
   ['View', [mi('zin', 'Zoom in', () => zoomCenter(1.3), { k: 'Ctrl +' }), mi('zout', 'Zoom out', () => zoomCenter(1 / 1.3), { k: 'Ctrl −' }), mi('zfit', 'Fit plan', fit, { k: 'Ctrl+0' }), mi('z100', 'Actual print size', zoomActual, { k: 'Ctrl+1' }), '-',
     mi('srender', 'Rendered plan', () => setStyle('render'), { ck: () => view.style === 'render' }), mi('scolor', 'Color line drafting', () => setStyle('color'), { ck: () => view.style === 'color' }), mi('sbw', 'Black & white drafting', () => setStyle('bw'), { ck: () => view.style === 'bw' }), '-',
     mi('vgrid', '10 ft grid', () => toggleView('tGrid'), { ck: () => view.grid }), mi('vsite', 'Notes & labels', () => toggleView('tSite'), { ck: () => view.site }), mi('vutil', 'Utility lines', () => toggleView('tUtil'), { ck: () => view.util, en: isScott }), mi('vtags', 'Plant tags', () => toggleView('tTypes'), { ck: () => view.tags }), mi('vdiag', 'Functional diagram', () => toggleView('tDiagram'), { ck: () => view.diagram }),
-    mi('vnight', 'Night view (landscape lighting)', () => setViewMode('night', !view.night), { ck: () => view.night }), mi('vsun', 'Sun and shade study', () => { setViewMode('sun', !view.sun); if (view.sun) showTab('pLayers'); }, { ck: () => view.sun }), mi('vseason', 'Seasons and plant growth…', () => showTab('pLayers')), mi('vba', 'Before and after…', () => showCompare()),
+    mi('vnight', 'Night view (landscape lighting)', () => setViewMode('night', !view.night), { ck: () => view.night }), mi('vsun', 'Sun and shade study', () => { setViewMode('sun', !view.sun); if (view.sun) showTab('pLayers'); }, { ck: () => view.sun }), mi('vseason', 'Seasons and plant growth…', () => showTab('pLayers')), mi('vba', 'Before and after…', () => showCompare(), { not: isScott }),
     mi('vfloor', 'House floor plan detail', () => toggleView('tFloor'), { ck: () => view.floor, en: isScott }),
     mi('vsnap', 'Snap', () => { $('optSnap').checked = !view.snap; $('optSnap').dispatchEvent(new Event('change')); }, { ck: () => view.snap }), mi('vlib', 'Plant library', () => toggleLib(), { ck: () => view.lib })]],
   ['Arrange', [mi('front', 'Bring to front', () => reorder(2), { k: 'Ctrl+Shift+]', en: hasSel }), mi('fwd', 'Bring forward', () => reorder(1), { k: 'Ctrl+]', en: hasSel }),
     mi('bwd', 'Send backward', () => reorder(-1), { k: 'Ctrl+[', en: hasSel }), mi('back', 'Send to back', () => reorder(-2), { k: 'Ctrl+Shift+[', en: hasSel }), '-',
     ...Object.keys(ALIGN_NAMES).map((k) => mi('al-' + k, ALIGN_NAMES[k], () => align(k), { en: () => editable().length > (k.startsWith('dist') ? 2 : 1) })), '-',
-    mi('starter', 'Starter layout…', () => showStarters(), { en: () => !isScott() }), mi('fencelot', 'Fence the property line', () => fenceLot(), {}), mi('filllawn', 'Fill the yard with lawn', () => fillLawn(), {}), mi('yardbg', 'Yard background: grass, flower bed…', () => { toggleLib(true); setLibTab('build'); $('libList').scrollTop = 0; }, {}), '-',
+    mi('starter', 'Starter layout…', () => showStarters(), { not: isScott }), mi('fencelot', 'Fence the property line', () => fenceLot(), {}), mi('filllawn', 'Fill the yard with lawn', () => fillLawn(), {}), mi('yardbg', 'Yard background: grass, flower bed…', () => { toggleLib(true); setLibTab('build'); $('libList').scrollTop = 0; }, {}), '-',
     mi('repeat', 'Repeat in a row or grid…', () => repeatDialog(), { en: hasSel }), mi('fliph', 'Flip left to right', () => flipSel('h'), { en: hasSel }), mi('flipv', 'Flip top to bottom', () => flipSel('v'), { en: hasSel }),
     mi('group', 'Group', () => groupSel(true), { k: 'Ctrl+G', en: () => sel.length > 1 }), mi('ungroup', 'Ungroup', () => groupSel(false), { k: 'Ctrl+Shift+G', en: () => selItems().some((i) => i.grp) }), '-',
     mi('rot90', 'Rotate 90°', rotate90, { en: hasSel }), mi('lock', 'Lock / unlock', toggleLock, { k: 'Ctrl+L', en: hasSel })]],
@@ -10314,7 +10462,7 @@ svg.addEventListener('contextmenu', (e) => {
     const it = byId(iEl.getAttribute('data-id'));
     if (it && !sel.includes(it.id)) select(it.id);
     const s = single();
-    CTX_EXTRA.smooth = { id: 'smooth', l: 'Smooth curved edge', ck: () => !!(s && s.smooth), act: () => { const x = single(); if (x) { x.smooth = !x.smooth; renderItems([x.id]); renderProps(); commit(x.smooth ? 'Smooth edge' : 'Straight edge'); } } };
+    CTX_EXTRA.smooth = { id: 'smooth', l: 'Smooth curved edge', ck: () => !!(s && s.smooth), act: () => { const x = single(); if (x) { setSmooth(x, !x.smooth); renderItems([x.id]); renderProps(); commit(x.smooth ? 'Smooth edge' : 'Straight edge'); } } };
     CTX_EXTRA.hide = { id: 'hide', l: 'Hide', act: () => { selItems().forEach((i) => { i.hidden = true; }); setSel([]); renderPlan(); commit('Hide'); toast('Hidden. Show it again from the Objects tab.'); } };
     items = [MI.cut, MI.copy, MI.paste, MI.dup, MI.del, '-', MI.front, MI.fwd, MI.bwd, MI.back, '-', MI.rot90, MI.lock, CTX_EXTRA.hide];
     if (s && T[s.type].kind === 'shape') items.push('-', CTX_EXTRA.smooth);
@@ -10368,7 +10516,7 @@ document.addEventListener('keydown', (e) => {
   const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   if (arrows[e.key] && sel.length) {
     e.preventDefault();
-    const s = e.shiftKey ? 5 : (e.altKey ? 0.1 : 1), items = editable();
+    const s = e.shiftKey ? 5 : (e.altKey ? 0.1 : 1), items = withLoads(editable());
     items.forEach((it) => moveItem(it, arrows[e.key][0] * s, arrows[e.key][1] * s));
     renderItems(items.map((i) => i.id)); syncPropsValues(); commitSoon('Nudge'); starterStays(items);
     return;
@@ -10433,7 +10581,7 @@ function runCheck() {
   {
     const polSp = new Map();
     for (const it of state.items) { if (it.hidden || layerOf(it) !== 'design') continue; const list = isBedType(it.type) ? bedMix(it).map((m) => m.sp) : [spOf(it)]; for (const sp of list) if (sp && sp.pol && sp.bl) polSp.set(sp.id, sp); }
-    if (polSp.size >= 3) {
+    if ([...polSp.values()].filter((sp) => scott || !sp.v).length >= 3) {   // a few herbs among the vegetables are not a pollinator planting
       const ideas = { sp: 'wild blue indigo, foxglove beardtongue or redbud', su: 'coneflower, bee balm or milkweed', fa: 'goldenrod, New England aster or anise hyssop' };
       for (const [k, name] of Object.entries(SEASONS)) if (![...polSp.values()].some((sp) => sp.bl.split('/').includes(k))) issues.push({ tip: true, msg: `Pollinators: nothing in the design blooms in ${name}. Add ${ideas[k]} so bees and butterflies have food all season.` });
     }
@@ -10461,23 +10609,26 @@ function runCheck() {
     }
   }));
 }
-$('bCheck').addEventListener('click', () => { flush(); runCheck(); });
+$('bCheck').addEventListener('click', () => { flush(); runCheck(); revealPane('pCheck'); });
 
 /* ------------------------------------------------------------------ schedule and takeoff */
 /* the grass of a lawn that actually shows: its outline less the house, driveway and sidewalk, and less whatever
  * sits on top of it (beds, paving, decks, pools, ponds, buildings, other lawns). Counted on a fine grid. */
 const COVERS = (it) => { const t = T[it.type]; return !t.sys && !t.note && t.kind !== 'text' && t.kind !== 'circle' && it.type !== 'fence' && it.type !== 'gate' && it.type !== 'lights' && it.type !== 'trellis' && !(t.furn && !/^pool|hottub|sandbox|gpumpkin|hoophouse|sqfoot|keyhole|herbspiral|threesis|classroom|compost/.test(it.type)) && layerOf(it) === 'design'; };
-function lawnNet(it) {
+/* the part of a surface that shows, in square feet: its outline less the buildings of the lab's plan and whatever lies on top of it
+ * (over: which items count) */
+function lawnNet(it, over) {
   const poly = itemPoly(it), xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
   const x1 = Math.min(...xs), x2 = Math.max(...xs), y1 = Math.min(...ys), y2 = Math.max(...ys);
   const gross = areaOf(it), step = clamp(Math.sqrt(Math.max(1, (x2 - x1) * (y2 - y1))) / 90, 0.2, 1);
   const holes = keepOut().slice();
   const idx = state.items.indexOf(it);
-  const lines = [];
+  const lines = [], apart = (o) => { const b = bbox(o), w = (o.width || 0) / 2; return b.x1 - w > x2 || b.x2 + w < x1 || b.y1 - w > y2 || b.y2 + w < y1; };
   for (const o of state.items.slice(idx + 1)) {
-    if (o.hidden || !COVERS(o)) continue;
+    if (o.hidden || !(over || COVERS)(o) || apart(o)) continue;
     if (T[o.type].kind === 'line') { if (o.width) lines.push({ pts: o.smooth ? wallLine(o) : o.pts, w: o.width / 2 }); } else holes.push(itemPoly(o));
   }
+  if (!holes.length && !lines.length) return gross;
   const boxes = holes.map((h) => { const hx = h.map((p) => p[0]), hy = h.map((p) => p[1]); return [Math.min(...hx), Math.min(...hy), Math.max(...hx), Math.max(...hy)]; });
   let inside = 0, open = 0;
   for (let y = y1 + step / 2; y < y2; y += step) for (let x = x1 + step / 2; x < x2; x += step) {
@@ -10546,24 +10697,26 @@ function fillLawn() {
   toast(isScott() ? 'Lawn added under everything. It stays off the house, driveway and sidewalk; beds and patios sit on top.' : 'Lawn added under everything. Beds, patios and buildings sit on top of it.');
 }
 function takeoff() {
-  const plants = {}, mats = {};
+  const plants = {}, mats = {}, lab = isScott();   // the lab counts the way it always did, so classes stay comparable
   const addM = (key, name, type, qty, unit, extra) => { mats[key] = mats[key] || { key, name, type, qty: 0, unit, extra: 0 }; mats[key].qty += qty; mats[key].extra += extra || 0; };
   for (const it of state.items) {
     if (layerOf(it) !== 'design' || it.hidden || it.ex || T[it.type].note) continue;
-    const t = T[it.type], sp = spOf(it), a = it.type === 'lawn' || it.type === 'lawnShape' || it.type === 'ground' ? lawnNet(it) : areaOf(it);
+    const t = T[it.type], sp = spOf(it), a = it.type === 'lawn' || it.type === 'lawnShape' || it.type === 'ground' ? lawnNet(it) : !lab && ((it.type === 'bedShape' && !it.drift) || it.type === 'paveShape' || it.type === 'patio') ? lawnNet(it, (o) => COVERS(o) && !o.drift) : areaOf(it);
     if (isBedType(it.type)) {
-      const inRows = bedRowsOn(it) ? rowCounts(it) : null;
-      for (const m of bedMix(it)) {
+      const rows = bedRowsOn(it), fit = lab ? null : rows ? rowCounts(it, state.items) : freeCounts(it, state.items);
+      bedMix(it).forEach((m, i) => {
+        const qty = fit ? fit[i] : Math.max(1, Math.round(rows ? a * m.w / (Math.max(0.5, m.sp.row || m.sp.spc || 1.5) * (m.sp.spc || 1.5)) : a * m.w / ((m.sp.spc || 1.5) ** 2 * 0.866)));
+        if (!qty && !rows) return;   // no room for it between the plantings in the bed
         const row = plants[m.sp.id] = plants[m.sp.id] || { sp: m.sp, qty: 0, area: 0, approx: true };
-        row.area += a * m.w; row.qty += Math.max(1, inRows ? inRows.get(m.sp.id) || 0 : Math.round(a * m.w / ((m.sp.spc || 1.5) ** 2 * 0.866)));
-      }
+        row.area += a * m.w; row.qty += Math.max(1, qty);
+      });
     } else if (sp) {
       const row = plants[sp.id] = plants[sp.id] || { sp, qty: 0, area: 0, approx: false };
       if (t.kind === 'circle') row.qty += 1;
       else { row.area += a; if (sp.t !== 'turf') { row.qty += Math.max(1, Math.round(a / ((sp.spc || 1.5) ** 2 * 0.866))); row.approx = true; } }
     }
     if (isBedType(it.type) && EDGES[it.edge]) addM('edge-' + it.edge, EDGES[it.edge].replace('Raised: ', 'Raised bed wall, ').replace(' (flat)', ''), 'bedShape', bedPerimeter(it), 'lin ft');
-    if (isBedType(it.type) && !(it.drift && bedMix(it).length) && !bedRowsOn(it) && !(bedMix(it).length === 1 && bedMix(it)[0].sp.t === 'groundcover')) addM('mulch', 'Hardwood mulch, 3 in. deep', 'bedShape', a, 'sq ft', a * 0.25 / 27);
+    if (isBedType(it.type) && !it.drift && !bedRowsOn(it) && !(bedMix(it).length === 1 && bedMix(it)[0].sp.t === 'groundcover')) addM('mulch', 'Hardwood mulch, 3 in. deep', 'bedShape', a, 'sq ft', a * 0.25 / 27);
     if (it.type === 'patio' || it.type === 'paveShape') addM('pave-' + it.finish, `${FINISHES[it.finish] || 'Paving'} paving`, 'paveShape', a, 'sq ft');
     if (it.type === 'ground') {
       const g = GROUNDS[it.finish] || GROUNDS.mulch;
@@ -10684,7 +10837,7 @@ $('objList').addEventListener('click', (e) => {
   if (objNoClick) return;
   const lk = e.target.closest('[data-olock]'), hd = e.target.closest('[data-ohide]'), row = e.target.closest('[data-obj]');
   if (lk) { const it = byId(lk.dataset.olock); if (it.locked) delete it.locked; else it.locked = true; renderPlan(); renderObjects(); renderProps(); commit(it.locked ? 'Lock' : 'Unlock'); return; }
-  if (hd) { const it = byId(hd.dataset.ohide); if (it.gone) setGone([it], false); else if (it.hidden) delete it.hidden; else it.hidden = true; renderPlan(); renderObjects(); commit(it.hidden ? 'Hide' : 'Show'); return; }
+  if (hd) { const it = byId(hd.dataset.ohide); if (it.gone) setGone([it], false); else if (it.hidden) delete it.hidden; else it.hidden = true; renderPlan(); renderObjects(); renderProps(); commit(it.hidden ? 'Hide' : 'Show'); return; }
   if (row) {
     const id = row.dataset.obj;
     if (e.shiftKey) setSel(sel.includes(id) ? sel.filter((x) => x !== id) : sel.concat(id)); else select(id);
@@ -10818,6 +10971,8 @@ function openDialog(html) {
 }
 function closeDialog() { try { dlg.close(); } catch (e) { dlg.removeAttribute('open'); } }
 dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-close]')) closeDialog(); });
+/* a preview is as heavy as the plan and its parts have the plan's ids: it goes when its dialog is closed */
+dlg.addEventListener('close', () => { if (!dlg.open) dlg.querySelectorAll('.pjsheet').forEach((e) => { e.innerHTML = ''; }); });
 let toastTimer;
 /* a message has to be inside a window that covers the app, or the window covers the message */
 const toastBox = $('toast').parentElement;
@@ -10980,8 +11135,16 @@ function viewCaption() {
   if (view.night && view.style === 'render') out.push('Night lighting');
   return out.join(' · ');
 }
+/* a long plant list takes free paper from the plan's part of the sheet, and the plan moves up; the lab's sheet stays as it is */
+function scheduleRise(fr) {
+  if (isScott() || !view.design) return 0;
+  const { plants, mats } = takeoff(), need = Math.max(Math.ceil(plants.length / (plants.length > 9 ? 2 : 1)) * 15, mats.length * 19 - 8);
+  return clamp(need - 116, 0, Math.max(0, 1210 - fitRect().h * fr.s));
+}
 function sheetSVG() {
-  const fr = sheetFrame(), o = drawOpts({ u: 0.125 * PX / fr.s });
+  const fr = sheetFrame(), rise = scheduleRise(fr);
+  fr.oy -= rise / 2;
+  const o = drawOpts({ u: 0.125 * PX / fr.s });
   const SW = 1056, SH = 1632;
   const fontCss = ($('fontFaces') || {}).textContent || '';
   let s = `<svg xmlns="${NS}" width="${SW}" height="${SH}" viewBox="0 0 ${SW} ${SH}"><style>${fontCss}</style>${DEFS}<rect width="${SW}" height="${SH}" fill="#fff"/>`;
@@ -10992,7 +11155,7 @@ function sheetSVG() {
   s += planLayers(o) + '</g></g>';
   const cap = viewCaption();
   if (cap) s += `<text x="52" y="98" font-family="${FONT}" font-weight="600" font-size="12" letter-spacing="0.1em" fill="${view.night && view.style === 'render' ? '#fff' : GREEN}"${view.night && view.style === 'render' ? '' : ' paint-order="stroke" stroke="#fff" stroke-width="3" stroke-linejoin="round"'}>${esc(cap.toUpperCase())}</text>`;
-  s += sheetSchedule(1312) + titleBlock(1476, fr.scale);
+  s += sheetSchedule(1312 - rise) + titleBlock(1476, fr.scale);
   return withMade(s + '</svg>');
 }
 /* how wide a text comes out in the sheet's body font, so columns can make room for it; squeeze() narrows one that is too long */
@@ -11013,12 +11176,12 @@ function sheetSchedule(KY) {
   const avail = 1462 - (KY + 34);
   if (!plants.length) s += body(48, KY + 32, 'No plants placed yet.', 11, 'fill="#4A4A4A"');
   else {
-    const twoCol = plants.length > 9;
-    const perCol = twoCol ? Math.ceil(plants.length / 2) : plants.length;
+    const twoCol = plants.length > 9, three = !isScott() && avail / Math.ceil(plants.length / 2) < 9.5;   // no free paper left and very many plants: a third column takes the place of the botanical names
+    const perCol = twoCol ? Math.ceil(plants.length / (three ? 3 : 2)) : plants.length;
     const rh = Math.min(15, avail / perCol), fs = Math.min(10.5, rh * 0.72);
     const head = (x, y, str) => tx(x, y, str, 8.5, 'fill="#4A4A4A" letter-spacing="0.08em"');
     const nx = Math.max(twoCol ? 96 : 84, 42 + Math.max(...plants.map((r) => textWidth(fmtQty(r), fs, '700'))));   // the names start after the longest quantity
-    (twoCol ? [[48, 0], [356, 1]] : [[48, 0]]).forEach(([cx, ci]) => {
+    (three ? [[48, 0], [252, 1], [456, 2]] : twoCol ? [[48, 0], [356, 1]] : [[48, 0]]).forEach(([cx, ci]) => {
       const y0 = KY + 26;
       s += head(cx, y0, 'KEY') + head(cx + 34, y0, 'QTY') + head(cx + nx, y0, twoCol ? 'PLANT' : 'COMMON NAME');
       if (!twoCol) s += head(cx + 250, y0, 'BOTANICAL NAME') + head(cx + 470, y0, 'SIZE (W × H)') + head(cx + 555, y0, 'LIGHT');
@@ -11027,7 +11190,7 @@ function sheetSchedule(KY) {
         s += `<rect x="${cx}" y="${n(y - fs * 0.95)}" width="26" height="${n(fs * 1.3)}" rx="2" fill="#fff" stroke="${INK}" stroke-width="0.8"/>` + tx(cx + 13, y, PLANT_CODE[sp.id], fs * 0.92, `font-weight="600" text-anchor="middle" fill="${INK}"`);
         s += body(cx + 34, y, fmtQty(r), fs, `font-weight="700" fill="${INK}"`);
         if (twoCol) {
-          s += body(cx + nx, y, sp.cn, fs, `fill="${INK}"${squeeze(sp.cn, 194 - nx, fs)}`) + body(cx + 200, y, sp.bn, fs * 0.88, `font-style="italic" fill="#4A4A4A"${squeeze(sp.bn, 94, fs * 0.88, 'italic')}`);
+          s += body(cx + nx, y, sp.cn, fs, `fill="${INK}"${squeeze(sp.cn, 194 - nx, fs)}`) + (three ? '' : body(cx + 200, y, sp.bn, fs * 0.88, `font-style="italic" fill="#4A4A4A"${squeeze(sp.bn, 94, fs * 0.88, 'italic')}`));
         } else {
           s += body(cx + nx, y, sp.cn, fs, `fill="${INK}"${squeeze(sp.cn, 242 - nx, fs)}`) + body(cx + 250, y, sp.bn, fs, `font-style="italic" fill="${INK}"${squeeze(sp.bn, 210, fs, 'italic')}`);
           s += body(cx + 470, y, sp.t === 'turf' ? 'Lawn' : `${sp.w}′ × ${sp.h}′`, fs, `fill="${INK}"`) + body(cx + 555, y, sp.sun.split('/').map((x) => ({ F: 'Sun', P: 'Part', S: 'Shade' }[x])).join('/'), fs, `fill="${INK}"`);
@@ -11168,9 +11331,9 @@ function exportDialog(err) {
       <p class="muted">Prints at 1 in = ${sheetFrame().scale} ft on 11×17 with the plant schedule and material takeoff, in the plan style and layers you have on now.</p>
       ${open ? `<p class="warn">${open} client want${open > 1 ? 's are' : ' is'} not checked off yet.</p>` : ''}
     </div></div>
-    <div class="fmt"><button type="button" class="btn gold" data-fmt="pdf" autofocus>PDF<small>11×17 sheet</small></button>
+    <div class="fmt${own ? ' four' : ''}"><button type="button" class="btn gold" data-fmt="pdf" autofocus>PDF<small>11×17 sheet</small></button>
       <button type="button" class="btn" data-fmt="png">PNG image<small>3168×4896 px</small></button>
-      <button type="button" class="btn" id="exBa">Before and after<small>picture or 11×17 PDF</small></button>
+      ${own ? '<button type="button" class="btn" id="exBa">Before and after<small>picture or 11×17 PDF</small></button>' : ''}
       <button type="button" class="btn" data-fmt="json">Design file<small>.json to reopen later</small></button></div>
     <div class="btnrow"><button type="button" class="btn" data-close>Close</button></div>`);
   const refresh = () => { $('exPreview').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sheetSVG()); };
@@ -11198,7 +11361,7 @@ function exportDialog(err) {
   if ($('titleReset')) $('titleReset').addEventListener('click', () => { if (state.title) for (const k of ['project', 'client', 'company']) delete state.title[k]; commit('Reset title block'); exportDialog(); });
   const first = err && $('dlgBody').querySelector('[aria-invalid="true"]');
   if (first) first.focus(); else if (own && missing.length) $('dlgBody').querySelector(`[data-title="${missing[0]}"]`).focus();
-  $('exBa').addEventListener('click', () => showCompare());
+  if (own) $('exBa').addEventListener('click', () => showCompare());
   $('dlgBody').querySelectorAll('[data-fmt]').forEach((b) => b.addEventListener('click', () => {
     const need = own ? TITLE_FIELDS.filter(([k, , , req]) => req && !String(titleInfo()[k]).trim()).map(([, l]) => l.toLowerCase()) : [];
     if (need.length && b.dataset.fmt !== 'json') { exportDialog(`Fill in the ${need.join(', ').replace(/, ([^,]*)$/, ' and $1')} for the title block first.`); return; }
@@ -11279,7 +11442,8 @@ function showNew(err) {
   $('dlgBody').querySelector('[data-new="custom"]').addEventListener('click', (e) => { $('newForm').hidden = false; $('dlgBody').querySelectorAll('[data-new]').forEach((b) => b.classList.toggle('gold', b === e.currentTarget)); $('nfName').focus(); $('nfName').select(); });
   $('nfShapes').addEventListener('click', () => {
     const v = (id) => $(id).value, num = (id, d) => (parseFloat(v(id)) > 0 ? parseFloat(v(id)) : d), side = v('nfStreet') === 'left' || v('nfStreet') === 'right', w = num('nfW', 75), h = num('nfH', 120), house = $('nfHouse').checked;
-    showProject({ own: true, fields: { step: 1, kind: v('nfKind'), name: v('nfName') === 'My yard' ? '' : v('nfName'), client: v('nfClient'), lot: lotPlan({ k: 'rect', w: side ? h : w, d: side ? w : h }), street: v('nfStreet'), streetName: v('nfStreetName'), walk: $('nfWalk').checked, north: v('nfNorth'), hk: house ? 'rect' : 'none', house: housePlan({ k: 'rect', w: num('nfHW', 40), d: num('nfHD', 30) }), garage: 'none', fence: $('nfFence').checked ? 'all' : '', fstyle: v('nfFenceStyle'), file: ($('nfImg').files && $('nfImg').files[0]) || null } });
+    const own = (id, was) => (house && v(id) !== was && parseFloat(v(id)) >= 0 ? parseFloat(v(id)) : null), sx = own('nfHX', '15');   // where the house stands, if that was changed; the setup counts from the left seen from the street
+    showProject({ own: true, fields: { step: 1, kind: v('nfKind'), name: v('nfName') === 'My yard' ? '' : v('nfName'), client: v('nfClient'), lot: lotPlan({ k: 'rect', w: side ? h : w, d: side ? w : h }), street: v('nfStreet'), streetName: v('nfStreetName'), walk: $('nfWalk').checked, north: v('nfNorth'), hk: house ? 'rect' : 'none', house: housePlan({ k: 'rect', w: num('nfHW', 40), d: num('nfHD', 30) }), setback: own('nfHS', '25'), side: sx === null || !/top|right/.test(v('nfStreet')) ? sx : Math.max(0, (side ? h : w) - sx - num('nfHW', 40)), garage: 'none', fence: $('nfFence').checked ? 'all' : '', fstyle: v('nfFenceStyle'), file: ($('nfImg').files && $('nfImg').files[0]) || null } });
   });
   $('nfHouse').addEventListener('change', (e) => { $('nfHouseBox').hidden = !e.target.checked; });
   $('nfKind').addEventListener('change', (e) => { const b = BRIEFS[e.target.value]; $('nfKindNote').textContent = b.note; $('nfHouse').checked = e.target.value === 'home'; $('nfHouseBox').hidden = !$('nfHouse').checked; if (b.site && /^(My yard|.* garden)?$/.test($('nfName').value.trim())) $('nfName').value = b.site; });
@@ -11666,7 +11830,7 @@ $('optCtx').addEventListener('click', (e) => {
   if (b.dataset.setfence) { one.style = b.dataset.setfence; one.height = FENCE_HEIGHT[one.style]; Object.assign(lastFence, { style: one.style, height: one.height }); syncGates(); renderPlan(); renderProps(); commit('Change fence style'); return; }
   if (b.dataset.setform) { one.form = b.dataset.setform; renderItems([one.id]); renderProps(); commit('Change bed shape'); return; }
   if (b.dataset.freeform !== undefined) { makeFreeform(); return; }
-  if (b.dataset.setsmooth) { one.smooth = b.dataset.setsmooth === 'curved'; renderItems([one.id]); renderProps(); renderOptCtx(); commit(one.smooth ? 'Curved edges' : 'Straight edges'); }
+  if (b.dataset.setsmooth) { if (!setSmooth(one, b.dataset.setsmooth === 'curved')) return; renderItems([one.id]); renderProps(); renderOptCtx(); commit(one.smooth ? 'Curved edges' : 'Straight edges'); }
 });
 
 
@@ -11810,6 +11974,7 @@ function dropEntry(id, cx, cy) {
   toast(`${e.name} placed`);
 }
 function setLibTab(tab) {
+  if (tab !== libTab) $('libList').scrollTop = 0;   // each tab starts at its top
   libTab = tab;
   document.querySelectorAll('[data-libtab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.libtab === tab));
   $('libPlantTools').hidden = tab !== 'plants';

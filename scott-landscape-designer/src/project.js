@@ -438,7 +438,7 @@ function showProject(opt) {
   });
   pane.addEventListener('input', pjInput);
   pane.addEventListener('change', pjInput);
-  pane.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'file' && !pj.edit) { e.preventDefault(); e.target.blur(); if (pj.step < 3) pjStep(pj.step + 1); else pjCreate(); } });
+  pane.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.starter) { e.preventDefault(); e.target.click(); return; } if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'file' && !pj.edit) { e.preventDefault(); e.target.blur(); if (pj.step < 3) pjStep(pj.step + 1); else pjCreate(); } });
   pjStep(pj.step);
 }
 /* on a corner lot the garage goes on the side away from the second street, unless you chose its side yourself */

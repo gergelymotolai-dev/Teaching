@@ -37,22 +37,23 @@ function slim(A, tol) {
 /* what an item is to a new layout. Lawns, backgrounds, notes, pipes, cables and the bubble diagram are not in the way */
 function thingOf(it) {
   const t = T[it.type];
-  if (!t || it.hidden || it.bg || t.layer === 'diagram' || t.note || t.kind === 'text' || t.sys || ['lawn', 'lawnShape', 'ground', 'lights', 'gate'].includes(it.type)) return null;
+  if (!t || it.gone || it.bg || t.layer === 'diagram' || t.note || t.kind === 'text' || t.sys || ['lawn', 'lawnShape', 'ground', 'lights', 'gate'].includes(it.type)) return null;
   const o = { it };
   if (t.kind === 'circle') { o.c = [it.x, it.y]; o.r = it.r; o.cat = t.tree ? 'tree' : t.plant ? 'plant' : 'thing'; }
   else if (t.kind === 'line') { o.L = it.smooth ? openSpline(it.pts, 1) : it.pts; o.r = (it.width || 0.4) / 2; o.cat = it.type === 'path' ? 'pave' : it.type === 'stream' ? 'water' : 'wall'; }
-  else { o.A = slim(itemPoly(it)); o.cat = it.type === 'building' || it.type === 'shed' || it.type === 'hoophouse' ? 'bld' : ['paveShape', 'patio', 'deck', 'stairs'].includes(it.type) ? 'pave' : isBedType(it.type) || it.type === 'veg' ? 'bed' : /^pool|^pond|hottub/.test(it.type) ? 'water' : 'thing'; }
+  else { o.A = slim(itemPoly(it)); o.cat = it.type === 'building' || it.type === 'shed' || it.type === 'hoophouse' ? 'bld' : ['paveShape', 'patio', 'deck', 'stairs'].includes(it.type) ? 'pave' : isBedType(it.type) || it.type === 'veg' ? (it.sl ? (it.sl === 'front' || it.sl === 'patio' ? 'home' : 'bed') : 'own') : /^pool|^pond|hottub/.test(it.type) ? 'water' : 'thing'; }
   const q = o.c ? [[o.c[0] - o.r, o.c[1] - o.r], [o.c[0] + o.r, o.c[1] + o.r]] : o.A || o.L, b = bbOf(q), k = o.L ? o.r : 0;
   o.bb = [b[0] - k, b[1] - k, b[2] + k, b[3] + k];
   return o;
 }
 const wallsOf = (A) => A.map((a, i) => { const b = A[(i + 1) % A.length], L = dist(a, b) || 1e-6; return { a, b, L, u: [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n: [(b[1] - a[1]) / L, -(b[0] - a[0]) / L] }; });
-function yardOf(st) {
+/* loose: things on the plan that don't count, for they stand on the patio that is laid anew. ways: see keepSpot() */
+function yardOf(st, loose, ways) {
   const S = st.site, P0 = Array.isArray(S.lotPts) && S.lotPts.length >= 3 ? S.lotPts : [[0, 0], [S.w, 0], [S.w, S.h], [0, S.h]];
   const b = bbOf(P0), sideways = S.street === 'left' || S.street === 'right', W = sideways ? b[3] - b[1] : b[2] - b[0], H = sideways ? b[2] - b[0] : b[3] - b[1];
   const turn = (TURN[S.street] || TURN.bottom)(W, H), deg = TURN_DEG[S.street] || 0;
   const undo = { top: (x, y) => [W - x, H - y], left: (x, y) => [y, H - x], right: (x, y) => [W - y, x] }[S.street] || ((x, y) => [x, y]);
-  const Y = { site: S, W, H, deg, items: [], things: [] };
+  const Y = { site: S, W, H, deg, items: [], things: [], spots: [], ways };
   Y.toPage = (p) => { const q = turn(p); return [q[0] + b[0], q[1] + b[1]]; };
   Y.toYard = (p) => undo(p[0] - b[0], p[1] - b[1]);
   Y.P = P0.map(Y.toYard);
@@ -61,14 +62,20 @@ function yardOf(st) {
   /* the whole plan, turned */
   const spin = (it) => { const c = Object.assign({}, it); if (it.pts) c.pts = it.pts.map(Y.toYard); else { [c.x, c.y] = Y.toYard([it.x, it.y]); if (T[it.type].kind === 'box') c.rot = (it.rot || 0) - deg; } return c; };
   Y.old = st.items.map(spin);
-  for (const it of Y.old) { const o = thingOf(it); if (o) Y.things.push(o); }
+  for (const [k, it] of Y.old.entries()) {
+    const o = thingOf(it);
+    if (!o || (loose && o.cat === 'thing' && loose(st.items[k]))) continue;
+    Y.things.push(o);
+    if (o.cat === 'tree') { const r = clamp(it.r * 0.2, 0.5, 3); Y.things.push({ c: o.c, r, bb: boxAt(it.x, it.y, r), cat: 'trunk', it }); }   // with the roots beside it
+  }
+  Y.gates = Y.old.filter((g) => g.type === 'gate' && !g.gone).map((g) => [g.x, g.y, Math.max(1.5, g.w / 2)]);
+  for (const g of Y.old) if (g.type === 'gate' && !g.gone) { const r = (g.rot || 0) * Math.PI / 180, w = g.w / 2 + 0.5; keepOpen(Y, [[-w, -4.5], [w, -4.5], [w, 4.5], [-w, 4.5]].map(([s, t]) => [g.x + s * Math.cos(r) - t * Math.sin(r), g.y + s * Math.sin(r) + t * Math.cos(r)])); }
   Y.lot = { A: Y.P, bb: [-1e9, -1e9, 1e9, 1e9], cat: 'lot' };
   /* the house: the one labelled so, else the biggest building; with it whatever is built on to it */
-  const B = Y.old.filter((i) => i.type === 'building' && !i.hidden).map((it) => { const A = shapePoly(it.pts, it.smooth); if (signedArea(A) < 0) A.reverse(); return { it, A, area: Math.abs(signedArea(A)), name: String(it.label || '').toUpperCase() }; });
+  const B = Y.old.filter((i) => i.type === 'building' && !i.gone).map((it) => { const A = shapePoly(it.pts, it.smooth); if (signedArea(A) < 0) A.reverse(); return { it, A, area: Math.abs(signedArea(A)), name: String(it.label || '').toUpperCase() }; });
   Y.home = B.filter((q) => /HOUSE|HOME/.test(q.name)).sort((p, q) => q.area - p.area)[0] || B.filter((q) => !/GARAGE|SHED|BARN/.test(q.name)).sort((p, q) => q.area - p.area)[0] || null;
   Y.mass = Y.home ? [Y.home] : [];
   for (let grew = true; grew;) { grew = false; for (const q of B) if (!Y.mass.includes(q) && Y.mass.some((m) => q.A.some((p) => polyDist(p, m.A) < 1) || m.A.some((p) => polyDist(p, q.A) < 1))) { Y.mass.push(q); grew = true; } }
-  Y.buildings = B;
   /* the way the house stands: its walls' own direction, up to 45 degrees off the street, and everything seen square to it */
   let sx = 0, sy = 0;
   if (Y.home) for (const w of wallsOf(Y.home.A)) { const a = 4 * Math.atan2(w.u[1], w.u[0]); sx += Math.cos(a) * w.L; sy += Math.sin(a) * w.L; }
@@ -100,7 +107,7 @@ function yardOf(st) {
   Y.gap = (x, y, m) => {
     let g = m.lot === undefined ? Infinity : -sdTo(Y.lot, x, y) - m.lot;
     for (const o of Y.things) {
-      const k = m[o.cat];
+      const k = m[o.cat] !== undefined ? m[o.cat] : o.cat === 'lane' ? m.door : o.cat === 'home' || o.cat === 'own' ? m.bed : undefined;
       if (k === undefined) continue;
       const bb = o.bb, dx = x < bb[0] ? bb[0] - x : x > bb[2] ? x - bb[2] : 0, dy = y < bb[1] ? bb[1] - y : y > bb[3] ? y - bb[3] : 0;
       if ((dx || dy) && Math.sqrt(dx * dx + dy * dy) - k >= g) continue;
@@ -113,7 +120,7 @@ function yardOf(st) {
   Y.add = (type, props, cat) => {
     const it = Object.assign({ type }, props), o = thingOf(Object.assign({ id: '' }, it));
     Y.items.push(it);
-    if (o) { o.it = it; if (cat) o.cat = cat; Y.things.push(o); }
+    if (o) { o.it = it; if (cat || o.cat === 'own') o.cat = cat || 'bed'; Y.things.push(o); }
     return it;
   };
   return Y;
@@ -149,13 +156,14 @@ function region(f, box, opt) {
   const to = (v) => spread(W, H, cell, (k) => { const x = v(k); return x > 0 ? 0 : x > -1.2 * cell ? -x : Infinity; }), open = (k) => !G || G[k] > 0;
   if (o.strip) {
     const s = o.strip / 2, near = to((k) => (open(k) ? V[k] : -99)), D = to((k) => (open(k) ? V[k] : 0.01)), C = to((k) => D[k] - s);
-    for (let k = 0; k < N; k++) V[k] = Math.max(V[k], Math.min(C[k] - s - 0.35 * cell, s * 3 - near[k]));
+    for (let k = 0; k < N; k++) if (open(k)) V[k] = Math.max(V[k], Math.min(C[k] - s - 0.35 * cell, s * 3 - near[k]));
   }
   if (o.roll) {
     const [R, r] = o.roll, S = o.stand ? new Float64Array(N) : null;
     if (S) for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) S[j * W + i] = o.stand(x0 + i * cell, y0 + j * cell);
     let D = to((k) => (G ? Math.min(V[k], G[k]) : V[k])), C = to((k) => (S && S[k] <= 0 ? -99 : D[k] - R));     // where a ball of radius R can stand on the lawn, and how far it reaches
     for (let k = 0; k < N; k++) if (C[k] - R > V[k]) { const v = o.fill && C[k] - R > -2 * cell ? Math.min(C[k] - R, o.fill(x0 + (k % W) * cell, y0 + Math.floor(k / W) * cell)) : C[k] - R; if (v > V[k]) V[k] = v; }
+    if (o.soft) for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * W + i; if (V[k] > -cell) V[k] = Math.min(V[k], o.soft(x0 + i * cell, y0 + j * cell)); }
     D = spread(W, H, cell, (k) => (!open(k) ? Infinity : V[k] <= 0 ? 0 : V[k] < 1.2 * cell ? V[k] : Infinity)); C = to((k) => D[k] - r);   // and one of radius r in the bed
     for (let k = 0; k < N; k++) V[k] = Math.min(V[k], r - C[k]);
   }
@@ -189,10 +197,10 @@ function fitOutline(ring, tol, ok) {   // coarser until the shape has few enough
   for (let i = 0; i < 7; i++, t *= 1.35) {
     const all = tracePoints(ring, t);
     if (all.length < 3) break;
-    for (const P of [thinPoints(all, ring, t * 1.6), all]) { const A = shapePoly(P, 'corners'); if (crosses(A) || (ok && !ok(A))) continue; best = P; break; }
+    for (const P of [thinPoints(all, ring, t * 1.6), all]) { const A = shapePoly(P, cornersOf(P)); if (crosses(A) || (ok && !ok(A))) continue; best = P; break; }
     if (best && best.length <= 26) break;
   }
-  if (best) return { pts: best, smooth: 'corners' };
+  if (best) return { pts: best, smooth: cornersOf(best) };
   for (const e of [0.25, 0.1]) { const P = slim(ring, e).map((p) => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]); if (e < 0.2 || !crosses(P)) return { pts: P, smooth: false }; }
 }
 /* the same outline without the points it can do without: one goes when the curve still runs within tol of the traced line and no bend turns into a kink */
@@ -314,7 +322,8 @@ function linesAt(sd, off, box, ok) {
 }
 
 /* ------------------------------------------------------------------ the plants of a layout
- * For each style and light (F full sun, P part shade, S shade) the plants for each job, best first; for central Arkansas. */
+ * For each style and light (F full sun, P part shade, S shade) the plants for each job, best first; for central Arkansas. What a
+ * style leaves out comes from the classic list, except for the native one: it says native, so it must name a plant for every job. */
 const PLANTINGS = {
   classic: {
     F: { shade: 'quph qush acru gibi', small: 'lain ceca magg', screen: 'ilns thgg magg', tall: 'abgr loch', low: 'ilvn bumi', flower: 'itvi abgr loch', grass: 'muca peal', back: 'phpa peat', mid: 'ruhi ecpu lisp', front: 'sane hesd cove', edge: 'limu phsu' },
@@ -323,8 +332,8 @@ const PLANTINGS = {
   },
   native: {
     F: { shade: 'qush quph acru', small: 'ceca amar magg', screen: 'juvi magg', tall: 'caam vaas', low: 'ilvn itvi', flower: 'itvi caam', grass: 'muca pavi', back: 'syno baau phpa', mid: 'ecpu soru lisp', front: 'ruhi astu cove', edge: 'phsu' },
-    P: { shade: 'acru', small: 'cofl ceca amar', screen: 'magg', tall: 'hyqu caam', low: 'ilvn itvi', flower: 'hyqu itvi caam', back: 'phpa eupu', mid: 'pedi pymu modi', front: 'pedi phpa' },
-    S: { tall: 'hyqu', low: 'ilvn itvi', flower: 'hyqu itvi', back: 'chla' },
+    P: { shade: 'acru', small: 'cofl ceca amar', screen: 'magg', tall: 'hyqu caam', low: 'ilvn itvi', flower: 'hyqu itvi caam', grass: 'itvi hyqu', back: 'phpa eupu', mid: 'pedi pymu modi', front: 'pedi phpa', edge: 'chla' },
+    S: { tall: 'hyqu', low: 'ilvn itvi', flower: 'hyqu itvi', back: 'chla', mid: 'chla', front: 'chla', edge: 'chla' },
   },
   easy: {
     F: { shade: 'qush gibi quph', small: 'lain ceca', screen: 'ilns juvi', tall: 'abgr caam', low: 'ilvn', flower: 'abgr caam', grass: 'muca pavi', back: 'baau peat', mid: 'ecpu ruhi', front: 'hesd cove', edge: 'limu' },
@@ -334,10 +343,10 @@ const PLANTINGS = {
 };
 /* choose(role, x, y, skip) gives the plants for a job at a spot, best first, by the sun it gets there */
 function chooser(Y, style) {
-  const own = PLANTINGS[style] || PLANTINGS.classic, sp = (ids, skip) => ids.split(' ').filter((id) => !(skip || []).includes(id)).map((id) => PLANT_BY_ID[id]).filter(Boolean);
+  const own = PLANTINGS[style] || PLANTINGS.classic, sets = style === 'native' ? [own] : [own, PLANTINGS.classic], last = sets[sets.length - 1], sp = (ids, skip) => ids.split(' ').filter((id) => !(skip || []).includes(id)).map((id) => PLANT_BY_ID[id]).filter(Boolean);
   /* red cedar carries a rust that spoils serviceberries and apples: never both in one design */
   const has = (...ids) => Y.old.concat(Y.items).some((i) => ids.includes(i.sp) || (i.mix || []).some((m) => ids.includes(m.sp))), rust = () => (has('juvi') ? ['amar', 'mado'] : has('amar', 'mado') ? ['juvi'] : []);
-  const all = (role, x, y, not) => { const skip = (not || []).concat(rust()), li = Y.light(x, y), order = li === 'F' ? ['F', 'P'] : li === 'P' ? ['P'] : ['S', 'P']; for (const L of order) for (const set of [own, PLANTINGS.classic]) if (set[L][role]) { const l = sp(set[L][role], skip); if (l.length) return l; } return sp(PLANTINGS.classic.P[role] || PLANTINGS.classic.F[role]); };
+  const all = (role, x, y, not) => { const skip = (not || []).concat(rust()), li = Y.light(x, y), order = li === 'F' ? ['F', 'P'] : li === 'P' ? ['P'] : ['S', 'P']; for (const L of order) for (const set of sets) if (set[L][role]) { const l = sp(set[L][role], skip); if (l.length) return l; } return sp(last.P[role] || last.F[role]); };
   return { all, one: (role, x, y, skip) => all(role, x, y, skip)[0], style: PLANTINGS[style] ? style : 'classic' };
 }
 const asMix = (l) => { const w = Math.floor(100 / l.length); return l.length > 1 ? { sp: l[0].id, mix: l.map((sp, i) => ({ sp: sp.id, w: i ? w : 100 - w * (l.length - 1) })) } : { sp: l[0].id }; };
@@ -346,9 +355,9 @@ const mixFrom = (txt) => { const m = txt.split(' ').map((t) => t.split(':')).fil
 /* ------------------------------------------------------------------ beds and planting */
 const grow = (b, d) => [b[0] - d, b[1] - d, b[2] + d, b[3] + d];
 const boxAt = (x, y, d) => [x - d, y - d, x + d, y + d];
-/* what a new bed keeps clear of */
-const BED_OK = { lot: 0.02, bld: -0.4, pave: -0.4, thing: 0, water: 0 };
-const BED_GAP = { lot: 0.35, bld: 0, pave: 0, door: 0, wall: 0.6, thing: 1.5, water: 2, bed: 0.6 };
+/* what a new bed keeps clear of. Beds: 'own' are the ones drawn by hand, 'home' the ones of the front yard and the patio, 'bed' those of the other layouts */
+const BED_OK = { lot: 0.02, bld: -0.4, pave: -0.4, thing: 0, water: 0, own: 0 };
+const BED_GAP = { lot: 0.35, bld: 0, pave: 0, door: 0, lane: -9, wall: 0.6, thing: 1.5, water: 2, own: 0.15, bed: -0.45 };   // two beds that meet run a little into each other, so no thread of lawn is left between them
 /* the distance to some lines, kept as a table over a box and read between its points: exact beside the lines, within 2 percent
  * farther off. With `ring` (a closed outline) it is negative inside. */
 function table(segs, bb, cell, ring) {
@@ -365,17 +374,47 @@ function table(segs, bb, cell, ring) {
 const blob = (cx, cy, a, b, ang, seed) => { const c = Math.cos(ang), s = Math.sin(ang), m = Math.min(a, b); return (x, y) => { const dx = x - cx, dy = y - cy, u = dx * c + dy * s, v = dy * c - dx * s, t = Math.atan2(v / b, u / a); return (1 + 0.07 * Math.sin(2 * t + seed) + 0.05 * Math.sin(3 * t + seed * 1.7) - Math.hypot(u / a, v / b)) * m; }; };
 /* two regions as one, with a sweeping join */
 const blend = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.max(a, b) + h * h * k / 4; };
+/* ground that stays open: the way out of a patio, the spot before a gate. A = its outline */
+const keepOpen = (Y, A) => { Y.things.push({ A, bb: bbOf(A), cat: 'lane' }); };
+/* such a spot of a layout, which one must be able to walk to from the front of the house. When a first try has shown that the layouts shut one in (Y.ways), the way there is kept open too */
+function keepSpot(Y, A) {
+  keepOpen(Y, A); Y.spots.push([0, 1].map((k) => A.reduce((s, p) => s + p[k], 0) / A.length));
+  const L = Y.ways && walkFrom(Y, Y.spots.length - 1); if (!L || L.length < 2) return;
+  const o = { L, r: 1.9, cat: 'lane' }, b = bbOf(L); o.bb = [b[0] - 1.9, b[1] - 1.9, b[2] + 1.9, b[3] + 1.9]; Y.things.push(o);
+}
+/* the shortest way on foot from a spot to the lawn in front of the house (without a house: to the first spot), with a foot to each side. null when there is none */
+const FEET = { bld: 1, own: 1, home: 1, bed: 1, planted: 1, plant: 0.6, water: 1, thing: 0.9, trunk: 1, wall: 1 };
+function walkFrom(Y, n0) {
+  if (!Y.home && !n0) return [];
+  const a = bbOf(Y.P), h = hubOf(Y), b = [Math.max(a[0], h[0] - 130), Math.max(a[1], h[1] - 130), Math.min(a[2], h[0] + 130), Math.min(a[3], h[1] + 130)], W = Math.ceil(b[2] - b[0]), H = Math.ceil(b[3] - b[1]), shut = new Uint8Array(W * H), at = (k) => [b[0] + (k % W) + 0.5, b[1] + Math.floor(k / W) + 0.5];
+  for (let k = 0; k < shut.length; k++) { const p = at(k); if (sdTo(Y.lot, p[0], p[1]) > -0.6) shut[k] = 1; }
+  for (const o of Y.things) {
+    const c = FEET[o.cat]; if (c === undefined) continue;
+    for (let j = Math.max(0, Math.floor(o.bb[1] - c - b[1])); j < Math.min(H, o.bb[3] + c - b[1]); j++) for (let i = Math.max(0, Math.floor(o.bb[0] - c - b[0])); i < Math.min(W, o.bb[2] + c - b[0]); i++) { const k = j * W + i, p = at(k); if (!shut[k] && sdTo(o, p[0], p[1]) < c && !(o.cat === 'wall' && Y.gates.some((g) => dist(g, p) < g[2]))) shut[k] = 1; }
+  }
+  const goal = Y.home ? (() => { const F = facade(Y, 1); return (p) => Y.sq(p[0], p[1])[1] > F.far + 1; })() : (p) => dist(p, Y.spots[0]) < 2.5, from = new Int32Array(W * H).fill(-1), todo = [];
+  for (let k = 0; k < shut.length; k++) if (!shut[k] && dist(at(k), Y.spots[n0]) < 2.6) { from[k] = k; todo.push(k); }
+  for (let q = 0; q < todo.length; q++) {
+    const k = todo[q], i = k % W; if (goal(at(k))) { const L = [at(k)]; for (let e = k; from[e] !== e; e = from[e]) L.push(at(from[e])); return slim2(L, 0.8); }
+    for (const [d, x] of [[1, 1], [-1, -1], [W, 0], [-W, 0], [W + 1, 1], [W - 1, -1], [1 - W, 1], [-W - 1, -1]]) { const e = k + d; if (i + x < 0 || i + x >= W || e < 0 || e >= shut.length || shut[e] || from[e] >= 0) continue; from[e] = k; todo.push(e); }
+  }
+  return null;
+}
+/* a line with only the points that matter */
+const slim2 = (L, tol) => { const go = (i, j) => { let far = -1, d = tol; for (let k = i + 1; k < j; k++) { const e = segDist(L[k], L[i], L[j]); if (e > d) { d = e; far = k; } } return far < 0 ? [] : [...go(i, far), L[far], ...go(far, j)]; }; return L.length < 3 ? L : [L[0], ...go(0, L.length - 1), L[L.length - 1]]; };
+/* the way around the house stays open as well: the other layouts keep this far from it and from the beds beside it (cat 'home') */
+const PASSAGE = 3.6, roundHouse = (Y) => (x, y) => Y.gap(x, y, { bld: PASSAGE, home: PASSAGE });
 /* lays a bed for every piece of a region and returns them. lawnD: how far a spot is from the edge toward the lawn */
 function layBeds(Y, f, box, opt) {
-  return region(f, box, Object.assign({ stand: (x, y) => Y.gap(x, y, { bld: 0 }) }, opt)).map((R) => {
-    const it = Y.add('bedShape', fitOutline(R.ring, opt.tol, (A) => A.every((p) => Y.gap(p[0], p[1], BED_OK) >= 0))), pts = slim(shapePoly(it.pts, it.smooth), 0.05), bb = bbOf(pts), all = pts.map((a, i) => [a, pts[(i + 1) % pts.length]]);
+  return region(f, box, Object.assign({ stand: (x, y) => Y.gap(x, y, { bld: 0 }) }, opt, { soft: (x, y) => Math.min(Y.gap(x, y, { lane: 0 }), opt.soft ? opt.soft(x, y) : 99) })).map((R) => {
+    const it = Y.add('bedShape', fitOutline(R.ring, 0, (A) => A.every((p) => Y.gap(p[0], p[1], BED_OK) >= 0))), pts = slim(shapePoly(it.pts, it.smooth), 0.05), bb = bbOf(pts), all = pts.map((a, i) => [a, pts[(i + 1) % pts.length]]);
     const open = all.filter(([a, b]) => Y.gap((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, { lot: 0.9, bld: 0.5, pave: 0.5, wall: 1, door: 0.3 }) > 0), to = table(all, bb, 0.5, true), lawn = open.length ? table(open, bb, 0.5) : () => 99;
     return { it, pts, bb, area: R.area, in: (x, y) => -to(x, y), lawnD: lawn, open: open.length > 0 };
   });
 }
 function dropBed(Y, B) { Y.items.splice(Y.items.indexOf(B.it), 1); Y.things.splice(Y.things.findIndex((o) => o.it === B.it), 1); return false; }
 /* room for a shrub of radius r in bed B: clear of walls, walks, doors and its neighbours */
-const shrubRoom = (Y, B, r, k) => (x, y) => Math.min(B.in(x, y) - r * (k || 0.7), Y.gap(x, y, { lot: r + 0.15, bld: r + 0.6, pave: r + 0.2, door: r * 0.5, wall: r + 0.2, water: r + 0.5, thing: r + 0.3, plant: r * 0.93, trunk: r + 1.4 }));
+const shrubRoom = (Y, B, r, k) => (x, y) => Math.min(B.in(x, y) - r * (k || 0.7), Y.gap(x, y, { lot: r + 0.15, bld: r + 0.6, pave: r + 0.2, door: r * 0.5, wall: r + 0.2, water: r + 0.5, thing: r + 0.3, plant: r * 0.93, own: r * 0.7, trunk: r + 1.4 }));
 function shrubAt(Y, B, sp, x, y, reach, k, r0) { const r = r0 || sp.w / 2, q = settle(x, y, shrubRoom(Y, B, r, k), reach); if (q) Y.add(sp.t, { x: q[0], y: q[1], r, sp: sp.id }); return q; }
 /* a row of one shrub along the line at a distance from the walls (or anything else), evenly spaced on every free stretch */
 function shrubRow(Y, B, sp, sd, off, max) {
@@ -388,18 +427,20 @@ function shrubRow(Y, B, sp, sd, off, max) {
 }
 /* a few of one shrub standing together, starting near a spot */
 function shrubGroup(Y, B, sp, x, y, many, reach) { const out = []; for (let i = 0; i < many; i++) { const c = out.length ? [out.reduce((s, q) => s + q[0], 0) / out.length, out.reduce((s, q) => s + q[1], 0) / out.length] : [x, y], q = shrubAt(Y, B, sp, c[0], c[1], out.length ? sp.w * 1.6 + 1 : reach || 3); if (!q) break; out.push(q); } return out; }
+/* the spot along an outline with the middling amount of sun. The plants for a strip are picked there, not for the middle of its box, which may be under the house */
+const typical = (Y, P) => { const k = Math.max(1, Math.floor(P.length / 9)), l = P.filter((_, i) => i % k === 0).map((p) => [Y.sun(p[0], p[1]), p]).sort((a, b) => a[0] - b[0]); return l[l.length >> 1][1]; };
 /* perennials: every part of the bed where f is above zero, clear of shrubs, trunks and furniture, as shapes of one mix */
 function underplant(Y, B, f, mix, opt) {
   const o = opt || {}, out = [];
-  for (const R of region((x, y) => { const v = Math.min(B.in(x, y) - 0.35, f(x, y)); return v < -1.5 ? v : Math.min(v, Y.gap(x, y, { plant: 0.12, trunk: 1.3, thing: 0.5, pave: 0.3, bld: 0.9, planted: 0.12 })); }, B.bb, { cell: o.cell || 0.5, thin: o.thin || 0.8, min: o.min || 14 })) {
-    const m = typeof mix === 'function' ? mix((R.bb[0] + R.bb[2]) / 2, (R.bb[1] + R.bb[3]) / 2, R.area) : mix, it = Y.add('bedShape', Object.assign({ drift: true }, fitOutline(R.ring, 0.2, (A) => A.every((p) => sdTo(Y.lot, p[0], p[1]) < -0.02)), m), 'planted');
+  for (const R of region((x, y) => { const v = Math.min(B.in(x, y) - 0.35, f(x, y)); return v < -1.5 ? v : Math.min(v, Y.gap(x, y, { plant: 0.12, trunk: 1.3, thing: 0.5, pave: 0.3, bld: 0.9, own: 0.3, planted: 0.12 })); }, B.bb, { cell: 0.5, thin: o.thin || 0.8, min: o.min || 14 })) {
+    const m = typeof mix === 'function' ? mix(...typical(Y, R.ring), R.area) : mix, it = Y.add('bedShape', Object.assign({ drift: true }, fitOutline(R.ring, 0.2, (A) => A.every((p) => sdTo(Y.lot, p[0], p[1]) < -0.02)), m), 'planted');
     out.push(it);
   }
   return out;
 }
 /* a low ribbon along the lawn, then the flowers behind it: low ones first, taller ones where the bed is deep */
 function flowers(Y, B, choose, back, opt) {
-  const o = opt || {}, mid = [(B.bb[0] + B.bb[2]) / 2, (B.bb[1] + B.bb[3]) / 2], edge = o.edge !== false && B.open && B.area > 70 && choose.style !== 'native' ? choose.one('edge', mid[0], mid[1]) : null, from = edge ? 2 : 0.4;
+  const o = opt || {}, rim = B.pts.filter((p) => B.lawnD(p[0], p[1]) < 0.6), mid = typical(Y, rim.length > 3 ? rim : B.pts), edge = o.edge !== false && B.open && B.area > 70 && choose.style !== 'native' ? choose.one('edge', mid[0], mid[1]) : null, from = edge ? 2 : 0.4;
   if (edge) underplant(Y, B, (x, y) => { const d = B.lawnD(x, y); return Math.min(d - 0.3, 1.75 - d); }, { sp: edge.id }, { thin: 0.55, min: 9 });
   const some = (role, k) => (x, y, area) => { const l = choose.all(role, x, y), m = l.slice(0, area > 70 ? k : area > 30 ? 2 : 1); return asMix(m.length ? m : l); }, deep = o.deep || 4.9;
   underplant(Y, B, (x, y) => { const d = B.lawnD(x, y); return Math.min(d - from, deep - d, back(x, y)); }, some('front', 3));
@@ -409,7 +450,8 @@ function flowers(Y, B, choose, back, opt) {
 /* ------------------------------------------------------------------ trees */
 /* room for a tree of radius r: crown inside the lot and off every roof, trunk 15 ft from buildings and clear of paving, crowns that don't crowd each other */
 const treeRoom = (Y, r, near) => (x, y) => {
-  let g = Math.min(-sdTo(Y.lot, x, y) - r - 0.15, Y.gap(x, y, Object.assign({ bld: Math.max(15.2, r + 0.3), pave: 4, door: 1, wall: 1.6, water: 3, thing: 2.5, plant: 1.8, planted: 0.5 }, near)));
+  let g = Math.min(-sdTo(Y.lot, x, y) - r - 0.15, Y.gap(x, y, Object.assign({ bld: Math.max(15.2, r + 0.3), pave: 4, door: 1, wall: 1.6, water: Math.max(5, r + 1), bed: 2, thing: 2.5, plant: 1.8, planted: 0.5 }, near)));
+  for (const o of Y.things) if (o.it && (o.it.type === 'veg' || o.it.rows || o.it.type === 'gpumpkin')) g = Math.min(g, sdTo(o, x, y) - r * 0.9);   // vegetables keep their sun
   for (const o of Y.things) if (o.cat === 'tree') g = Math.min(g, dist([x, y], o.c) - (o.r + r) * 0.75);
   return g;
 };
@@ -448,7 +490,7 @@ function frontYard(Y, choose, notes) {
   const small = treeFor(Y, choose.all('small', ...mid), near, from(shade ? -first : first), -26, { pave: 4.5 }) || (shade ? null : treeFor(Y, choose.all('small', ...mid), near, from(-first), -26, { pave: 4.5 })); if (small) { addTree(Y, small); isles.push(small); }
   if (shade && shade.r < 13) isles.push(shade);
   /* the walk: a border along its far side when it runs across the front, or beds that open around it when it goes to the street */
-  const walk = Y.old.find((i) => i.type === 'path' && !i.hidden && [i.pts[0], i.pts[i.pts.length - 1]].some((p) => dist(p, [door.x, door.y]) < 6)), kw = clamp(deep * 0.17, 3, 4.6), wl = walk ? walk.pts : null, across = wl && !wl.some((p) => sdTo(Y.lot, p[0], p[1]) > -3);
+  const walk = Y.old.find((i) => i.type === 'path' && !i.gone && [i.pts[0], i.pts[i.pts.length - 1]].some((p) => dist(p, [door.x, door.y]) < 6)), kw = clamp(deep * 0.17, 3, 4.6), wl = walk ? walk.pts : null, across = wl && !wl.some((p) => sdTo(Y.lot, p[0], p[1]) > -3);
   const arms = isles.map((t) => { const c = F.corners.reduce((a, b) => (dist([a.x, a.y], [t.x, t.y]) < dist([b.x, b.y], [t.x, t.y]) ? a : b)); return { t, c, joined: dist([c.x, c.y], [t.x, t.y]) < 26 }; });
   const f = (x, y) => {
     const d = F.wall(x, y); let v = Math.min(d0 - d, F.ahead(x, y) + wrap);
@@ -460,10 +502,10 @@ function frontYard(Y, choose, notes) {
   };
   if (shade && shade.r >= 13) isles.push(shade);
   const out = grow(bbOf([[F.bb[0] - d0 - 6, F.bb[1]], [F.bb[2] + d0 + 6, F.bb[3] + d0 + 6], ...isles.flatMap((t) => [[t.x - 9, t.y - 9], [t.x + 9, t.y + 9]]), ...(across ? wl : [])]), 1);
-  const ring = shade && shade.r >= 13 ? blob(shade.x, shade.y, 5.6, 4.8, 0.4, shade.x) : null, beds = layBeds(Y, ring ? (x, y) => Math.max(f(x, y), ring(x, y)) : f, out, { only: (x, y) => Math.min(Y.gap(x, y, BED_GAP), F.ahead(x, y) + wrap + 4), roll: [7, 2.4], strip: 3, thin: 1.3, min: 22 });
+  const beside = lotSidesAt(Y), ring = shade && shade.r >= 13 ? blob(shade.x, shade.y, 5.6, 4.8, 0.4, shade.x) : null, beds = layBeds(Y, ring ? (x, y) => Math.max(f(x, y), ring(x, y)) : f, out, { only: (x, y) => Math.min(Y.gap(x, y, BED_GAP), F.ahead(x, y) + wrap + 4), soft: (x, y) => beside(x, y)[0] - 4.2, roll: [7, 2.4], strip: 3, thin: 1.3, min: 22 });
   const low = choose.one('low', ...F.un(du, F.far + 3));
   for (const c of F.corners) for (const B of beds) if (B.in(c.x + c.dx * 3, c.y + c.dy * 3) > 0.5) { const l = choose.all('tall', c.x + c.dx * 4, c.y + c.dy * 4), sp = (c.k !== first && l[1]) || l[0], r = sp.w / 2; shrubAt(Y, B, sp, c.x + c.dx * (r + 0.9), c.y + c.dy * (r + 0.9), 2.4); }
-  for (const s of [-1, 1]) for (const B of beds) { const p = F.un(du + s * 4.3, Y.sq(door.x, door.y)[1] + 2.7); if (B.in(p[0], p[1]) > 0.8) { const sp = PLANT_BY_ID.bumi; if (choose.style === 'classic' && sp) shrubAt(Y, B, sp, p[0], p[1], 0.8, 0.7, 1.7); } }
+  for (const s of [-1, 1]) for (const B of beds) { const p = F.un(du + s * 4.3, Y.sq(door.x, door.y)[1] + 2.7); if (B.in(p[0], p[1]) > 0.8) { const sp = PLANT_BY_ID.bumi; if (choose.style === 'classic' && sp && Y.light(p[0], p[1]) !== 'S') shrubAt(Y, B, sp, p[0], p[1], 0.8, 0.7, 1.7); } }
   for (const B of beds) {
     if (ring && ring(shade.x, shade.y) > 0 && B.in(shade.x, shade.y) > 0 && B.area < 140) { underplant(Y, B, () => 9, (x, y) => ({ sp: choose.one('edge', x, y).id })); continue; }
     const row = shrubRow(Y, B, low, F.wall, low.w / 2 + 0.9);
@@ -496,7 +538,7 @@ function backDoor(Y) {
 }
 /* the place people look at the garden from: the patio, the back door, or the middle of the street side when there is no house */
 function hubOf(Y) {
-  const seat = Y.items.concat(Y.old).find((i) => i.nm === 'Patio' || i.type === 'patio' || i.type === 'deck');
+  const seat = Y.items.concat(Y.old).find((i) => !i.gone && (i.nm === 'Patio' || i.type === 'patio' || i.type === 'deck'));
   if (seat) { const b = bbOf(seat.pts || itemPoly(seat)); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; }
   if (Y.home) { const d = backDoor(Y) || { x: (Y.home.A[0][0]), y: Y.home.A[0][1], n: [0, -1] }; return [d.x + d.n[0] * 6, d.y + d.n[1] * 6]; }
   const b = bbOf(Y.P); return [(b[0] + b[2]) / 2, b[3] - 4];
@@ -526,13 +568,18 @@ function patioGarden(Y, choose, notes) {
   const { a, b, m } = P, sd = (x, y) => { const [s, t] = F.st(x, y); return Math.max(inRect([a[0], a[1], -2, a[3]], s, t), b ? inRect(b, s, t) : -99); };
   const poly = (b ? (m > 0 ? [[a[0], 0], [a[1], 0], [a[1], a[3]], [b[1], a[3]], [b[1], b[3]], [b[0], b[3]], [b[0], b[2]], [a[0], b[2]]] : [[a[1], 0], [a[0], 0], [a[0], a[3]], [b[0], a[3]], [b[0], b[3]], [b[1], b[3]], [b[1], b[2]], [a[1], b[2]]]) : [[a[0], 0], [a[1], 0], [a[1], a[3]], [a[0], a[3]]]).map((q) => F.at(q[0], q[1]));
   Y.add('paveShape', { pts: poly, smooth: false, finish: choose.style === 'native' ? 'flagstone' : choose.style === 'easy' ? 'pavers' : 'stone', nm: 'Patio' });
-  const last = b || a, gapS = b ? (m > 0 ? b[1] - 5 : b[0] + 5) : m > 0 ? a[1] - 4.5 : a[0] + 4.5, hub = F.at((last[0] + last[1]) / 2, (last[2] + last[3]) / 2), exit = [F.at(gapS, last[3]), F.at(gapS, last[3] + 16)];
+  const last = b || a, little = !b && a[1] - a[0] < 16, wide = a[0] + a[1] >= 0 ? 1 : -1;   // on a small terrace the table stands on the wider side of the door, and the other side is the way out
+  const gapS = b ? (m > 0 ? b[1] - 4 : b[0] + 4) : little ? (wide > 0 ? a[0] + 2.8 : a[1] - 2.8) : m > 0 ? a[1] - 4.5 : a[0] + 4.5, hub = F.at((last[0] + last[1]) / 2, (last[2] + last[3]) / 2), deep = b ? 6 : 5;
+  /* the way out: over the far edge on to the lawn, or to a side of the terrace where the lot ends or something stands behind it */
+  const way = { lot: 0, bld: 1, water: 1, thing: 0.5, wall: 0.5, bed: 0, plant: 0, trunk: 0.5 }, far = deep + 3.6, ways = [[gapS - 2.2, gapS + 2.2, last[3] + 0.4, last[3] + far], [a[1] + 0.4, a[1] + far, 2.2, 6.6], [a[0] - far, a[0] - 0.4, 2.2, 6.6]], out = Math.max(0, ways.findIndex((r) => rectFree(Y, F, r, way)));
+  const exit = [[F.at(gapS, last[3]), F.at(gapS, last[3] + 16)], [F.at(a[1], 4.4), F.at(a[1] + 16, 4.4)], [F.at(a[0], 4.4), F.at(a[0] - 16, 4.4)]][out], [s1, s2, t1, t2] = ways[out];
+  keepSpot(Y, [[s1 - (out === 1), t1 - !out], [s2 + (out === 2), t1 - !out], [s2 + (out === 2), t2], [s1 - (out === 1), t2]].map((q) => F.at(q[0], q[1])));
   /* furniture */
   const put = (type, s, t, rot, more) => { const p = F.at(s, t); return Y.add(type, Object.assign({ x: p[0], y: p[1], w: T[type].d.w, h: T[type].d.h, rot: rot + F.deg }, more), 'seat'); };
-  const cx = b ? (a[0] + a[1]) / 2 + m * 2.4 : (a[0] + a[1]) / 2, small = a[1] - a[0] < 16;
-  if (small) put('table_round', m > 0 ? a[1] - 3.9 : a[0] + 3.9, a[3] - 3.9, 0); else put('table_rect', cx, a[3] / 2 + (b ? 0 : 0.6), 0);
-  if (b) { const lx = (b[0] + b[1]) / 2, ly = (b[2] + b[3]) / 2 + 0.6; put('firetable', lx, ly, 0, { w: 4, h: 4 }); put('sofa', lx, ly + (b[3] - b[2] > 15 ? 5 : 4.6), 180); put('chair', lx - 5.2, ly, -90); put('chair', lx + 5.2, ly, 90); }
-  if (b) put('grill', m > 0 ? (b[0] + a[0]) / 2 : (b[1] + a[1]) / 2, b[2] + 1.6, 0); else if (!small) put('grill', m > 0 ? a[0] + 1.7 : a[1] - 1.7, a[3] - 3.2, m > 0 ? -90 : 90);
+  const cx = b ? (a[0] + a[1]) / 2 + m * 2.4 : (a[0] + a[1]) / 2;
+  if (little) put('table_round', wide > 0 ? a[1] - 3.9 : a[0] + 3.9, a[3] - 3.9, 0); else put('table_rect', cx, a[3] / 2 + (b ? 0 : 0.6), 0);
+  if (b) { const lx = (b[0] + b[1]) / 2 - m * Math.min(1.5, (b[1] - b[0]) / 2 - 6.8), ly = (b[2] + b[3]) / 2 + 0.6; put('firetable', lx, ly, 0, { w: 4, h: 4 }); put('sofa', lx, ly + (b[3] - b[2] > 15 ? 5 : 4.6), 180); put('chair', lx - 5.2, ly, -90); put('chair', lx + 5.2, ly, 90); }
+  if (b) put('grill', m > 0 ? (b[0] + a[0]) / 2 : (b[1] + a[1]) / 2, b[2] + 1.6, 0); else if (!little) put('grill', m > 0 ? a[0] + 1.7 : a[1] - 1.7, a[3] - 3.2, m > 0 ? -90 : 90);
   /* a shade tree on the afternoon side: west or south-west of the seats */
   const round = [hub[0] - 48, hub[1] - 48, hub[0] + 48, hub[1] + 48], yard = behind(Y);
   const sunny = (x, y, sp) => { const r = sp.w / 2, q = [x - hub[0], y - hub[1]], L = Math.hypot(...q) || 1, p = -sd(x, y); if (p < Math.max(4, r - 4) || p > 24 || L < r + (b ? 7 : 5) || yard(x, y) < 0 || segDist([x, y], exit[0], exit[1]) < r * 0.45 + 4) return -1e6; return (q[0] * west[0] + q[1] * west[1]) / L * 10 - Math.abs(p - Math.max(5, r - 3)); };
@@ -540,15 +587,15 @@ function patioGarden(Y, choose, notes) {
   const tree = treeFor(Y, choose.all('shade', hub[0], hub[1]).filter((sp) => sp.w / 2 <= clamp(reach * 0.23, 8, 17.6)).concat(choose.all('small', hub[0], hub[1])), round, sunny, -14);
   if (tree) addTree(Y, tree);
   /* beds around the paving, open where people walk out on to the lawn */
-  const deep = b ? 6 : 5, corner = b ? F.at(m > 0 ? a[1] : a[0], a[3]) : null;
-  const f = (x, y) => { const [s, t] = F.st(x, y); let v = deep + sd(x, y); if (corner) v = blend(v, 7 - dist([x, y], corner), 4); if (tree && tree.r <= 13) v = blend(v, 4.5 - dist([x, y], [tree.x, tree.y]), 6); return t > last[3] - 1.5 ? Math.min(v, Math.abs(s - gapS) - 3.1 - Math.max(0, t - last[3]) * 0.3) : v; };
+  const corner = b ? F.at(m > 0 ? a[1] : a[0], a[3]) : null;
+  const f = (x, y) => { const [s, t] = F.st(x, y); let v = deep + sd(x, y); if (corner) v = blend(v, 7 - dist([x, y], corner), 4); if (tree && tree.r <= 13) v = blend(v, 4.5 - dist([x, y], [tree.x, tree.y]), 6); return !out && t > last[3] - 1.5 ? Math.min(v, Math.abs(s - gapS) - 3.1 - Math.max(0, t - last[3]) * 0.3) : v; };
   const beds = layBeds(Y, f, grow(bbOf(poly), 14), { only: (x, y) => Math.min(Y.gap(x, y, BED_GAP), back.ahead(x, y) + 1), roll: [5, 2], strip: 3, thin: 1.4, min: 18 });
   /* taller shrubs by the wall and toward the neighbours, medium ones along the far side, flowers in front */
   const tall = choose.all('tall', ...F.at(a[0] - 2, 3)), mid = choose.all('flower', ...hub), wallD = back.wall;
   for (const B of beds) {
-    for (const [s, k] of [[a[0], -1], [a[1], 1]]) { const p = F.at(s + k * (tall[0].w / 2 + 0.6), tall[0].w / 2 + 0.9); if (B.in(p[0], p[1]) > 0) shrubGroup(Y, B, tall[0], p[0], p[1], b ? 2 : 1, 2.5); }
+    for (const [s, k] of [[a[0], -1], [a[1], 1]]) { const p = F.at(s + k * (tall[0].w / 2 + 0.6), tall[0].w / 2 + 0.9); if (B.in(p[0], p[1]) > 0) shrubGroup(Y, B, choose.one('tall', p[0], p[1]), p[0], p[1], b ? 2 : 1, 2.5); }
     const sp = mid[0].id === tall[0].id ? mid[1] || mid[0] : mid[0];
-    if (sp && B.area > 60) { const far = F.at(m > 0 ? (b ? b[0] - 3 : a[0] - 3) : (b ? b[1] + 3 : a[1] + 3), last[3] - 3), other = F.at(m > 0 ? last[1] + 3 : last[0] - 3, last[3] - 2); for (const p of [far, other]) if (B.in(p[0], p[1]) > -1) shrubGroup(Y, B, sp, p[0], p[1], 3, 3); }
+    if (sp && B.area > 60) { const far = F.at(m > 0 ? (b ? b[0] - 3 : a[0] - 3) : (b ? b[1] + 3 : a[1] + 3), last[3] - 3), other = F.at(m > 0 ? last[1] + 3 : last[0] - 3, last[3] - 2); for (const p of [far, other]) if (B.in(p[0], p[1]) > -1) shrubGroup(Y, B, choose.all('flower', p[0], p[1]).find((q) => q.id !== tall[0].id) || sp, p[0], p[1], 3, 3); }
     flowers(Y, B, choose, (x, y) => Math.min(wallD(x, y) - 1, -sd(x, y) - 0.4), { edge: false, deep: 4.2 });
   }
 }
@@ -556,7 +603,7 @@ function patioGarden(Y, choose, notes) {
 /* ------------------------------------------------------------------ pollinator garden */
 const POLLINATOR = {
   classic: { F: ['syno:28 eupu:22 baau:22 phpa:28', 'ecpu:34 agfo:22 lisp:22 pymu:22', 'sane:26 astu:26 ruhi:26 cove:22'] },
-  native: { F: ['eupu:20 scsc:28 syno:28 baau:24', 'ecpu:30 pedi:24 soru:22 pymu:24', 'astu:36 ruhi:34 cove:30'] },
+  native: { F: ['eupu:20 scsc:28 syno:28 baau:24', 'ecpu:30 pedi:24 soru:22 pymu:24', 'astu:36 ruhi:34 cove:30'], P: ['eupu:36 phpa:40 chla:24', 'pedi:38 modi:30 pymu:32', 'pedi:60 chla:40'] },
   easy: { F: ['scsc:40 baau:26 soru:34', 'ecpu:42 pymu:26 pedi:32', 'astu:34 ruhi:36 cove:30'] },
   any: { P: ['eupu:36 phpa:40 chla:24', 'pedi:38 modi:30 pymu:32', 'alsc:34 pecr:30 pedi:36'] },
 };
@@ -578,23 +625,30 @@ function pollinatorGarden(Y, choose, notes) {
     if (at) { Z = z; break; }
   }
   if (!at) return void notes.push('Pollinator garden doesn’t fit: it needs about 16 × 16 ft of open ground.');
-  const c = [at.x, at.y], h = Y.sun(...c), li = h >= 5 ? 'F' : 'P', mix = (li === 'F' ? POLLINATOR[choose.style].F : POLLINATOR.any.P).map(mixFrom), corner = sides(...c), edge = corner[0] < Z.rc + 14, L = dist(hub, c) || 1, u = [(hub[0] - c[0]) / L, (hub[1] - c[1]) / L];
+  const c = [at.x, at.y], h = Y.sun(...c), li = h >= 5 ? 'F' : 'P', mix = (POLLINATOR[choose.style][li] || POLLINATOR.any.P).map(mixFrom), corner = sides(...c), edge = corner[0] < Z.rc + 14, L = dist(hub, c) || 1, to = [(hub[0] - c[0]) / L, (hub[1] - c[1]) / L];
   if (h < 6) notes.push(`Pollinator garden: the sunniest open place gets about ${Math.round(h)} hours of sun, so it has plants for part shade.`);
-  const lotD = (x, y) => -sdTo(Y.lot, x, y), shape = blob(c[0], c[1], Z.R * 1.16, Z.R * 0.98, Math.atan2(u[1], u[0]) + Math.PI / 2, c[0]);
-  const f = (x, y) => { const v = shape(x, y); if (!edge) return v; const l = lotD(x, y), D = dist([x, y], c); return D > Z.arm + 3 ? -9 : blend(v, Math.min(Z.band - l, Z.arm - D, sides(x, y)[0] < Z.band + 2 ? 99 : -1), 8); };
-  const pathD = (x, y) => Math.max(Z.rc - dist([x, y], c), 2 - segDist([x, y], c, [c[0] + u[0] * 30, c[1] + u[1] * 30])), only = (x, y) => Math.min(Y.gap(x, y, Object.assign({}, BED_GAP, { pave: 1.5, bld: 3, plant: 0.6, tree: 0.3 })));
-  const beds = layBeds(Y, f, boxAt(c[0], c[1], (edge ? Z.arm : Z.R * 1.2) + 4), { only, roll: [10, 2.2], strip: 3, thin: 1.6, min: 60 }).filter((B) => B.in(c[0], c[1]) > 0 || dropBed(Y, B)), B = beds[0];
+  const lotD = (x, y) => -sdTo(Y.lot, x, y);
+  const bedFor = (u) => { const shape = blob(c[0], c[1], Z.R * 1.16, Z.R * 0.98, Math.atan2(u[1], u[0]) + Math.PI / 2, c[0]); return (x, y) => { const v = shape(x, y); if (!edge) return v; const l = lotD(x, y), D = dist([x, y], c); return D > Z.arm + 3 ? -9 : blend(v, Math.min(Z.band - l, Z.arm - D, sides(x, y)[0] < Z.band + 2 ? 99 : -1), 8); }; };
+  /* the way in is from the patio, or as near to that as there is open ground in front of the bed */
+  const inFrom = (u, wide) => { const f = bedFor(u), at = (d) => [c[0] + u[0] * d, c[1] + u[1] * d]; let d = Z.rc; while (d < Z.R * 2.4 && f(...at(d)) > 0) d += 0.5; for (let e = 0.5; e <= 5; e += 1.5) if (Y.gap(...at(d + e), { lot: 0, bld: 0, water: 0, thing: 0, wall: 0, bed: 0, plant: 0, trunk: 0 }) < 1.6 + e * wide) return 0; return d < Z.R * 2.4 ? d : 0; };
+  const dirs = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6].map((k) => { const s = Math.sin(k * Math.PI / 6), q = Math.cos(k * Math.PI / 6); return [to[0] * q - to[1] * s, to[1] * q + to[0] * s]; });
+  const u = dirs.find((q) => inFrom(q, 0.5)) || dirs.find((q) => inFrom(q, 0)) || to, f = bedFor(u), mouth = inFrom(u, 0);
+  if (mouth) keepSpot(Y, [[1.5, -2], [6, -2], [6, 2], [1.5, 2]].map(([d, s]) => [c[0] + u[0] * (mouth + d) - u[1] * s, c[1] + u[1] * (mouth + d) + u[0] * s]));
+  const pathD = (x, y) => Math.max(Z.rc - dist([x, y], c), 2 - segDist([x, y], c, [c[0] + u[0] * (mouth ? mouth + 4 : 30), c[1] + u[1] * (mouth ? mouth + 4 : 30)])), only = (x, y) => Math.min(Y.gap(x, y, Object.assign({}, BED_GAP, { pave: 1.5, bld: 3, plant: 0.6, tree: 0.3 })));
+  const beds = layBeds(Y, f, boxAt(c[0], c[1], (edge ? Z.arm : Z.R * 1.2) + 4), { only, soft: roundHouse(Y), roll: [10, 2.2], strip: 3, thin: 1.6, min: 60 }).filter((B) => B.in(c[0], c[1]) > 0 || dropBed(Y, B)), B = beds[0];
   if (!B) return void notes.push('Pollinator garden doesn’t fit: it needs about 16 × 16 ft of open ground.');
   B.it.nm = 'Pollinator bed';
   /* a round place to sit inside it, reached by a gravel path */
-  const pave = region(pathD, boxAt(c[0], c[1], Z.R * 2.4), { cell: 0.45, only: (x, y) => Math.min(B.in(x, y) + 1.2, Y.gap(x, y, { lot: 0.4, bld: 1, pave: 0, water: 1, thing: 0.5, wall: 0.5, plant: 0.3, trunk: 1.5 })), min: 20 })[0];
+  let end = Z.rc; while (end < 40 && B.in(c[0] + u[0] * end, c[1] + u[1] * end) > 0) end += 0.25;
+  const pave = region(pathD, boxAt(c[0], c[1], Z.R * 2.4), { cell: 0.45, only: (x, y) => Math.min(Math.max(B.in(x, y), end + 0.9 - (x - c[0]) * u[0] - (y - c[1]) * u[1]), Y.gap(x, y, { lot: 0.4, bld: 1, pave: 0, water: 1, thing: 0.5, wall: 0.5, plant: 0.3, trunk: 1.5 })), min: 20 })[0];
   if (pave) Y.add('paveShape', Object.assign(fitOutline(pave.ring, 0.12), { finish: 'gravel', nm: 'Garden path' }));
   const n0 = [-u[1], u[0]], deg = Math.atan2(u[1], u[0]) * 180 / Math.PI - 90, put = (type, along, side, rot, more) => { const D = T[type].d, R = D.r || Math.hypot(D.w, D.h) / 2; if (Y.gap(c[0] + u[0] * along + n0[0] * side, c[1] + u[1] * along + n0[1] * side, { lot: R + 0.3, bld: R, water: R, wall: R, thing: R + 0.2, plant: R, trunk: R + 0.5 }) >= 0) return Y.add(type, Object.assign({ x: c[0] + u[0] * along + n0[0] * side, y: c[1] + u[1] * along + n0[1] * side }, T[type].kind === 'box' ? { w: T[type].d.w, h: T[type].d.h, rot } : { r: T[type].d.r }, more)); };
   put('bench', -(Z.rc - 1.7), 0, deg);
   put('birdbath', 0.4, Z.rc - 1.4, 0, { r: 1.2 });
   put('beehotel', -(Z.rc + 1.4), -Z.rc * 0.5, deg);
   put('puddler', Z.rc * 0.55, -(Z.rc + 1.3), 0);
-  put('sign', Z.R * 0.98, 3.3, deg);
+  /* the sign stands in the bed beside the path, where one comes in; outside it would be in the way */
+  const spot = [end - 1.5, end - 2.4, end - 3.3, Z.rc + 1.5].flatMap((d) => [[d, 3.2], [d, -3.2]]).find(([d, e]) => B.in(c[0] + u[0] * d + n0[0] * e, c[1] + u[1] * d + n0[1] * e) > 0.7); if (spot) put('sign', spot[0], spot[1], deg);
   /* tall ones at the back, low ones along the lawn and the path */
   const back = (x, y) => (edge ? lotD(x, y) : Z.R + (x - c[0]) * u[0] + (y - c[1]) * u[1]), hole = (x, y) => -pathD(x, y), T1 = edge ? 6.2 : Z.R * 0.62;
   underplant(Y, B, (x, y) => Math.min(hole(x, y) - 1.2, T1 - back(x, y), hole(x, y) - 2.6), mix[0]);
@@ -609,7 +663,7 @@ function kitchenGarden(Y, choose, notes) {
   const hub = hubOf(Y), sun = sunMap(Y), sides = lotSidesAt(Y), yard = behind(Y), all = bbOf(Y.P), box = [Math.max(all[0], hub[0] - 110), Math.max(all[1], hub[1] - 110), Math.min(all[2], hub[0] + 110), Math.min(all[3], hub[1] + 110)], step = clamp(Math.sqrt((box[2] - box[0]) * (box[3] - box[1])) / 40, 1.5, 4);
   /* square to the nearest side of the lot */
   const turns = [...new Set([Y.rot, ...wallsOf(Y.P).filter((w) => w.L > 25).map((w) => { let a = Math.atan2(w.u[1], w.u[0]) * 180 / Math.PI; a = ((a % 90) + 90) % 90; return a > 45 ? a - 90 : a; })].map((a) => Math.round(a * 2) / 2))].slice(0, 4);
-  const near = { lot: 1.2, bld: 6, pave: 3, door: 2, water: 4, thing: 2, bed: 2, wall: 0.8, plant: 1.5, tree: 3 };
+  const near = { lot: 1.2, bld: 6, pave: 3, door: 2, water: 4, thing: 2, bed: 2, home: PASSAGE, wall: 0.8, plant: 1.5, tree: 3 };
   let best = null;
   for (const [cols, rows] of [[2, 3], [2, 2], [1, 3], [1, 2]]) {
     const w = 6 + cols * 8 + (cols - 1) * 4, h = 6.5 + rows * 4 + (rows - 1) * 3, half = Math.min(w, h) / 2;
@@ -621,7 +675,9 @@ function kitchenGarden(Y, choose, notes) {
     if (best) break;
   }
   if (!best) return void notes.push('Kitchen garden doesn’t fit: it needs 14 × 18 ft of open ground.');
-  const { F, cols, rows, w, h, a } = best, hrs = Y.sun(best.x, best.y), li = hrs >= 5.5 ? 'F' : 'P', to = [hub[0] - best.x, hub[1] - best.y], front = F.at(0, 1), dir = (to[0] * (front[0] - best.x) + to[1] * (front[1] - best.y)) >= 0 ? 1 : -1;
+  const { F, cols, rows, w, h, a } = best, hrs = Y.sun(best.x, best.y), li = hrs >= 5.5 ? 'F' : 'P', to = [hub[0] - best.x, hub[1] - best.y], front = F.at(0, 1), toward = (to[0] * (front[0] - best.x) + to[1] * (front[1] - best.y)) >= 0 ? 1 : -1;
+  /* the gate is on the side toward the patio, unless something stands in front of it there and the other side is open */
+  const before = (d) => rectFree(Y, F, d > 0 ? [-2.5, 2.5, h / 2 + 0.5, h / 2 + 5] : [-2.5, 2.5, -h / 2 - 5, -h / 2 - 0.5], { lot: 0, bld: 1, water: 1, thing: 0, bed: 0, wall: 0.5, plant: 0, trunk: 1 }), dir = before(toward) || !before(-toward) ? toward : -toward;
   if (hrs < 6) notes.push(`Kitchen garden: the sunniest open place gets about ${Math.round(hrs)} hours of sun, so it has leafy crops and herbs instead of tomatoes.`);
   const P = (s, t) => F.at(s, t * dir), rot = a + (dir < 0 ? 180 : 0), ring = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map((q) => P(q[0], q[1]));
   Y.add('paveShape', { pts: ring, smooth: false, finish: 'gravel', nm: PLOT });
@@ -629,8 +685,9 @@ function kitchenGarden(Y, choose, notes) {
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const p = P(-w / 2 + 3 + 4 + i * 12, -h / 2 + 3 + 2 + j * 7), l = CROPS[li]; Y.add('annual', Object.assign({ x: p[0], y: p[1], w: 8, h: 4, rot, form: 'rect', edge: 'wood', rows: true }, mixFrom(l[k++ % l.length])), 'planted'); }
   Y.add('fence', { pts: [...ring, ring[0]], style: 'picket', height: 4 });
   const g = P(0, h / 2); Y.add('gate', { x: g[0], y: g[1], w: 4, h: 2, rot, style: 'picket', leaves: 1 });
+  keepSpot(Y, [[-2.5, h / 2], [2.5, h / 2], [2.5, h / 2 + 5], [-2.5, h / 2 + 5]].map((q) => P(q[0], q[1])));
   /* work things outside the fence, on whichever side has room */
-  const outside = (type, tries) => { const d = T[type].d; for (const [s, t, r] of tries) { const c = P(s, t), G = { at: (p, q) => { const th = (rot + r) * Math.PI / 180; return [c[0] + p * Math.cos(th) - q * Math.sin(th), c[1] + p * Math.sin(th) + q * Math.cos(th)]; } }; if (rectFree(Y, G, [-d.w / 2 - 0.4, d.w / 2 + 0.4, -d.h / 2 - 0.4, d.h / 2 + 0.4], { lot: 0.5, bld: 1, pave: 0.2, water: 2, thing: 0.4, bed: 0.4, plant: 0.4, wall: 0.4, trunk: 1.5 })) { Y.add(type, { x: c[0], y: c[1], w: d.w, h: d.h, rot: rot + r }); return true; } } return false; };
+  const outside = (type, tries) => { const d = T[type].d; for (const [s, t, r] of tries) { const c = P(s, t), G = { at: (p, q) => { const th = (rot + r) * Math.PI / 180; return [c[0] + p * Math.cos(th) - q * Math.sin(th), c[1] + p * Math.sin(th) + q * Math.cos(th)]; } }; if (rectFree(Y, G, [-d.w / 2 - 0.4, d.w / 2 + 0.4, -d.h / 2 - 0.4, d.h / 2 + 0.4], { lot: 0.5, bld: 1, pave: 0.2, water: 2, thing: 0.4, bed: 0.4, plant: 0.4, wall: 0.4, door: -0.4, trunk: 1.5 })) { Y.add(type, { x: c[0], y: c[1], w: d.w, h: d.h, rot: rot + r }); return true; } } return false; };
   outside('compost', [[w / 2 + 2.9, -h / 2 + 6.2, 90], [-w / 2 - 2.9, -h / 2 + 6.2, -90]]);
   outside('potting', [[-w / 2 + 3.4, h / 2 + 2.2, 0], [w / 2 - 3.4, h / 2 + 2.2, 0]]);
 }
@@ -638,17 +695,19 @@ function kitchenGarden(Y, choose, notes) {
 /* ------------------------------------------------------------------ privacy planting */
 function privacy(Y, choose, notes) {
   const hub = hubOf(Y), yard = behind(Y), lotD = (x, y) => -sdTo(Y.lot, x, y), sides = lotSidesAt(Y), all = bbOf(Y.P), box = [Math.max(all[0], hub[0] - 130) - 2, Math.max(all[1], hub[1] - 130) - 2, Math.min(all[2], hub[0] + 130) + 2, Math.min(all[3], hub[1] + 130) + 2];
-  const list = choose.all('screen', hub[0], hub[1] - 20), sp = list[0], alt = choose.all('flower', hub[0], hub[1] - 20)[0], r = sp.w / 2, tree = T[sp.t].tree, put = [];
-  const room = (R, isTree) => (x, y) => { let g = Math.min(lotD(x, y) - R - 0.2, Y.gap(x, y, { bld: isTree ? Math.max(15.2, R + 0.3) : R + 3, pave: isTree ? 3 : R + 0.4, door: R, wall: 1, water: R + 1, thing: R, bed: R * 0.6, plant: R * 0.8, planted: R })); for (const o of Y.things) if (o.cat === 'tree') g = Math.min(g, dist([x, y], o.c) - (o.r + R) * 0.72); else if (o.it && o.it.nm === PLOT) g = Math.min(g, sdTo(o, x, y) - R - 0.4); return g; };   // crops keep their sun
+  const alt = choose.all('flower', hub[0], hub[1] - 20)[0], put = [];
+  const room = (R, isTree) => (x, y) => { let g = Math.min(lotD(x, y) - R - 0.2, Y.gap(x, y, { bld: isTree ? Math.max(15.2, R + 0.3) : R + 1 + PASSAGE, pave: isTree ? 3 : R + 0.4, door: R, wall: R * 0.85, water: R + 1, thing: R, bed: R * 0.6, home: R + 1 + PASSAGE, plant: R * 0.8, planted: R })); for (const o of Y.things) if (o.cat === 'tree') g = Math.min(g, dist([x, y], o.c) - (o.r + R) * 0.72); else if (o.it && o.it.nm === PLOT) g = Math.min(g, sdTo(o, x, y) - R - 0.4); return g; };   // crops keep their sun
   /* along the sides and the back, nearest the patio first: evergreens in staggered groups of three to five, flowering shrubs between the groups */
-  const off = r + 0.6, runs = linesAt((x, y) => 2 * off - lotD(x, y), off, box, (x, y) => yard(x, y) > 4 && lotD(x, y) < off + 1 && Math.abs(sides(x, y)[0] - lotD(x, y)) < 0.8 && room(r, tree)(x, y) >= -0.4);
+  const along = (sp) => { const r = sp.w / 2, tree = T[sp.t].tree, off = r + 0.6, runs = linesAt((x, y) => 2 * off - lotD(x, y), off, box, (x, y) => yard(x, y) > 4 && lotD(x, y) < off + 1 && Math.abs(sides(x, y)[0] - lotD(x, y)) < 0.8 && room(r, tree)(x, y) >= -0.4); return { sp, r, tree, runs, near: runs.flat().filter((p) => dist(p, hub) < 45).length }; };
+  /* a narrower evergreen when that one leaves room to walk by the patio and the first choice doesn't */
+  const lines = choose.all('screen', hub[0], hub[1] - 20).filter((sp, i, l) => !i || sp.w < l[0].w).map(along), most = Math.max(...lines.map((l) => l.near)), { sp, r, tree, runs } = lines.find((l) => l.near >= most * 0.6);
   const spots = []; for (const run of runs) { const L = (run.length - 1) * 0.4; if (L < r * 1.5) continue; for (let d = 0, i = 0; d <= L; i++) { const g = i % 6 > 3, q = g ? alt : sp, R = q.w / 2, p = run[Math.round(d / 0.4)]; spots.push({ p, i, sp: q, R, g }); d += g ? (i % 6 === 5 ? r + R : R * 2) * 0.92 : (i % 6 === 3 ? r + R : r * 1.72); } }
   spots.sort((p, q) => dist(p.p, hub) - dist(q.p, hub));
   const inward = (x, y, d) => { const e = 0.5, gx = lotD(x + e, y) - lotD(x - e, y), gy = lotD(x, y + e) - lotD(x, y - e), L = Math.hypot(gx, gy) || 1; return [x + gx / L * d, y + gy / L * d]; };
   let ever = 0;
   for (const q of spots.slice(0, 40)) {
     if (ever >= 14) break;
-    const c = inward(q.p[0], q.p[1], q.g ? q.R - r + (q.i % 2 ? 1.6 : 0) : q.i % 2 ? r * 0.5 : 0), s = settle(c[0], c[1], room(q.R, !q.g && tree), 1.6);
+    const c = inward(q.p[0], q.p[1], q.g ? q.R - r + (q.i % 2 ? 1.6 : 0) : q.i % 2 ? r * 0.5 : 0), s = settle(c[0], c[1], room(q.R, !q.g && tree), 4);
     if (!s) continue;
     if (!q.g) ever++;
     put.push({ x: s[0], y: s[1], r: q.R, g: q.g }); if (!q.g && tree) addTree(Y, { sp: q.sp, x: s[0], y: s[1], r: q.R }); else Y.add(q.sp.t, { x: s[0], y: s[1], r: q.R, sp: q.sp.id });
@@ -665,7 +724,7 @@ function privacy(Y, choose, notes) {
   const f = (x, y) => { let v = -9, n0 = 99; for (const q of put) { const D = dist([x, y], [q.x, q.y]); n0 = Math.min(n0, D - q.r); v = v === -9 ? q.r * (q.g ? 1.25 : 0.95) + 1 - D : blend(v, q.r * (q.g ? 1.25 : 0.95) + 1 - D, 5); } return Math.max(v, Math.min(7 - lotD(x, y), 2.2 - n0), nook(x, y, 9)); };   // out to the lot line, and into its corners
   /* the curves close up between two plants, and just past the last one */
   const fill = (x, y) => { let a = 99, b = 99; for (const q of put) { const d = dist([x, y], [q.x, q.y]) - q.r; if (d < a) { b = a; a = d; } else if (d < b) b = d; } return Math.max(Math.min(10.5, r * 1.72 + 3.5) - b, 3 - a, nook(x, y, 15)); };
-  const beds = layBeds(Y, f, grow(bbOf(put.map((q) => [q.x, q.y])), 26), { only: (x, y) => Y.gap(x, y, Object.assign({}, BED_GAP, { pave: 1, bld: 2 })), stand: (x, y) => Math.min(Y.gap(x, y, { bld: 0 }), lotD(x, y)), roll: [10, 2.2], fill, strip: 3, thin: 1.4, min: 30 }).filter((B) => put.some((q) => B.in(q.x, q.y) > 0) || dropBed(Y, B));
+  const beds = layBeds(Y, f, grow(bbOf(put.map((q) => [q.x, q.y])), 26), { only: (x, y) => Y.gap(x, y, Object.assign({}, BED_GAP, { pave: 1, bld: 2 })), soft: roundHouse(Y), stand: (x, y) => Math.min(Y.gap(x, y, { bld: 0 }), lotD(x, y)), roll: [10, 2.2], fill, strip: 3, thin: 1.4, min: 30 }).filter((B) => put.some((q) => B.in(q.x, q.y) > 0) || dropBed(Y, B));
   for (const B of beds) underplant(Y, B, (x, y) => { let g = 99; for (const q of put) if (!q.g) g = Math.min(g, dist([x, y], [q.x, q.y]) - q.r * 0.75); return Math.min(g, 4.5 - B.lawnD(x, y)); }, (x, y, area) => asMix(choose.all('front', x, y).slice(0, area > 60 ? 2 : 1)), { min: 20, thin: 1 });
 }
 
@@ -678,25 +737,42 @@ const STARTERS = {
   privacy: { name: 'Privacy planting', make: privacy },
 };
 /* Adds layouts to a design. opt: style (a key of PLANT_STYLES), ids (what the new ids start with: a plan with the ids of its preview looks just like it). A layout that is already
- * there is taken off first. Gives back what was added, and a note { k, t } for each layout that could not be placed as usual */
+ * there is taken off first, and stays when there is no room for it any more. Gives back what was added, and a note { k, t } for each layout that could not be placed as usual */
 function applyStarters(st, kinds, opt) {
-  const o = opt || {}, on = Object.keys(STARTERS).filter((k) => kinds.includes(k));
-  st.items = st.items.filter((i) => !on.includes(i.sl));
-  const Y = yardOf(st), notes = [], choose = chooser(Y, o.style), done = [];
-  for (const k of on) {
-    const n0 = Y.items.length, own = [];
-    STARTERS[k].make(Y, choose, own);
-    for (const it of Y.items.slice(n0)) it.sl = k;
-    if (Y.items.length > n0) done.push(k);
-    for (const t of own) notes.push({ k, t });
-  }
+  const o = opt || {}, on = Object.keys(STARTERS).filter((k) => kinds.includes(k)), was = st.items;
+  st.items = was.filter((i) => !on.includes(i.sl));
+  const floors = was.filter((i) => i.nm === 'Patio' && i.pts && on.includes(i.sl)).map((i) => i.pts), loose = floors.length ? (i) => floors.some((P) => inPoly(itemCenter(i), P)) : null;
+  const make = (ways) => {
+    const Y = yardOf(st, loose, ways), notes = [], choose = chooser(Y, o.style), done = [];
+    for (const k of on) {
+      const n0 = Y.items.length, own = [];
+      STARTERS[k].make(Y, choose, own);
+      for (const it of Y.items.slice(n0)) it.sl = k;
+      if (k === 'front' || k === 'patio') for (const o of Y.things) if (o.cat === 'bed' && o.it.sl === k) o.cat = 'home';
+      if (Y.items.length > n0) done.push(k);
+      for (const t of own) notes.push({ k, t });
+    }
+    return { Y, notes, done, shut: Y.spots.filter((s, k) => !walkFrom(Y, k)).length };
+  };
+  let made = make(false);
+  if (made.shut) { const again = make(true); if (again.shut < made.shut && again.done.length >= made.done.length) made = again; }   // something is shut in: once more, with the ways kept open
+  const { Y, notes, done } = made;
+  const stay = on.filter((k) => !done.includes(k) && was.some((i) => i.sl === k));
+  if (stay.length) { st.items = was; const A = applyStarters(st, on.filter((k) => !stay.includes(k)), o); A.notes = notes.filter((q) => stay.includes(q.k)).map((q) => ({ k: q.k, t: q.t + ' The one on the plan stays.' })).concat(A.notes); return A; }
   const r2 = (v) => Math.round(v * 100) / 100, items = Y.items.map((it, i) => {
     const c = Object.assign({ id: o.ids ? o.ids + i : uid() }, it);
     if (c.pts) c.pts = c.pts.map((p) => Y.toPage(p).map(r2));
     else { [c.x, c.y] = Y.toPage([c.x, c.y]).map(r2); if (T[c.type].kind === 'box') c.rot = Math.round((((c.rot || 0) + Y.deg) % 360) * 10) / 10; }
     return c;
   });
-  for (const it of items) { const b = T[it.type].band || 0; let at = st.items.length; while (at > 0 && (T[st.items[at - 1].type].band || 0) > b) at--; st.items.splice(at, 0, it); }
+  /* a new bed goes under everything that stood there before, so that nothing disappears under its mulch */
+  const old = new Set(st.items), flat = (i) => i.bg || ['lawn', 'lawnShape', 'ground'].includes(i.type);
+  for (const it of items) {
+    const b = T[it.type].band || 0; let at = st.items.length;
+    while (at > 0 && (T[st.items[at - 1].type].band || 0) > b) at--;
+    if (it.type === 'bedShape' && !it.drift) { const B = bbox(it), near = (o) => { const q = bbox(o); return old.has(o) && layerOf(o) === 'design' && q.x1 < B.x2 && q.x2 > B.x1 && q.y1 < B.y2 && q.y2 > B.y1; }, k = st.items.findIndex((o) => !flat(o) && near(o)); let low = at; while (low > 0 && !(flat(st.items[low - 1]) && near(st.items[low - 1]))) low--; if (k >= 0) at = Math.min(at, Math.max(k, low)); }
+    st.items.splice(at, 0, it);
+  }
   return { items, notes, done };
 }
 
@@ -751,34 +827,37 @@ function showStarters(want) {
   flush();
   if (tool !== 'select') setTool('select');
   if (sel.length) select(null);
-  const house = state.items.some((i) => i.type === 'building' && !i.hidden), here = Object.keys(STARTERS).filter((k) => state.items.some((i) => i.sl === k)), no = house ? [] : ['front', 'patio'];
-  const free = Object.keys(STARTERS).filter((k) => !no.includes(k) && !here.includes(k)), pick = { on: (want || free.slice(0, 1)).filter((k) => !no.includes(k)), style: showStarters.style || 'classic' };
+  const house = state.items.some((i) => i.type === 'building' && !i.gone), here = Object.keys(STARTERS).filter((k) => state.items.some((i) => i.sl === k)), no = house ? [] : ['front', 'patio'];
+  const free = Object.keys(STARTERS).filter((k) => !no.includes(k) && !here.includes(k)), refit = (showStarters.refit === state.pid ? ['front', 'patio'] : []).filter((k) => here.includes(k)), pick = { on: (want || (refit.length ? refit : free.slice(0, 1))).filter((k) => !no.includes(k)), style: showStarters.style || 'classic' };
   openDialog(`<div class="proj stdlg"><div class="projmain"><h3>Starter layout</h3><div class="pjpane" id="stPane">${starterPicks(pick.on, pick.style, no, here)}</div>
       <div class="pjnav"><button type="button" class="btn gold" id="stAdd">Add to plan</button><button type="button" class="btn dark" data-close>Cancel</button></div></div>
     <div class="projview"><div class="pjsheet" id="stSheet" role="img" aria-label="Your plan with the layout"></div><p class="pjfacts" id="stFacts" aria-live="polite"></p><ul class="pjnotes" id="stNotes" aria-live="polite"></ul></div></div>`);
   dlg.classList.add('wide');
+  showStarters.refit = '';
+  { const l = [...$('stPane').querySelectorAll('[data-starter]')], b = l.find((q) => q.checked) || l.find((q) => !q.disabled); if (b) b.focus(); }
   const ids = uid() + '-';
   let timer = 0;
   const draw = () => {
     const box = $('stSheet');
     if (!box) return;
-    const st = Object.assign({}, state, { items: state.items.slice() }), A = applyStarters(st, pick.on, { style: pick.style, ids }), P = planSmall(st), F = P.F, again = pick.on.filter((k) => here.includes(k));
+    const st = Object.assign({}, state, { items: state.items.slice() }), A = applyStarters(st, pick.on, { style: pick.style, ids }), P = planSmall(st), F = P.F, again = A.done.filter((k) => here.includes(k));
     box.innerHTML = `<svg viewBox="${n(F.x)} ${n(F.y)} ${n(F.w)} ${n(F.h)}">${P.svg}</svg>`;
     $('stNote').textContent = (!pick.on.length ? 'Pick one or more.' : again.length ? `This replaces the ${oneOf(again.map((k) => STARTERS[k].name.toLowerCase()))} on the plan, with any changes you made to ${again.length > 1 ? 'them' : 'it'}.` : 'Fitted around what is on the plan now. Nothing is moved or removed.')
       + (no.length ? ' Front yard and patio garden need a house: add one from the library, Build → Houses and garages.' : '');
     $('stFacts').textContent = A.items.length ? `Adds ${starterSum(A.items)}. You can change all of it.` : '';
     $('stNotes').innerHTML = A.notes.map((q) => `<li>${esc(q.t)}</li>`).join('');
     $('stAdd').disabled = !A.items.length;
-    $('stAdd').textContent = again.length && again.length === pick.on.length ? 'Replace' : 'Add to plan';
+    $('stAdd').textContent = again.length && again.length === A.done.length ? 'Replace' : 'Add to plan';
   };
   const changed = (e) => { if (starterPicked(e, pick)) { clearTimeout(timer); timer = setTimeout(draw, 0); } };
   $('stPane').addEventListener('change', changed);
   $('stPane').addEventListener('click', changed);
   $('stAdd').addEventListener('click', () => {
-    const again = pick.on.some((k) => here.includes(k)), A = applyStarters(state, pick.on, { style: pick.style, ids });
+    const A = applyStarters(state, pick.on, { style: pick.style, ids }), again = A.done.some((k) => here.includes(k));
     showStarters.style = pick.style;
     closeDialog(); closeDrawer();
     if (!A.items.length) return;
+    if (!view.design) { view.design = true; $('tDesign').checked = true; }
     renderPlan(); renderProps(); fit(); commit('Starter layout: ' + starterNames(A.done));
     toast(again ? 'Layout replaced. Undo brings the last one back.' : `Layout${A.done.length > 1 ? 's' : ''} added. Undo takes ${A.done.length > 1 ? 'them' : 'it'} off.`);
   });
@@ -786,7 +865,9 @@ function showStarters(want) {
 }
 /* a layout is fitted once: when the house is moved or reshaped afterwards, say how to fit it again */
 function starterStays(moved) {
-  if (moved.some((i) => i.type === 'building') && state.items.some((i) => (i.sl === 'front' || i.sl === 'patio') && !moved.includes(i))) toast('The layout stays where it is. To fit it to the house again, add it again: Arrange → Starter layout.');
+  if (!moved.some((i) => i.type === 'building') || !state.items.some((i) => (i.sl === 'front' || i.sl === 'patio') && !moved.includes(i))) return;
+  showStarters.refit = state.pid;
+  toast('The layout stays where it is. To fit it to the house again, replace it: Arrange → Starter layout.');
 }
 /* under Properties while nothing is selected and nothing has been planted yet */
 function starterCard() {

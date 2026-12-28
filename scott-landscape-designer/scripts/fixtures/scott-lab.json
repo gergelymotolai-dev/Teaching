@@ -1,0 +1,677 @@
+{
+ "design": {
+  "version": 3,
+  "pid": "imy72za980ot",
+  "meta": {
+   "name": "",
+   "section": "",
+   "date": "12/28"
+  },
+  "wants": [
+   {
+    "t": "Sidewalk to the front door",
+    "d": false
+   },
+   {
+    "t": "Recreation area",
+    "d": false
+   },
+   {
+    "t": "Outdoor sitting and entertaining area with partial shade",
+    "d": false
+   },
+   {
+    "t": "Privacy on the patio and from the busy street on the west side",
+    "d": false
+   },
+   {
+    "t": "Flower gardens, front and back",
+    "d": false
+   },
+   {
+    "t": "Small vegetable garden",
+    "d": false
+   },
+   {
+    "t": "Wood stockpile area",
+    "d": false
+   }
+  ],
+  "items": [
+   {
+    "id": "lab1",
+    "type": "lawnShape",
+    "smooth": true,
+    "pts": [
+     [
+      2,
+      2
+     ],
+     [
+      80,
+      2
+     ],
+     [
+      80,
+      40
+     ],
+     [
+      2,
+      40
+     ]
+    ],
+    "sp": "cyda"
+   },
+   {
+    "id": "lab2",
+    "type": "dtree",
+    "r": 17.5,
+    "sp": "acru",
+    "x": 14,
+    "y": 20
+   },
+   {
+    "id": "lab3",
+    "type": "etree",
+    "r": 6,
+    "sp": "juvi",
+    "x": 68,
+    "y": 98
+   },
+   {
+    "id": "lab4",
+    "type": "dtree",
+    "r": 10,
+    "sp": "cofl",
+    "x": 56,
+    "y": 30
+   },
+   {
+    "id": "lab5",
+    "type": "bshrub",
+    "r": 2,
+    "sp": "ilvn",
+    "x": 40,
+    "y": 78
+   },
+   {
+    "id": "lab6",
+    "type": "bshrub",
+    "r": 2,
+    "sp": "ilvn",
+    "x": 46,
+    "y": 78
+   },
+   {
+    "id": "lab7",
+    "type": "dshrub",
+    "r": 3,
+    "sp": "hyqu",
+    "x": 52,
+    "y": 79
+   },
+   {
+    "id": "lab8",
+    "type": "dshrub",
+    "r": 3,
+    "sp": "muca",
+    "x": 70,
+    "y": 79
+   },
+   {
+    "id": "lab9",
+    "type": "perennial",
+    "w": 10,
+    "h": 6,
+    "sp": "ruhi",
+    "x": 8,
+    "y": 8,
+    "rot": 0
+   },
+   {
+    "id": "lab10",
+    "type": "annual",
+    "w": 8,
+    "h": 4,
+    "sp": "ziel",
+    "x": 20,
+    "y": 6,
+    "rot": 0
+   },
+   {
+    "id": "lab11",
+    "type": "groundcover",
+    "w": 10,
+    "h": 6,
+    "sp": "limu",
+    "x": 66,
+    "y": 88,
+    "rot": 0
+   },
+   {
+    "id": "lab12",
+    "type": "patio",
+    "w": 16,
+    "h": 14,
+    "finish": "stone",
+    "x": 60,
+    "y": 38,
+    "rot": 0
+   },
+   {
+    "id": "lab13",
+    "type": "deck",
+    "w": 12,
+    "h": 12,
+    "x": 24,
+    "y": 47,
+    "rot": 0
+   },
+   {
+    "id": "lab14",
+    "type": "veg",
+    "w": 12,
+    "h": 10,
+    "x": 72,
+    "y": 12,
+    "rot": 0
+   },
+   {
+    "id": "lab15",
+    "type": "wood",
+    "w": 8,
+    "h": 4,
+    "x": 6,
+    "y": 48,
+    "rot": 0
+   },
+   {
+    "id": "lab16",
+    "type": "birdbath",
+    "r": 1.5,
+    "x": 30,
+    "y": 12
+   },
+   {
+    "id": "lab17",
+    "type": "path",
+    "width": 4,
+    "finish": "concrete",
+    "pts": [
+     [
+      52,
+      76
+     ],
+     [
+      52,
+      104
+     ]
+    ]
+   },
+   {
+    "id": "lab18",
+    "type": "fence",
+    "style": "privacy",
+    "height": 6,
+    "pts": [
+     [
+      1,
+      1
+     ],
+     [
+      81,
+      1
+     ],
+     [
+      81,
+      43
+     ]
+    ]
+   },
+   {
+    "id": "lab19",
+    "type": "bedShape",
+    "smooth": true,
+    "pts": [
+     [
+      36,
+      76
+     ],
+     [
+      58,
+      76
+     ],
+     [
+      60,
+      84
+     ],
+     [
+      36,
+      86
+     ]
+    ],
+    "sp": "ruhi",
+    "mix": [
+     {
+      "sp": "ruhi",
+      "w": 50
+     },
+     {
+      "sp": "ecpu",
+      "w": 50
+     }
+    ]
+   },
+   {
+    "id": "lab20",
+    "type": "annual",
+    "w": 8,
+    "h": 4,
+    "sp": "soly",
+    "x": 4,
+    "y": 22,
+    "rot": 0,
+    "form": "rect",
+    "edge": "wood",
+    "rows": true,
+    "mix": [
+     {
+      "sp": "soly",
+      "w": 40
+     },
+     {
+      "sp": "caan",
+      "w": 30
+     },
+     {
+      "sp": "ocba",
+      "w": 30
+     }
+    ]
+   },
+   {
+    "id": "lab21",
+    "type": "annual",
+    "w": 30,
+    "h": 20,
+    "sp": "soly",
+    "x": 15,
+    "y": 22,
+    "rot": 0,
+    "form": "rect",
+    "rows": true,
+    "mix": [
+     {
+      "sp": "soly",
+      "w": 16
+     },
+     {
+      "sp": "caan",
+      "w": 10
+     },
+     {
+      "sp": "zema",
+      "w": 24
+     },
+     {
+      "sp": "phvu",
+      "w": 12
+     },
+     {
+      "sp": "cupe",
+      "w": 14
+     },
+     {
+      "sp": "abes",
+      "w": 12
+     },
+     {
+      "sp": "cusa",
+      "w": 12
+     }
+    ]
+   },
+   {
+    "id": "lab22",
+    "type": "annual",
+    "w": 8,
+    "h": 4,
+    "sp": "soly",
+    "x": 26,
+    "y": 22,
+    "rot": 0,
+    "form": "rect",
+    "edge": "wood",
+    "rows": true,
+    "mix": [
+     {
+      "sp": "soly",
+      "w": 40
+     },
+     {
+      "sp": "caan",
+      "w": 25
+     },
+     {
+      "sp": "alce",
+      "w": 20
+     },
+     {
+      "sp": "cosa",
+      "w": 15
+     }
+    ]
+   },
+   {
+    "id": "lab23",
+    "type": "annual",
+    "w": 8,
+    "h": 4,
+    "sp": "lasa",
+    "x": 37,
+    "y": 22,
+    "rot": 0,
+    "form": "rect",
+    "edge": "wood",
+    "rows": true,
+    "mix": [
+     {
+      "sp": "lasa",
+      "w": 35
+     },
+     {
+      "sp": "spol",
+      "w": 20
+     },
+     {
+      "sp": "daca",
+      "w": 20
+     },
+     {
+      "sp": "rasa",
+      "w": 10
+     },
+     {
+      "sp": "beet",
+      "w": 15
+     }
+    ]
+   },
+   {
+    "id": "lab24",
+    "type": "perennial",
+    "w": 8,
+    "h": 4,
+    "sp": "saro",
+    "x": 48,
+    "y": 22,
+    "rot": 0,
+    "form": "rect",
+    "edge": "stone",
+    "rows": false,
+    "mix": [
+     {
+      "sp": "saro",
+      "w": 20
+     },
+     {
+      "sp": "thvu",
+      "w": 15
+     },
+     {
+      "sp": "orvu",
+      "w": 15
+     },
+     {
+      "sp": "saof",
+      "w": 15
+     },
+     {
+      "sp": "alsc",
+      "w": 15
+     },
+     {
+      "sp": "ocba",
+      "w": 20
+     }
+    ]
+   },
+   {
+    "id": "lab25",
+    "type": "annual",
+    "w": 20,
+    "h": 20,
+    "sp": "zema",
+    "x": 59,
+    "y": 22,
+    "rot": 0,
+    "form": "rect",
+    "rows": true,
+    "mix": [
+     {
+      "sp": "zema",
+      "w": 50
+     },
+     {
+      "sp": "phco",
+      "w": 20
+     },
+     {
+      "sp": "cumo",
+      "w": 30
+     }
+    ]
+   },
+   {
+    "id": "lab26",
+    "type": "perennial",
+    "w": 12,
+    "h": 4,
+    "sp": "fran",
+    "x": 70,
+    "y": 22,
+    "rot": 0,
+    "form": "rect",
+    "edge": "wood",
+    "rows": true
+   },
+   {
+    "id": "lab27",
+    "type": "annual",
+    "w": 12,
+    "h": 4,
+    "sp": "ziel",
+    "x": 4,
+    "y": 29,
+    "rot": 0,
+    "form": "rect",
+    "rows": true,
+    "mix": [
+     {
+      "sp": "ziel",
+      "w": 40
+     },
+     {
+      "sp": "hean",
+      "w": 30
+     },
+     {
+      "sp": "cobi",
+      "w": 30
+     }
+    ]
+   },
+   {
+    "id": "lab28",
+    "type": "annual",
+    "w": 30,
+    "h": 20,
+    "sp": "cupu",
+    "x": 15,
+    "y": 29,
+    "rot": 0,
+    "form": "rect",
+    "rows": true
+   },
+   {
+    "id": "lab29",
+    "type": "perennial",
+    "w": 20,
+    "h": 8,
+    "sp": "pedi",
+    "x": 26,
+    "y": 29,
+    "rot": 0,
+    "rows": false,
+    "mix": [
+     {
+      "sp": "pedi",
+      "w": 12
+     },
+     {
+      "sp": "astu",
+      "w": 14
+     },
+     {
+      "sp": "ecpu",
+      "w": 14
+     },
+     {
+      "sp": "modi",
+      "w": 12
+     },
+     {
+      "sp": "lisp",
+      "w": 12
+     },
+     {
+      "sp": "pymu",
+      "w": 12
+     },
+     {
+      "sp": "soru",
+      "w": 12
+     },
+     {
+      "sp": "syno",
+      "w": 12
+     }
+    ]
+   },
+   {
+    "id": "lab30",
+    "type": "perennial",
+    "w": 10,
+    "h": 10,
+    "sp": "astu",
+    "x": 37,
+    "y": 29,
+    "rot": 0,
+    "rows": false,
+    "mix": [
+     {
+      "sp": "astu",
+      "w": 25
+     },
+     {
+      "sp": "asin",
+      "w": 25
+     },
+     {
+      "sp": "ecpu",
+      "w": 15
+     },
+     {
+      "sp": "lisp",
+      "w": 15
+     },
+     {
+      "sp": "syno",
+      "w": 20
+     }
+    ]
+   },
+   {
+    "id": "lab31",
+    "type": "perennial",
+    "w": 15,
+    "h": 10,
+    "sp": "scsc",
+    "x": 48,
+    "y": 29,
+    "rot": 0,
+    "rows": false,
+    "mix": [
+     {
+      "sp": "scsc",
+      "w": 34
+     },
+     {
+      "sp": "ruhi",
+      "w": 18
+     },
+     {
+      "sp": "ecpu",
+      "w": 16
+     },
+     {
+      "sp": "baau",
+      "w": 10
+     },
+     {
+      "sp": "lisp",
+      "w": 10
+     },
+     {
+      "sp": "soru",
+      "w": 12
+     }
+    ]
+   }
+  ]
+ },
+ "says": {
+  "menu File": "New design…Ctrl+Alt+N | My designs… | Open design file…Ctrl+O | Save design fileCtrl+S | Lot and project settings… | Change the lot shape… | Edit property line shape | Import trace image… | Export to turn in…Ctrl+E | Cost estimate and proposal… | Start over (clear this plan)…",
+  "menu Edit": "UndoCtrl+Z | RedoCtrl+Y | CutCtrl+X | CopyCtrl+C | PasteCtrl+V | DuplicateCtrl+D | DeleteDel | Select allCtrl+A | DeselectEsc",
+  "menu View": "Zoom inCtrl + | Zoom outCtrl − | Fit planCtrl+0 | Actual print sizeCtrl+1 | Rendered plan | Color line drafting | Black & white drafting | 10 ft grid | Notes & labels | Utility lines | Plant tags | Functional diagram | Night view (landscape lighting) | Sun and shade study | Seasons and plant growth… | House floor plan detail | Snap | Plant library",
+  "menu Arrange": "Bring to frontCtrl+Shift+] | Bring forwardCtrl+] | Send backwardCtrl+[ | Send to backCtrl+Shift+[ | Align left edges | Align centers | Align right edges | Align top edges | Align middles | Align bottom edges | Distribute across | Distribute down | Fence the property line | Fill the yard with lawn | Yard background: grass, flower bed… | Repeat in a row or grid… | Flip left to right | Flip top to bottom | GroupCtrl+G | UngroupCtrl+Shift+G | Rotate 90° | Lock / unlockCtrl+L",
+  "menu Help": "Tutorial | Keyboard shortcuts? | Project brief | Professional tools: where to find them | About this tool",
+  "library, Garden tab": "Click an item, then click the plan. Beds come planted: change the crops and their shares under Properties. Trellises: click each end, double-click to finish. | Vegetable beds and plots | Browse all 43 crops | Vegetables, herbs and fruit: pick one, then click the plan | Raised bed, 4 × 8 ft | Timber frame · tomatoes, peppers and basil to start | Row-crop plot, 20 × 30 ft | In-ground rows for production: change the crops and shares under Properties | Salsa garden, 4 × 8 ft | Tomato, pepper, onion and cilantro | Salad bed, 4 × 8 ft | Cool-season greens and roots for spring and fall | Herb bed, 4 × 8 ft | Kitchen herbs in a stone-edged bed | Three Sisters plot, 20 × 20 ft | Corn, pole beans and winter squash together | Strawberry bed, 4 × 12 ft | Matted rows; fruit in spring | Cut-flower bed, 4 × 12 ft | Zinnias, sunflowers and cosmos for bouquets and bees | Square-foot garden, 4 × 4 | 4 × 4 ft | Raised planter, waist height | 6 × 2.5 ft | Herb spiral | 6 × 6 ft | Keyhole garden | 8 × 8 ft | Three Sisters mound | 5 × 5 ft | Planter pot | 2 × 2 ft | Vegetable garden symbol | Giant pumpkins | Giant pumpkin patch | 25 × 30 ft | Pumpkin patch, 20 × 30 ft | Carving pumpkins in hills 5 ft apart, rows 8 ft apart | Trellises and vines | Grape trellis (high wire) | Click each end post, double-click to finish | Muscadine trellis | Click each end post, double-click to finish | Blackberry trellis (T-posts, two wires) | Click each end post, double-click to finish | Bean and pea trellis (netting) | Click each end post, double-click to finish | Tomato stake-and-weave row | Click each end post, double-click to finish | Espalier fruit wires | Click each end post, double-click to finish | Garden arch (cattle-panel arbor) | 5 × 8 ft | Pollinators | Browse pollinator plants | Bloom season and host plants on every card | Pollinator bed, 8 × 20 ft | Native perennials in bloom from spring to frost | Monarch waystation, 10 × 10 ft | Milkweed for caterpillars, nectar for the adults | Native prairie patch, 10 × 15 ft | Little bluestem with prairie wildflowers | Honey bee hive | 2 × 2.5 ft | Native bee house | 2 × 1 ft | Butterfly puddling dish | 2.5 × 2.5 ft | Bird bath | Growing structures | Hoop house / high tunnel | 14 × 30 ft | Cold frame | 6 × 3 ft | Potting bench | 6 × 2.5 ft | Compost bins, three-bin system | 12 × 4 ft | Rain barrel | 2.5 × 2.5 ft | Water spigot | 1.5 × 1.5 ft | Teaching | Outdoor classroom | 22 × 20 ft | Interpretive sign | 3 × 1.2 ft | Tour station marker | 2.2 × 2.2 ft",
+  "plant schedule": "Key | Plant | Qty | Deciduous trees | CF | Flowering dogwood | Cornus florida · 20′×20′ | 1 | AR | Red maple | Acer rubrum · 35′×50′ | 1 | Evergreen trees | JV | Eastern red cedar | Juniperus virginiana · 12′×40′ | 1 | Broadleaf evergreen shrubs | IV | Dwarf yaupon holly | Ilex vomitoria 'Nana' · 4′×3′ | 2 | Deciduous shrubs | HQ | Oakleaf hydrangea | Hydrangea quercifolia · 6′×6′ | 1 | Perennials | MDI | Bee balm | Monarda didyma · 2.5′×3′ | ≈4 | RF | Black-eyed Susan | Rudbeckia fulgida 'Goldsturm' · 2′×2′ | ≈108 | LS | Blazing star | Liatris spicata · 1.5′×3′ | ≈29 | AT | Butterfly weed | Asclepias tuberosa · 1.5′×2′ | ≈19 | PD | Foxglove beardtongue | Penstemon digitalis · 1.5′×3′ | ≈8 | SR | Goldenrod | Solidago rugosa 'Fireworks' · 2.5′×3′ | ≈8 | PM | Mountain mint | Pycnanthemum muticum · 2.5′×3′ | ≈4 | SN | New England aster | Symphyotrichum novae-angliae · 2.5′×4′ | ≈9 | EP | Purple coneflower | Echinacea purpurea · 2′×3′ | ≈98 | AI | Swamp milkweed | Asclepias incarnata · 2′×4′ | ≈6 | BA | Wild blue indigo | Baptisia australis · 3′×3.5′ | ≈2 | Annuals | CB | Cosmos | Cosmos bipinnatus · 1.5′×4′ | ≈11 | HA | Sunflower | Helianthus annuus · 1.5′×6′ | ≈5 | ZE | Zinnia | Zinnia elegans · 1′×2.5′ | ≈44 | Vegetables, herbs and fruit | OB | Basil | Ocimum basilicum · 1.5′×2′ | ≈11 | about 6 lb | BVU | Beet | Beta vulgaris · 0.33′×1′ | ≈11 | about 3 lb | CAN | Bell pepper | Capsicum annuum · 1.5′×2.5′ | ≈13 | about 52 lb | PV | Bush bean | Phaseolus vulgaris · 1′×1.5′ | ≈71 | about 28 lb | CM | Butternut squash | Cucurbita moschata · 6′×1.5′ | ≈4 | about 40 lb | DC | Carrot | Daucus carota · 0.25′×1′ | ≈20 | about 3 lb | ASC | Chives | Allium schoenoprasum · 1′×1′ | ≈8 | about 2 lb | CSA | Cilantro | Coriandrum sativum · 1′×2′ | ≈8 | about 2 lb | CS | Cucumber | Cucumis sativus · 3′×1′ | ≈8 | about 40 lb | LSA | Lettuce | Lactuca sativa · 0.75′×0.75′ | ≈8 | about 5 lb | AE | Okra | Abelmoschus esculentus · 1.5′×5′ | ≈13 | about 26 lb | AC | Onion | Allium cepa · 0.33′×1.5′ | ≈15 | about 6 lb | OV | Oregano | Origanum vulgare · 2′×1.5′ | ≈2 | about 1 lb | PVU | Pole bean | Phaseolus vulgaris · 1′×7′ | ≈42 | about 34 lb | CPE | Pumpkin | Cucurbita pepo 'Howden' · 8′×2′ | ≈12 | about 300 lb | RS | Radish | Raphanus sativus · 0.2′×0.5′ | ≈13 | about 1 lb | SRO | Rosemary | Salvia rosmarinus · 3′×3′ | ≈1 | about 1 lb | SOF | Sage | Salvia officinalis · 2′×2′ | ≈1 | about 0 lb | SO | Spinach | Spinacia oleracea · 0.5′×0.75′ | ≈10 | about 3 lb | FA | Strawberry | Fragaria × ananassa · 1′×0.75′ | ≈13 | about 13 lb | ZM | Sweet corn | Zea mays · 1′×7′ | ≈90 | about 63 lb | TV | Thyme | Thymus vulgaris · 1′×0.75′ | ≈4 | about 1 lb | SL | Tomato | Solanum lycopersicum · 2′×5′ | ≈11 | about 132 lb | CP | Zucchini / summer squash | Cucurbita pepo · 3.5′×2′ | ≈5 | about 40 lb | Ornamental grasses | SS | Little bluestem | Schizachyrium scoparium · 2′×3′ | ≈12 | MC | Pink muhly grass | Muhlenbergia capillaris · 3′×3′ | 1 | Ground covers | LM | Liriope | Liriope muscari · 1.5′×1′ | ≈69 | Lawn grasses | CDA | Bermudagrass | Cynodon dactylon | 2,123 sq ft | Harvest estimate | All crops in a good year | Home-garden averages; real yields vary a lot | ≈ 801 lb | Bloom calendar for pollinators | ● | Spring | Foxglove beardtongue, Wild blue indigo, Chives, Cilantro, Rosemary, Sage, Strawberry, Thyme | 8 | ● | Summer | Bee balm, Black-eyed Susan, Blazing star, Butterfly weed, Mountain mint, Purple coneflower, Swamp milkweed, Cosmos, Sunflower, Zinnia, Basil, Okra, Oregano, Thyme, Zucchini / summer squash | 15 | ● | Fall | Black-eyed Susan, Goldenrod, New England aster, Cosmos, Sunflower, Zinnia | 6 | ● | Caterpillar host plants | Butterfly weed (monarch), Swamp milkweed (monarch) | 2 | Materials | Hardwood mulch, 3 in. deep | 702 sq ft (6.5 cu yd) | Cut stone paving | 224 sq ft | Wood deck | 144 sq ft | Raised vegetable beds | 120 sq ft | Firewood stockpile | 1 ea | Bird bath / feeder | 1 ea | Concrete walk | 28 lin ft (112 sq ft) | 6 ft wood privacy fence | 122 lin ft | Raised bed wall, wood timbers | 104 lin ft | Raised bed wall, stone wall | 24 lin ft | ≈ bed counts come from the plant spacing. Mulch volume is for 3 in. deep.",
+  "cost estimate": "Item | Qty | Each $ | Total | Plants | Flowering dogwood | 2 in. caliper, B&B | 1 | ea | $285 | Red maple | 2 in. caliper, B&B | 1 | ea | $285 | Eastern red cedar | 6 to 7 ft tall | 1 | ea | $240 | Dwarf yaupon holly | 3 gal. | 2 | ea | $76 | Oakleaf hydrangea | 3 gal. | 1 | ea | $34 | Bee balm | 1 gal. | 4 | ea | $52 | Black-eyed Susan | 1 gal. | 108 | ea | $1,404 | Blazing star | 1 gal. | 29 | ea | $377 | Butterfly weed | 1 gal. | 19 | ea | $247 | Foxglove beardtongue | 1 gal. | 8 | ea | $104 | Goldenrod | 1 gal. | 8 | ea | $104 | Mountain mint | 1 gal. | 4 | ea | $52 | New England aster | 1 gal. | 9 | ea | $117 | Purple coneflower | 1 gal. | 98 | ea | $1,274 | Swamp milkweed | 1 gal. | 6 | ea | $78 | Wild blue indigo | 1 gal. | 2 | ea | $26 | Cosmos | 4 in. pot | 11 | ea | $38.50 | Sunflower | 4 in. pot | 5 | ea | $17.50 | Zinnia | 4 in. pot | 44 | ea | $154 | Basil | transplant or seed | 11 | ea | $44 | Beet | transplant or seed | 11 | ea | $44 | Bell pepper | transplant or seed | 13 | ea | $52 | Bush bean | transplant or seed | 71 | ea | $284 | Butternut squash | transplant or seed | 4 | ea | $16 | Carrot | transplant or seed | 20 | ea | $80 | Chives | transplant or seed | 8 | ea | $32 | Cilantro | transplant or seed | 8 | ea | $32 | Cucumber | transplant or seed | 8 | ea | $32 | Lettuce | transplant or seed | 8 | ea | $32 | Okra | transplant or seed | 13 | ea | $52 | Onion | transplant or seed | 15 | ea | $60 | Oregano | transplant or seed | 2 | ea | $8 | Pole bean | transplant or seed | 42 | ea | $168 | Pumpkin | transplant or seed | 12 | ea | $48 | Radish | transplant or seed | 13 | ea | $52 | Rosemary | transplant or seed | 1 | ea | $4 | Sage | transplant or seed | 1 | ea | $4 | Spinach | transplant or seed | 10 | ea | $40 | Strawberry | transplant or seed | 13 | ea | $52 | Sweet corn | transplant or seed | 90 | ea | $360 | Thyme | transplant or seed | 4 | ea | $16 | Tomato | transplant or seed | 11 | ea | $44 | Zucchini / summer squash | transplant or seed | 5 | ea | $20 | Little bluestem | 1 gal. | 12 | ea | $228 | Pink muhly grass | 1 gal. | 1 | ea | $19 | Liriope | 4 in. pot | 69 | ea | $448.50 | Bermudagrass | sod | 2,123 | sq ft | $1,273.80 | Materials and features | Hardwood mulch, 3 in. deep | 6.5 | cu yd | $312 | Cut stone paving | 224 | sq ft | $5,600 | Wood deck | 144 | sq ft | $5,760 | Raised vegetable beds | 120 | sq ft | $1,080 | Firewood stockpile | 1 | ea | $0 | Bird bath / feeder | 1 | ea | $140 | Concrete walk | 112 | sq ft | $1,008 | 6 ft wood privacy fence | 122 | lin ft | $4,148 | Raised bed wall, wood timbers | 104 | lin ft | $1,664 | Raised bed wall, stone wall | 24 | lin ft | $720 | Totals | Plants and materials | $28,942.30 | Installation labor, % of the above | $14,471.15 | Sales tax, % | $2,604.81 | Design fee, $ | $0 | Estimated total | $46,018.26 | Proposal (PDF) | Spreadsheet (CSV) | Reset to the starting prices | The starting prices are round planning numbers, not quotes. Type your own supplier's prices in the Each $ column; they are saved with the design.",
+  "Show tab": "Presentation | Season | Plant size | Night view: see the landscape lighting | Sun and shade study | Plan layers | Dimensions and callouts | Lighting fixtures and cable | Irrigation | Show on the plan | Functional diagram | See-through tree canopies | AR | Plant tags (key codes) | Design (plants & hardscape) | ABC | Notes & labels (dimensions, doors) | Utility lines (power, underground) | 10 ft grid | Base plan (house, lot, street) | House floor plan (rooms, windows)",
+  "design check": "Lawn (draw) goes outside the property line. | Show | Red maple goes outside the property line. | Show | Flowering dogwood: the trunk is only 14.0 ft from the house. Keep trees 15–20 ft from the side and 12–15 ft from a corner. | Show | Zinnia 2 goes outside the property line. | Show | Client wants: “Sidewalk to the front door” isn't checked off yet. | Show | Client wants: “Recreation area” isn't checked off yet. | Show | Client wants: “Outdoor sitting and entertaining area with partial shade” isn't checked off yet. | Show | Client wants: “Privacy on the patio and from the busy street on the west side” isn't checked off yet. | Show | Client wants: “Flower gardens, front and back” isn't checked off yet. | Show | Client wants: “Small vegetable garden” isn't checked off yet. | Show | Client wants: “Wood stockpile area” isn't checked off yet. | Show",
+  "Properties of lab31": "Herbaceous perennial bed | Plants in this bed | % | % | % | % | % | % | + Add a plant to this bed | Plant in rows (vegetable garden) | Plants are set out in natural drifts by their share. Tip: drag a plant from the library onto this bed to add it. | Edge | Bed shape | Width ft | Length ft | Rotate ° | X ft | Y ft | Make freeform (drag corners to any shape) | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab30": "Herbaceous perennial bed | Plants in this bed | % | % | % | % | % | + Add a plant to this bed | Plant in rows (vegetable garden) | Plants are set out in natural drifts by their share. Tip: drag a plant from the library onto this bed to add it. | Edge | Bed shape | Width ft | Length ft | Rotate ° | X ft | Y ft | Make freeform (drag corners to any shape) | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab29": "Herbaceous perennial bed | Plants in this bed | % | % | % | % | % | % | % | % | + Add a plant to this bed | Plant in rows (vegetable garden) | Plants are set out in natural drifts by their share. Tip: drag a plant from the library onto this bed to add it. | Edge | Bed shape | Width ft | Length ft | Rotate ° | X ft | Y ft | Make freeform (drag corners to any shape) | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab28": "Annual bed | Plants in this bed | + Add a plant to this bed | Plant in rows (vegetable garden) | Rows run the long way of the bed, each crop at its own row spacing. Tip: drag a plant from the library onto this bed to add it. | Pumpkin | Cucurbita pepo 'Howden' | Mature 8′ W × 2′ H · Full sun · Annual | Carving pumpkin. Sow in late June for October. | Edge | Bed shape | Width ft | Length ft | Rotate ° | X ft | Y ft | Make freeform (drag corners to any shape) | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab27": "Annual bed | Plants in this bed | % | % | % | + Add a plant to this bed | Plant in rows (vegetable garden) | Rows run the long way of the bed, each crop at its own row spacing. Tip: drag a plant from the library onto this bed to add it. | Edge | Bed shape | Width ft | Length ft | Rotate ° | X ft | Y ft | Make freeform (drag corners to any shape) | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab26": "Herbaceous perennial bed | Plants in this bed | + Add a plant to this bed | Plant in rows (vegetable garden) | Rows run the long way of the bed, each crop at its own row spacing. Tip: drag a plant from the library onto this bed to add it. | Strawberry | Fragaria × ananassa | Mature 1′ W × 0.75′ H · Full sun · Zones 4–9 | Matted rows; berries in late April and May. | Edge | Bed shape | Width ft | Length ft | Rotate ° | X ft | Y ft | Make freeform (drag corners to any shape) | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab25": "Annual bed | Plants in this bed | % | % | % | + Add a plant to this bed | Plant in rows (vegetable garden) | Rows run the long way of the bed, each crop at its own row spacing. Tip: drag a plant from the library onto this bed to add it. | Edge | Bed shape | Width ft | Length ft | Rotate ° | X ft | Y ft | Make freeform (drag corners to any shape) | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab24": "Herbaceous perennial bed | Plants in this bed | % | % | % | % | % | % | + Add a plant to this bed | Plant in rows (vegetable garden) | Plants are set out in natural drifts by their share. Tip: drag a plant from the library onto this bed to add it. | Edge | Bed shape | Width ft | Length ft | Rotate ° | X ft | Y ft | Make freeform (drag corners to any shape) | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab23": "Annual bed | Plants in this bed | % | % | % | % | % | + Add a plant to this bed | Plant in rows (vegetable garden) | Rows run the long way of the bed, each crop at its own row spacing. Tip: drag a plant from the library onto this bed to add it. | Edge | Bed shape | Width ft | Length ft | Rotate ° | X ft | Y ft | Make freeform (drag corners to any shape) | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab22": "Annual bed | Plants in this bed | % | % | % | % | + Add a plant to this bed | Plant in rows (vegetable garden) | Rows run the long way of the bed, each crop at its own row spacing. Tip: drag a plant from the library onto this bed to add it. | Edge | Bed shape | Width ft | Length ft | Rotate ° | X ft | Y ft | Make freeform (drag corners to any shape) | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab21": "Annual bed | Plants in this bed | % | % | % | % | % | % | % | + Add a plant to this bed | Plant in rows (vegetable garden) | Rows run the long way of the bed, each crop at its own row spacing. Tip: drag a plant from the library onto this bed to add it. | Edge | Bed shape | Width ft | Length ft | Rotate ° | X ft | Y ft | Make freeform (drag corners to any shape) | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab20": "Annual bed | Plants in this bed | % | % | % | + Add a plant to this bed | Plant in rows (vegetable garden) | Rows run the long way of the bed, each crop at its own row spacing. Tip: drag a plant from the library onto this bed to add it. | Edge | Bed shape | Width ft | Length ft | Rotate ° | X ft | Y ft | Make freeform (drag corners to any shape) | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab19": "Planting bed (draw) | Plants in this bed | % | % | + Add a plant to this bed | Plant in rows (vegetable garden) | Plants are set out in natural drifts by their share. Tip: drag a plant from the library onto this bed to add it. | Edge | Smooth curved edge | 283 sq ft · 69 ft of edging. Drag the white dots to reshape; drag a blue dot to add a point; Alt-click a point to remove it. | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab18": "Fence / screen | Fence style | Height | Solid boards: blocks views and noise. Good for the busy street side and around the patio. | 122.0 ft long. Drag a white dot to move a corner, a blue dot to add one. | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab17": "Walk / path | Width ft | Surface | 28.0 ft long. Drag a white dot to move a corner, a blue dot to add one. | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab16": "Bird bath / feeder | Size ft | X ft | Y ft | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab15": "Wood stockpile | Width ft | Length ft | Rotate ° | X ft | Y ft | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab14": "Vegetable garden | Width ft | Length ft | Rotate ° | X ft | Y ft | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab13": "Deck | Width ft | Length ft | Rotate ° | X ft | Y ft | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab12": "Patio | Width ft | Length ft | Rotate ° | X ft | Y ft | Make freeform (drag corners to any shape) | Surface | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab11": "Ground cover | Plants in this bed | + Add a plant to this bed | Plant in rows (vegetable garden) | Tip: drag a plant from the library onto this bed to add it. | Liriope | Liriope muscari | Mature 1.5′ W × 1′ H · Full sun, Part shade, Shade · Zones 5–10 | Grass-like edging; purple flower spikes. | Edge | Bed shape | Width ft | Length ft | Rotate ° | X ft | Y ft | Make freeform (drag corners to any shape) | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab10": "Annual bed | Plants in this bed | + Add a plant to this bed | Plant in rows (vegetable garden) | Tip: drag a plant from the library onto this bed to add it. | Zinnia | Zinnia elegans | Mature 1′ W × 2.5′ H · Full sun · Annual | Bright cut flowers; butterflies. | Edge | Bed shape | Width ft | Length ft | Rotate ° | X ft | Y ft | Make freeform (drag corners to any shape) | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab9": "Herbaceous perennial bed | Plants in this bed | + Add a plant to this bed | Plant in rows (vegetable garden) | Tip: drag a plant from the library onto this bed to add it. | Black-eyed Susan | Rudbeckia fulgida 'Goldsturm' | Mature 2′ W × 2′ H · Full sun · Zones 4–9 | Native; summer gold flowers; seed for finches. | Edge | Bed shape | Width ft | Length ft | Rotate ° | X ft | Y ft | Make freeform (drag corners to any shape) | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab8": "Deciduous shrub | Pink muhly grass | Muhlenbergia capillaris | Mature 3′ W × 3′ H · Full sun · Zones 6–10 | Native; a pink cloud of bloom in October. Needs sun and drainage. | Plant | Spread ft | X ft | Y ft | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab7": "Deciduous shrub | Oakleaf hydrangea | Hydrangea quercifolia | Mature 6′ W × 6′ H · Part shade, Shade · Zones 5–9 | Native; white flowers, red fall leaves. | Plant | Spread ft | X ft | Y ft | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab6": "Broadleaf evergreen shrub | Dwarf yaupon holly | Ilex vomitoria 'Nana' | Mature 4′ W × 3′ H · Full sun, Part shade, Shade · Zones 7–10 | Tough native; low foundation hedge. | Plant | Spread ft | X ft | Y ft | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab5": "Broadleaf evergreen shrub | Dwarf yaupon holly | Ilex vomitoria 'Nana' | Mature 4′ W × 3′ H · Full sun, Part shade, Shade · Zones 7–10 | Tough native; low foundation hedge. | Plant | Spread ft | X ft | Y ft | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab4": "Deciduous tree | Flowering dogwood | Cornus florida | Mature 20′ W × 20′ H · Part shade · Zones 5–9 | Native understory tree; white spring flowers, red berries for birds. | Plant | Spread ft | X ft | Y ft | Label | Opacity 100% · lower it to see what is under the canopy | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab3": "Evergreen tree | Eastern red cedar | Juniperus virginiana | Mature 12′ W × 40′ H · Full sun · Zones 2–9 | Native; dense windbreak and bird shelter. | Plant | Spread ft | X ft | Y ft | Label | Opacity 100% · lower it to see what is under the canopy | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab2": "Deciduous tree | Red maple | Acer rubrum | Mature 35′ W × 50′ H · Full sun, Part shade · Zones 3–9 | Fast shade tree with red fall color. | Plant | Spread ft | X ft | Y ft | Label | Opacity 100% · lower it to see what is under the canopy | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Properties of lab1": "Lawn (draw) | Bermudagrass | Cynodon dactylon | Lawn grass · Full sun · Zones 7–10 | Full sun; takes heavy play. Dormant brown in winter. | Grass | Smooth curved edge | 4028 sq ft · 248 ft of edging. Drag the white dots to reshape; drag a blue dot to add a point; Alt-click a point to remove it. | Label | Opacity 100% | Already on the site (leave it out of the schedule and the cost) | Lock (can't be moved or changed) | Duplicate | Forward | Backward | To front | To back | Delete",
+  "Export dialog": "Reset to the Scott lab title | PDF11×17 sheet | PNG image3168×4896 px | Design file.json to reopen later | Close"
+ }
+}

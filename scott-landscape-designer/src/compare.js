@@ -4,12 +4,13 @@
  * After  = the design as drawn, in the plan's style, season and plant size, without notes, tags, irrigation, sun or night. */
 
 /* ------------------------------------------------------------------ what is there today */
-/* "Already on the site" under Properties. A house counts as there unless its box is cleared (a new house). */
-const isOld = (it) => it.ex === true || (it.type === 'building' && it.ex !== false);
+/* "Already on the site" under Properties. A house counts as there unless its box is cleared (a new house). The Scott lab has no
+ * before and after, so there a box says what is ticked, as it always did. */
+const isOld = (it) => it.ex === true || (it.type === 'building' && it.ex !== false && !isScott());
 const canBeOld = (it) => layerOf(it) === 'design' && !T[it.type].note && T[it.type].kind !== 'text';
 function setOld(items, on) {
   for (const it of items) {
-    if (it.type === 'building') { if (on) delete it.ex; else it.ex = false; } else if (on) it.ex = true; else delete it.ex;
+    if (it.type === 'building' && !isScott()) { if (on) delete it.ex; else it.ex = false; } else if (on) it.ex = true; else delete it.ex;
     if (!on && it.gone) { delete it.gone; delete it.hidden; }
   }
 }
@@ -18,14 +19,15 @@ function setGone(items, on) { for (const it of items) { if (on) it.gone = it.hid
 const oldNote = (items) => `<p class="muted" style="margin:0 0 10px">${items.length > 1 ? 'They are' : 'It is'} off the plan. The before and after view still shows ${items.length > 1 ? 'them' : 'it'} in the yard before.</p>`;
 /* the two boxes under Properties, for one item or a whole selection */
 function oldBoxes(items) {
-  const list = items.filter(canBeOld), can = list.filter((i) => !i.locked), old = list.filter(isOld), gone = list.filter((i) => i.gone);
-  if (!list.length) return '';
+  const all = items.filter(canBeOld), can = all.filter((i) => !i.locked), list = can.length ? can : all, old = list.filter(isOld), gone = list.filter((i) => i.gone);   // a locked item can't change, so it has no say while others can
+  if (!list.length || (isScott() && items.length > 1)) return '';
   const box = (f, n0, label) => `<label class="check" style="margin:2px 0 0"><input type="checkbox" data-f="${f}"${n0 === list.length ? ' checked' : ''}${n0 && n0 < list.length ? ' data-some' : ''}${can.length ? '' : ' disabled'}> ${label}</label>`;
-  return box('exist', old.length, 'Already on the site (leave it out of the schedule and the cost)') + (old.length === list.length && !list.some((i) => i.bg) ? box('gone', gone.length, 'Will be removed (shows only in the before view)') : '') + (gone.length ? oldNote(gone) : '');
+  return box('exist', old.length, 'Already on the site (leave it out of the schedule and the cost)') + (old.length === list.length && !isScott() && !list.some((i) => i.bg || T[i.type].sys === 'irr') ? box('gone', gone.length, 'Will be removed (shows only in the before view)') : '') + (gone.length ? oldNote(gone) : '');
 }
 function oldChange(f, on) {
-  const items = selItems().filter((i) => canBeOld(i) && !i.locked);
+  const items = selItems().filter((i) => canBeOld(i) && !i.locked), runs = items.filter((i) => i.type === 'fence');
   if (!items.length) return;
+  if (!isScott()) items.push(...state.items.filter((g) => g.type === 'gate' && !g.locked && !items.includes(g) && runs.some((r) => nearestOnLine([g.x, g.y], r.pts).d < 1)));   // a gate goes with its fence
   if (f === 'exist') setOld(items, on); else setGone(items, on);
   renderProps(); renderPlan();
   commit(f === 'exist' ? (on ? 'Mark as already on the site' : 'Mark as new') : on ? 'Mark to be removed' : 'Keep on the plan');
@@ -33,38 +35,41 @@ function oldChange(f, on) {
 }
 
 /* ------------------------------------------------------------------ drawing the two sides */
-const BEFORE_GROUND = { grass: 'Grass', soil: 'Bare soil', paper: 'Plain paper', photo: 'The photo under the plan' };
+const BEFORE_GROUND = { yard: 'The yard background', grass: 'Grass', soil: 'Bare soil', paper: 'Plain paper', photo: 'The photo under the plan' };
 const basePhoto = () => (!isScott() && state.site.img) || null;
-/* the choice saved with the design; to start with, grass if the yard has a background and plain paper if not */
+/* a yard background marked as already there (gravel, pine straw); a lawn is what 'grass' shows anyway */
+const oldGround = () => { const b = bgItem(); return b && b.type === 'ground' && b.ex ? b : null; };
+/* the choice saved with the design; to start with, a background that is there already, grass if the yard has another one, else plain paper */
 function beforeGround() {
   const g = state.before;
   if (g === 'photo') return basePhoto() ? g : 'grass';
-  return BEFORE_GROUND[g] ? g : bgItem() ? 'grass' : 'paper';
+  if (g === 'yard' || !BEFORE_GROUND[g]) return oldGround() ? 'yard' : bgItem() ? 'grass' : 'paper';
+  return g;
 }
 function compareItems(side, ground) {
   const all = sortedItems('design').filter((i) => !T[i.type].note && (!T[i.type].sys || (T[i.type].sys === 'light' && view.ltg)));
   if (side === 'after') return all.filter((i) => !i.hidden);
   if (ground === 'photo') return [];
   const bg = bgItem(), under = { id: 'ba-ground', pts: bgPts(), smooth: false, bg: true };
-  const g = ground === 'soil' ? Object.assign(under, { type: 'ground', finish: 'soil' }) : ground === 'grass' ? (bg && bg.type === 'lawnShape' ? bg : Object.assign(under, { type: 'lawnShape', sp: 'cyda' })) : null;
+  const g = ground === 'yard' ? Object.assign({}, bg, { hidden: false }) : ground === 'soil' ? Object.assign(under, { type: 'ground', finish: 'soil' }) : ground === 'grass' ? (bg && bg.type === 'lawnShape' ? Object.assign({}, bg, { hidden: false }) : Object.assign(under, { type: 'lawnShape', sp: 'cyda' })) : null;
   return (g ? [g] : []).concat(all.filter((i) => !i.bg && isOld(i) && (!i.hidden || i.gone)).map((i) => (i.hidden ? Object.assign({}, i, { hidden: false }) : i)));
 }
 /* what the design adds or takes away */
-const compareNew = () => compareItems('after').filter((i) => !i.bg && canBeOld(i) && !isOld(i)).concat(state.items.filter((i) => i.gone));
+const compareNew = () => compareItems('after').filter((i) => canBeOld(i) && !isOld(i) && (!i.bg || (i.type === 'ground' && i.finish !== 'soil'))).concat(state.items.filter((i) => i.gone));
 /* one side as SVG in feet. Its clip paths and masks get names of their own: the plan underneath has the same ones. */
 function compareMarkup(side, ground, u) {
   const keep = [SUN_MODE, view.sun, view.night];
   SUN_MODE = view.sun = view.night = false;
   try {
     const items = compareItems(side, ground), photo = ground === 'photo' && basePhoto(), lotD = ptsD(lotPoly()) + 'Z';
-    const o = drawOpts({ u: u || 0.125, tags: false, seeTrees: false, water: items.filter((i) => i.type === 'pondShape' || i.type === 'stream'), gates: items.filter((i) => i.type === 'gate') });
+    const o = drawOpts({ u: u || 0.125, items, tags: false, seeTrees: false, water: items.filter((i) => i.type === 'pondShape' || i.type === 'stream'), gates: items.filter((i) => i.type === 'gate') });
     if (side === 'before') o.grow = '';
     const draw = () => items.map((it) => drawItem(it, o)).join('');
-    let s;
+    let s = `<g${view.style === 'bw' ? ' filter="url(#ba-gray)"' : ''}>${view.style === 'bw' ? '<filter id="ba-gray"><feColorMatrix type="saturate" values="0"/></filter>' : ''}${baseMarkup(o)}</g>`;   // under a photo too: it may end before the street
     if (photo) {
-      s = `<image href="${photo.src}" x="${n(photo.x)}" y="${n(photo.y)}" width="${n(photo.w)}" height="${n(photo.h)}" preserveAspectRatio="none"/>` + (side === 'after' ? `<path d="${lotD}" fill="#fff"/>` + draw() : '') +
+      s += `<image href="${photo.src}" x="${n(photo.x)}" y="${n(photo.y)}" width="${n(photo.w)}" height="${n(photo.h)}" preserveAspectRatio="none"/>` + (side === 'after' ? `<path d="${lotD}" fill="#fff"/>` + draw() : '') +
         `<path d="${lotD}" fill="none" stroke="#1A1A1A" stroke-opacity="0.55" stroke-width="0.75"/><path d="${lotD}" fill="none" stroke="#fff" stroke-width="0.4"/>`;
-    } else s = `<g${view.style === 'bw' ? ' filter="url(#ba-gray)"' : ''}>${view.style === 'bw' ? '<filter id="ba-gray"><feColorMatrix type="saturate" values="0"/></filter>' : ''}${baseMarkup(o)}</g>` + draw();
+    } else s += draw();
     return ownIds(s, side === 'before' ? 'bb-' : 'aa-');
   } finally { [SUN_MODE, view.sun, view.night] = keep; }
 }
@@ -90,18 +95,19 @@ const baEl = document.getElementById('ba');
 let ba = null;   // { d, F, mode: 'slide' | 'pair', at: the line in % of the picture, k: zoom, cx, cy: the spot in the middle, ... }
 const BA_ZOOM = 10;
 function showCompare() {
+  if (isScott()) return;   // not offered in the lab
   flush(); closeMenus();
   const news = compareNew();
-  if (!news.length) { toast(isScott() ? 'Nothing new on the plan yet. Place some plants or a patio first.' : 'Nothing new on the plan yet. Add plants or a starter layout first.'); return; }
-  if (dlg.open) closeDialog();
+  if (dlg.open) closeDialog();   // or the message would sit behind it
+  if (!news.length) { toast('Nothing new on the plan yet. Add plants or a starter layout first.'); return; }
   const d = baEl, F = fitRect(), bs = news.map(bbox), mid = (Math.min(...bs.map((b) => b.x1)) + Math.max(...bs.map((b) => b.x2))) / 2;
   ba = { d, F, mode: (ba && ba.mode) || 'slide', at: clamp((mid - F.x) / F.w * 100, 30, 70), k: 1, cx: F.x + F.w / 2, cy: F.y + F.h / 2, pts: new Map() };
   const photo = basePhoto(), btn = (id, label, d2) => `<button type="button" class="btn" id="${id}" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${d2}</svg></button>`;
   d.innerHTML = `<div class="babar"><h2 id="baT">Before and after<span>${esc(projName())}</span></h2>
       <div class="seg" role="group" aria-label="How to compare"><button type="button" data-bam="slide">Slider</button><button type="button" data-bam="pair">Side by side</button></div>
       <div class="baacts"><details class="bapan" id="baPan"><summary class="btn"><span id="baG"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary><div class="bapop"><div class="fieldlabel" id="baGl">The yard before</div>
-        <div role="radiogroup" aria-labelledby="baGl">${Object.entries(BEFORE_GROUND).filter(([k]) => k !== 'photo' || !isScott()).map(([k, l]) => { const no = k === 'photo' && !photo; return `<label class="check${no ? ' no' : ''}"><input type="radio" name="bag" value="${k}"${no ? ' disabled' : ''}> <span>${l}${no ? '<small>Import one first: File menu</small>' : ''}</span></label>`; }).join('')}</div>
-        <p class="muted">The house and anything marked “Already on the site” show here too. To add an old tree or patio, place it on the plan and tick that box under Properties.</p></div></details>
+        <div role="radiogroup" aria-labelledby="baGl">${Object.entries(BEFORE_GROUND).filter(([k]) => k !== 'yard' || oldGround()).map(([k, l]) => { const no = k === 'photo' && !photo; return `<label class="check${no ? ' no' : ''}"><input type="radio" name="bag" value="${k}"${no ? ' disabled' : ''}> <span>${l}${no ? '<small>Import one first: File menu</small>' : ''}</span></label>`; }).join('')}</div>
+        <p class="muted" id="baNote"></p></div></details>
         <button type="button" class="btn" id="baPng">Save picture</button><button type="button" class="btn" id="baPdf">Save PDF</button></div>
       <button type="button" class="btn dark" id="baClose">Close</button></div>
     <div class="bastage" id="baStage"><div class="basheet" id="baB"><div class="baart" role="img" aria-label="The yard before"></div><b class="batag">Before</b></div><div class="basheet" id="baA"><div class="baart" role="img" aria-label="The finished design"></div><b class="batag r">After</b></div>
@@ -118,6 +124,7 @@ function baDraw(both) {
   $('baB').firstElementChild.innerHTML = art('before');
   if (both || photo !== ba.photo) $('baA').firstElementChild.innerHTML = art('after');
   ba.photo = photo;
+  $('baNote').textContent = photo ? 'The photo shows the yard as it is; nothing is drawn over it.' : 'The house and anything marked “Already on the site” show here too. To add an old tree or patio, place it on the plan and tick that box under Properties.';
   $('baG').textContent = 'Before: ' + BEFORE_GROUND[g].toLowerCase().replace(' under the plan', '').replace('the ', '');
   ba.d.querySelectorAll('[name="bag"]').forEach((r) => { r.checked = r.value === g; });
   ba.kb = 0;
@@ -151,8 +158,9 @@ function baFit(sharp) {
     Object.assign(el.querySelector('svg').style, { width: F.w * ba.kb + 'px', height: F.h * ba.kb + 'px', transform: `translate(${ox}px, ${oy}px) scale(${ppf / ba.kb})` });
   });
   Object.assign($('baH').style, { top: box[0][1] + 'px', height: bh + 'px' });
-  const near = ba.k > 1;
+  const near = ba.k > 1, had = document.activeElement;
   $('baIn').disabled = ba.k >= BA_ZOOM; $('baOut').disabled = $('baAll').disabled = !near;
+  if (had && had.disabled && baEl.contains(had)) $(ba.mode === 'slide' ? 'baH' : near ? 'baOut' : 'baIn').focus();   // a button that switches itself off would take the keyboard out of the window
   st.classList.toggle('near', near);
   for (const [k, v] of [['tabindex', '0'], ['role', 'group'], ['aria-label', 'The plan, zoomed in. Arrow keys move it.']]) if (near) st.setAttribute(k, v); else st.removeAttribute(k);
   baAt(ba.at);
@@ -277,19 +285,19 @@ function comparePicture() {
 function comparePages(big, page, pages) {
   const W = big ? 1632 : 816, H = 1056, m = big ? 44 : 48, gap = big ? 32 : 18, top = big ? 38 : 66, foot = big ? 92 : 70, lab = big ? 34 : 26, F = fitRect(), ti = titleInfo(), name = (ti.project || projName()).toUpperCase();
   const fit = pairFit(F, W - 2 * m, H - top - foot, gap, lab), ft = 96 / fit.k, sc = big ? [5, 8, 10, 16, 20, 30, 40, 50, 60, 80, 100, 150, 200, 300, 400, 600, 800, 1000].find((s) => s >= ft - 0.001) || Math.ceil(ft / 100) * 100 : 0, k = big ? 96 / sc : fit.k, col = fit.col;
-  const w = F.w * k, h = F.h * k, ph = col ? 2 * (h + lab) + gap : h + lab, x0 = col ? (W - w) / 2 : (W - 2 * w - gap) / 2, y0 = big ? top + (H - top - foot - ph) / 2 : top;
+  const w = F.w * k, h = F.h * k, apart = Math.max(gap, (big ? 130 : 96) - w), ph = col ? 2 * (h + lab) + gap : h + lab, x0 = col ? (W - w) / 2 : (W - 2 * w - apart) / 2, y0 = big ? top + (H - top - foot - ph) / 2 : top;
   let s = cmpStart(W, H);
   ['before', 'after'].forEach((side, i) => {
-    const x = col ? x0 : x0 + i * (w + gap), y = (col ? y0 + i * (h + lab + gap) : y0) + lab;
+    const x = col ? x0 : x0 + i * (w + apart), y = (col ? y0 + i * (h + lab + gap) : y0) + lab;
     s += cmpHead(x, y - 11, side.toUpperCase(), big ? 21 : 15, `font-weight="700" fill="${GREEN}" letter-spacing="0.12em"`) + cmpArt(side, x, y, w, h, F) + `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="none" stroke="#C9CCC2"/>`;
   });
   if (!big) {
     return withMade(s + `<rect width="${W}" height="6" fill="${GREEN}"/>` + cmpHead(48, 44, name + ' · BEFORE AND AFTER', 13, `font-weight="600" fill="${GREEN}" letter-spacing="0.1em"${squeeze(name + ' · BEFORE AND AFTER', 700, 15)}`) + cmpText(x0, y0 + ph + 20, compareNote(), 11, 'fill="#5A5F55"') + cmpText(W / 2, H - 28, `Page ${page} of ${pages}`, 9.5, 'fill="#8A8F84" text-anchor="middle"') + '</svg>');
   }
-  const y = H - 66, third = (W - 2 * m) / 3, bx = W - m - 162, line = (x, dy, t, size, extra, mw) => cmpText(x, y + dy, t, size, (extra || '') + squeeze(t, mw || third - 20, size));
-  s += `<line x1="${m}" y1="${y - 8}" x2="${W - m}" y2="${y - 8}" stroke="${GREEN}" stroke-width="2"/>` + cmpHead(m, y + 18, name, 21, `font-weight="700" fill="${GREEN}" letter-spacing="0.05em"${squeeze(name, third * 1.1, 23, '700')}`) + line(m, 38, [ti.client && 'For ' + ti.client, ti.address].filter(Boolean).join(' · '), 13.5, 'fill="#3A3F36"', third * 1.1);
+  const y = H - 66, third = (W - 2 * m) / 3, bx = W - m - 162, line = (x, dy, t, size, extra) => cmpText(x, y + dy, t, size, (extra || '') + squeeze(t, third - 20, size));
+  s += `<line x1="${m}" y1="${y - 8}" x2="${W - m}" y2="${y - 8}" stroke="${GREEN}" stroke-width="2"/>` + cmpHead(m, y + 18, name, 21, `font-weight="700" fill="${GREEN}" letter-spacing="0.05em"${squeeze(name, third - 20, 23, '700')}`) + line(m, 38, [ti.client && 'For ' + ti.client, ti.address].filter(Boolean).join(' · '), 13.5, 'fill="#3A3F36"');
   s += line(W / 2, 17, [ti.company, ti.designer].filter(Boolean).join(' · '), 14.5, 'font-weight="600" fill="#1A1A1A" text-anchor="middle"') + line(W / 2, 38, [ti.date, compareNote()].filter(Boolean).join(' · '), 13.5, 'fill="#3A3F36" text-anchor="middle"');
-  s += `<path d="M${n(bx)},${y + 14}h96M${n(bx)},${y + 8}v12M${n(bx + 48)},${y + 10}v8M${n(bx + 96)},${y + 8}v12" stroke="#1A1A1A" stroke-width="1.6" fill="none"/>` + cmpText(bx + 48, y + 38, `1 in = ${sc} ft`, 13.5, 'fill="#1A1A1A" text-anchor="middle"') + northSymbol(W - m - 22, y + 16, 17, northDeg(), arrowStyle());
+  s += `<path d="M${n(bx)},${y + 14}h96M${n(bx)},${y + 8}v12M${n(bx + 48)},${y + 10}v8M${n(bx + 96)},${y + 8}v12" stroke="#1A1A1A" stroke-width="1.6" fill="none"/>` + cmpText(bx + 48, y + 38, `1 in = ${sc} ft`, 13.5, 'fill="#1A1A1A" text-anchor="middle"') + northSymbol(W - m - 22, y + 21, 17, northDeg(), arrowStyle());
   return withMade(s + '</svg>');
 }
 async function saveCompare(fmt, btn) {
@@ -297,6 +305,7 @@ async function saveCompare(fmt, btn) {
   btn.disabled = true; btn.textContent = 'Working…';
   try {
     await new Promise((r) => setTimeout(r, 30));   // let the button say so first
+    if (!baOpen()) return;   // closed again already
     const file = slug() + '-before-after', P = fmt === 'png' ? comparePicture() : { svg: comparePages(true), W: 1632, H: 1056, scale: 3 }, c = await svgToCanvas(P.svg, P.W, P.H, P.scale);
     const other = (r, why) => pngFallback(c.toDataURL('image/png'), r === 'framed' ? FRAMED_NOTE : why, 'picture');
     if (fmt === 'png') {
@@ -313,5 +322,5 @@ async function saveCompare(fmt, btn) {
     if (r === 'saved') toast('PDF saved'); else if (r === 'declined') toast('Save canceled'); else other(r, "This page can't save a PDF here.");
   } catch (e) {
     openDialog(`<h3>That didn't work</h3><p class="err">${esc(e.message || 'Something went wrong.')}</p><div class="btnrow"><button type="button" class="btn" data-close>Close</button></div>`);
-  } finally { if (btn.isConnected) { btn.disabled = false; btn.innerHTML = old; } }
+  } finally { if (btn.isConnected) { btn.disabled = false; btn.innerHTML = old; if (document.activeElement === document.body) btn.focus(); } }
 }
