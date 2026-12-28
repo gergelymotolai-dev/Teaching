@@ -132,10 +132,123 @@ function roofOf(pts, kind) {
   }
   return R;
 }
-/* the roof of a building: faces lit from the right and a little from behind, shingles running along the eaves */
+/* ---- the roof as it looks from above, Rendered style
+ * Every face gets the light it faces, a little darker toward the eave, with weather stains across it. Shingles lie in courses and
+ * differ from one to the next, clay tiles run down the slope in rows, metal has standing seams. Caps cover the ridges and hips,
+ * valleys are dark, and a gutter runs around the eaves. Kept per outline and color, so moving a house costs nothing. */
+const ROOF_SKIN = { clay: 'tile', green: 'metal', white: 'metal' };     // the other colors are shingles
+const skinCache = new Map();
+let skinId = 0;
+const hexOf = (t) => '#' + t.map((v) => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join('');
+function roofLight(base, m, more) {
+  const t = rgbOf(base), k = 0.3 * m[0] - 0.13 * m[1] + 0.03 + (more || 0);
+  return hexOf(k > 0 ? t.map((v, i) => v + (255 - v) * k * [1, 0.95, 0.8][i]) : t.map((v, i) => v * (1 + k * [1, 0.97, 0.86][i])));
+}
+/* lines across a polygon every `step` feet, counted back from its far side along m: [distance along m, from, to] */
+function hatch(P, m, step) {
+  const A = P.map((p) => [p[0] * m[0] + p[1] * m[1], p[1] * m[0] - p[0] * m[1]]), hi = Math.max(...A.map((a) => a[0])), lo = Math.min(...A.map((a) => a[0])), out = [];
+  for (let t = hi - step / 2; t > lo; t -= step) {
+    const xs = [];
+    A.forEach((a, i) => { const b = A[(i + 1) % A.length]; if ((a[0] > t) !== (b[0] > t)) xs.push(a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0])); });
+    xs.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1] - xs[i] > 0.04) out.push([t, xs[i], xs[i + 1]]);
+  }
+  return out;
+}
+const flatLine = (c, w, op) => `fill="none" stroke="${c}" stroke-width="${n(w)}" stroke-opacity="${op}"`;
+const stains = (bb, area, big, rng) => Array.from({ length: clamp(Math.round(area / 240), 3, 24) }, (_, i) => { const r = (3 + rng() * 6) * big; return `<ellipse cx="${n(bb[0] + rng() * (bb[2] - bb[0]))}" cy="${n(bb[1] + rng() * (bb[3] - bb[1]))}" rx="${n(r)}" ry="${n(r * (0.45 + rng() * 0.45))}" fill="url(#ld-blot${i % 2 ? 'L' : 'D'})"/>`; }).join('');
+/* R as roofOf gives it */
+function roofSkin(R, rcol, base) {
+  const key = [rcol, base, R.lines.length, R.faces.length, R.walls.map((p) => n(p[0]) + ',' + n(p[1])).join(' ')].join('|'), had = skinCache.get(key);
+  if (had) { skinCache.delete(key); skinCache.set(key, had); return had; }
+  const skin = ROOF_SKIN[rcol] || 'shingle', id = 'rf' + (++skinId), rng = rngFor(key), K = new Laid(), area = Math.abs(signedArea(R.walls)), big = Math.max(1, Math.sqrt(area / 3600)), at = (m, t, x) => [m[0] * t - m[1] * x, m[1] * t + m[0] * x];
+  const seg = (z, key2, a, b) => K.add(z, key2, `M${n(a[0])},${n(a[1])}L${n(b[0])},${n(b[1])}`);
+  let defs = `<clipPath id="${id}c"><path d="${ptsD(R.walls)}Z"/></clipPath>`, faces = '';
+  R.faces.forEach((f, i) => {
+    const d = ptsD(f.pts) + 'Z', c = roofLight(base, f.n), m = f.n, w = [-m[1], m[0]], T = f.pts.map((p) => dot2(p, m)), e = at(m, Math.max(...T), 0), r = at(m, Math.min(...T), 0);
+    defs += `<linearGradient id="${id}-${i}" gradientUnits="userSpaceOnUse" x1="${n(e[0])}" y1="${n(e[1])}" x2="${n(r[0])}" y2="${n(r[1])}"><stop offset="0" stop-color="#150E06" stop-opacity="0.16"/><stop offset="0.45" stop-color="#150E06" stop-opacity="0"/><stop offset="0.55" stop-color="#FFF6E2" stop-opacity="0"/><stop offset="1" stop-color="#FFF6E2" stop-opacity="0.16"/></linearGradient>`;
+    faces += `<path d="${d}" fill="${c}" stroke="${c}" stroke-width="0.06"/><path d="${d}" fill="url(#${id}-${i})"/>`;
+    if (skin === 'shingle') {
+      const st = 0.42 * big;
+      for (const [t, a, b] of hatch(f.pts, m, st)) {
+        seg(3, flatLine('#0E0A06', 0.05 * big, 0.16), at(m, t + st / 2, a), at(m, t + st / 2, b));
+        for (let x = a - rng() * st * 2; x < b;) {
+          const L = st * (1.1 + rng() * 2.4), q = rng(), x0 = Math.max(a, x), x1 = Math.min(b, x + L);
+          if (x1 - x0 > 0.1 && q < 0.6) seg(2, flatLine(q < 0.17 ? '#1D140B' : q < 0.27 ? '#3B2512' : q < 0.44 ? '#FFFAEE' : '#FFE9C4', st * 0.96, q < 0.17 ? 0.13 : 0.1), at(m, t, x0), at(m, t, x1));
+          x += L;
+        }
+      }
+    } else if (skin === 'tile') {
+      const cw = 0.92 * big, run = 1.2 * big, s = dot2(w, [SUN_X, SUN_Y]) >= 0 ? 1 : -1;
+      for (const [t, a, b] of hatch(f.pts, w, cw)) {
+        for (let x = a - rng() * 0.1 - ((a / run) % 1 + 1) % 1 * run; x < b; x += run) {
+          const q = rng(), x0 = Math.max(a, x), x1 = Math.min(b, x + run);
+          if (x1 - x0 > 0.1 && q < 0.7) seg(2, flatLine(q < 0.25 ? '#4A1E0C' : q < 0.45 ? '#FFD9B0' : '#E8B07C', cw * 0.92, 0.13), at(w, t, x0), at(w, t, x1));
+          if (x > a) seg(4, flatLine('#2A1006', 0.06 * big, 0.24), at(w, t - cw * 0.42, x), at(w, t + cw * 0.42, x));
+        }
+        seg(3, flatLine('#FFEBD2', cw * 0.24, 0.26), at(w, t + s * cw * 0.16, a), at(w, t + s * cw * 0.16, b)); seg(3, flatLine('#2A1006', cw * 0.26, 0.2), at(w, t - s * cw * 0.3, a), at(w, t - s * cw * 0.3, b));
+        seg(4, flatLine('#1C0A04', cw * 0.1, 0.3), at(w, t + cw / 2, a), at(w, t + cw / 2, b));
+      }
+    } else {
+      const cw = 1.4 * big, s = dot2(w, [SUN_X, SUN_Y]) >= 0 ? 1 : -1;
+      for (const [t, a, b] of hatch(f.pts, w, cw)) {
+        const q = rng(); if (q < 0.75) seg(2, flatLine(q < 0.38 ? '#0A1410' : '#FFFFFF', cw, 0.07), at(w, t, a), at(w, t, b));
+        seg(3, flatLine('#07100C', 0.13, 0.26), at(w, t + cw / 2 - s * 0.07, a), at(w, t + cw / 2 - s * 0.07, b)); seg(3, flatLine('#FFFFFF', 0.07, 0.62), at(w, t + cw / 2, a), at(w, t + cw / 2, b));
+      }
+    }
+  });
+  /* ridges, hips and valleys */
+  const seen = new Set();
+  for (const [a, b] of R.lines) {
+    const k2 = [n(a[0]) + ',' + n(a[1]), n(b[0]) + ',' + n(b[1])].sort().join('|'); if (seen.has(k2) || dist(a, b) < 0.1) continue; seen.add(k2);
+    let F = frameOn(a, b);
+    const on = (e) => { const q = F.at(F.L / 2, e * 0.12); return R.faces.find((f) => inPoly(q, f.pts)); };
+    let A = on(1), B = on(-1);
+    if (!A || !B) continue;
+    if (dot2(F.v, A.n) < -0.05 && dot2(F.v, B.n) > 0.05) { seg(5, flatLine('#0E0A06', 0.5, 0.24), a, b); seg(5, flatLine('#0E0A06', 0.16, 0.4), a, b); continue; }   // a valley: both faces run down to it
+    if (dot2(a, A.n) < dot2(b, A.n)) { F = frameOn(b, a); [A, B] = [B, A]; }                                        // laid from the low end up
+    const hw = Math.min(0.62, (skin === 'metal' ? 0.32 : 0.44) * big), far = dot2(F.v, [SUN_X, SUN_Y]) > 0 ? -1 : 1, m = skin === 'metal' ? 1 : Math.max(1, Math.round(F.L / ((skin === 'tile' ? 1.1 : 0.62) * big))), e = F.L / m;
+    seg(5, flatLine('#0E0A06', 0.24, 0.26), F.at(0, far * (hw + 0.06)), F.at(F.L, far * (hw + 0.06)));
+    for (let i = 0; i < m; i++) {
+      const dt = 0.08 + Math.round((rng() - 0.5) * 4) * 0.04;
+      K.fill(6, slab(F, i * e, (i + 1) * e + 0.03, 0, hw), roofLight(base, A.n, dt)); K.fill(6, slab(F, i * e, (i + 1) * e + 0.03, -hw, 0), roofLight(base, B.n, dt));
+      if (i) seg(7, flatLine('#0E0A06', 0.06, 0.3), F.at(i * e, -hw), F.at(i * e, hw));
+    }
+    seg(8, flatLine('#FFFAF0', skin === 'tile' ? 0.18 : 0.08, 0.34), F.at(0, -far * hw * 0.3), F.at(F.L, -far * hw * 0.3));
+  }
+  /* the gutter: a pale metal edge, bright toward the sun */
+  const G = new Laid();
+  G.add(0, flatLine('#1B1712', 0.72, 0.2), ptsD(R.walls) + 'Z');
+  bandPieces(R.walls, 0.16, true, () => 1e6).forEach((q) => {
+    const out = inPoly([q.c[0] + q.v[0] * 0.4, q.c[1] + q.v[1] * 0.4], R.walls) ? [-q.v[0], -q.v[1]] : q.v;
+    G.add(1, 'fill="#29251F" stroke="#29251F" stroke-width="0.12"', 'M' + q.poly.map((p) => `${n(p[0])},${n(p[1])}`).join('L') + 'Z');
+    G.fill(2, q.poly, roofLight('#C9C4B8', out, 0.05)); G.rim(3, q.poly, 0.07, 1.1);
+  });
+  const s = `<defs>${defs}</defs>${faces}<g clip-path="url(#${id}c)">${stains(bbOf(R.walls), area, big, rng)}</g>${K.out()}${G.out()}`;
+  skinCache.set(key, s);
+  if (skinCache.size > 40) skinCache.delete(skinCache.keys().next().value);
+  return s;
+}
+/* a flat roof: a membrane with seams and stains behind a parapet that throws its shadow on it */
+function flatSkin(pts, inset2, base) {
+  const key = 'flat|' + base + pts.map((p) => n(p[0]) + ',' + n(p[1])).join(' '), had = skinCache.get(key);
+  if (had) return had;
+  const id = 'rf' + (++skinId), rng = rngFor(key), K = new Laid(), area = Math.abs(signedArea(pts)), big = Math.max(1, Math.sqrt(area / 3600)), di = ptsD(inset2) + 'Z', bb = bbOf(pts), k = 0.95;
+  let far = 0, m = [0, -1];
+  pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length], L = dist(p, q); if (L > far) { far = L; m = [-(q[1] - p[1]) / L, (q[0] - p[0]) / L]; } });
+  for (const [t, a, b] of hatch(inset2, m, 9 * Math.min(2, big))) { const f = (x, e) => [m[0] * (t + e) - m[1] * x, m[1] * (t + e) + m[0] * x]; for (const [e, c, w, op] of [[0, '#14110D', 0.22, 0.12], [0.1, '#FFFFFF', 0.07, 0.3]]) { const p = f(a, e), q = f(b, e); K.add(0, flatLine(c, w, op), `M${n(p[0])},${n(p[1])}L${n(q[0])},${n(q[1])}`); } }
+  const G = new Laid();
+  bandPieces(pts, 0.92, true, () => 9 * big).forEach((q) => { const P = q.poly; G.fill(0, P, roofLight(base, [0, 0], 0.16 + Math.round((rng() - 0.5) * 4) * 0.02)); G.rim(1, P, 0.09, 1.1); });
+  const s = `<defs><clipPath id="${id}c"><path d="${di}"/></clipPath><clipPath id="${id}o"><path d="${ptsD(pts)}Z"/></clipPath></defs><path d="${di}" fill="${base}" stroke="${base}" stroke-width="0.3"/><g clip-path="url(#${id}c)">${stains(bb, area, big * 1.2, rng)}${K.out()}` +
+    (SUN_MODE ? '' : `<path d="M${n(bb[0] - 9)},${n(bb[1] - 9)}H${n(bb[2] + 9)}V${n(bb[3] + 9)}H${n(bb[0] - 9)}Z${ptsD(inset2.map((p) => [p[0] - SUN_X * k, p[1] - SUN_Y * k]))}Z" fill="#0A0E12" fill-opacity="0.3" fill-rule="evenodd"/>`) +
+    `</g><g clip-path="url(#${id}o)">${G.out()}</g>`;
+  if (!SUN_MODE) skinCache.set(key, s);
+  return s;
+}
+/* the roof of a building */
 function roofMarkup(it, o) {
   const pts = it.pts, kind = ROOF_KINDS[it.roof] ? it.roof : 'hip', base = o.render ? (ROOF_COLORS[it.rcol] || ROOF_COLORS.tan)[1] : (o.color ? '#EFEEE9' : '#fff');
-  const line = o.render ? shade(base, -0.55) : INK, at = `translate(${n(pts[0][0])} ${n(pts[0][1])})`;
+  const line = o.render ? shade(base, -0.45) : INK, at = `translate(${n(pts[0][0])} ${n(pts[0][1])})`, rel = (p) => [p[0] - pts[0][0], p[1] - pts[0][1]];
   if (kind === 'flat') {
     const A = signedArea(pts) < 0 ? -1 : 1, k = pts.length;
     const inset = pts.map((p, i) => {
@@ -144,28 +257,17 @@ function roofMarkup(it, o) {
       return q < 0.2 ? p : [p[0] + (n1[0] + n2[0]) / q * 0.9, p[1] + (n1[1] + n2[1]) / q * 0.9];
     });
     const d = ptsD(pts) + 'Z', di = ptsD(inset) + 'Z';
-    return `<path d="${d}" fill="${o.render ? shade(base, 0.18) : base}"/>` + (o.render ? `<path d="${di}" fill="${shade(base, 0.02)}"/><path d="${di}" fill="url(#ld-asphalt)"/>` : '') + `<path d="${di}" fill="none" stroke="${line}" stroke-width="${o.render ? 0.12 : 0.1}"/>`;
+    if (o.render && !o.icon) return `<g transform="${at}">${flatSkin(pts.map(rel), inset.map(rel), base)}</g>`;
+    return `<path d="${d}" fill="${o.render ? shade(base, 0.18) : base}"/>${o.render ? `<path d="${di}" fill="${shade(base, 0.02)}"/>` : ''}<path d="${di}" fill="none" stroke="${line}" stroke-width="${o.render ? 0.12 : 0.1}"/>`;
   }
-  const R = roofOf(pts, kind);
-  if (!R) return `<path d="${ptsD(pts)}Z" fill="${o.render ? 'url(#ld-roof)' : base}"/>`;
-  let s = '', defs = '';
-  if (o.render) {
-    const groups = new Map();
-    for (const f of R.faces) {
-      const k = 0.3 * f.n[0] - 0.13 * f.n[1] + 0.03, d = ptsD(f.pts) + 'Z', c = shade(base, k);
-      s += `<path d="${d}" fill="${c}" stroke="${c}" stroke-width="0.05"/>`;
-      const ang = ((Math.round(Math.atan2(f.n[0], -f.n[1]) * 180 / Math.PI) % 180) + 180) % 180;
-      groups.set(ang, (groups.get(ang) || '') + d);
-    }
-    for (const [ang, d] of groups) {
-      if (ang) defs += `<pattern id="rs-${ang}" href="#ld-shingle2" patternTransform="rotate(${ang})"/>`;
-      s += `<path d="${d}" fill="url(#${ang ? 'rs-' + ang : 'ld-shingle2'})"/>`;
-    }
-  } else s += `<path d="${ptsD(R.walls)}Z" fill="${base}"/>`;
+  const R = roofOf(pts, kind) || (o.render ? { faces: [{ n: [0, -1], pts: pts.map(rel) }], lines: [], walls: pts.map(rel) } : null);
+  if (!R) return `<path d="${ptsD(pts)}Z" fill="${base}"/>`;
+  if (o.render && !o.icon) return `<g transform="${at}">${roofSkin(R, it.rcol, base)}</g>`;
+  let s = o.render ? R.faces.map((f) => { const c = roofLight(base, f.n); return `<path d="${ptsD(f.pts)}Z" fill="${c}" stroke="${c}" stroke-width="0.05"/>`; }).join('') : `<path d="${ptsD(R.walls)}Z" fill="${base}"/>`;
   const seen = new Set();
   let ld = '';
   for (const [a, b] of R.lines) { const k = [n(a[0]) + ',' + n(a[1]), n(b[0]) + ',' + n(b[1])].sort().join('|'); if (seen.has(k)) continue; seen.add(k); ld += `M${n(a[0])},${n(a[1])}L${n(b[0])},${n(b[1])}`; }
-  return `<g transform="${at}">${defs ? `<defs>${defs}</defs>` : ''}${s}<path d="${ld}" stroke="${line}" stroke-width="${o.render ? 0.14 : 0.1}" stroke-linecap="round" fill="none"/></g>`;
+  return `<g transform="${at}">${s}<path d="${ld}" stroke="${line}" stroke-width="${o.render ? 0.14 : 0.1}" stroke-linecap="round" fill="none"/></g>`;
 }
 /* doors: an opening in the wall with a step in front, so the plan shows where the walks must go */
 const doorAt = (it, dr) => {
@@ -173,22 +275,42 @@ const doorAt = (it, dr) => {
   const s = clamp(dr.t * L, Math.min(L / 2, w / 2 + 0.3), Math.max(L / 2, L - w / 2 - 0.3)), A = signedArea(P) < 0 ? -1 : 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
   return { x: a[0] + ux * s, y: a[1] + uy * s, w, ang: Math.atan2(uy, ux) * 180 / Math.PI + (A < 0 ? 180 : 0), out: [uy * A, -ux * A], L };
 };
+/* a door as it looks from above, outside at -y: a stoop with a mat, a glass slider, garage door panels */
+function doorLook(k, w, ang) {
+  const K = new Laid(turned([SUN_X, SUN_Y], -ang)), R = (x0, x1, y0, y1) => wound([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]), h = w / 2;
+  if (k === 'garage') {
+    const m = Math.max(2, Math.round(w / 2));
+    K.fill(0, R(-h, h, -0.34, 0.3), '#4A443B'); for (let i = 0; i < m; i++) { const q = R(-h + 0.06 + i * (w - 0.12) / m, -h + 0.06 + (i + 1) * (w - 0.12) / m - 0.05, -0.28, 0.24); K.fill(1, q, '#ECE8DF'); K.rim(2, q, 0.06); }
+  } else if (k === 'slide') {
+    K.fill(0, R(-h, h, -0.32, 0.28), '#E8E4DB'); K.rim(1, R(-h, h, -0.32, 0.28), 0.06);
+    for (const e of [-1, 1]) { const q = R(e < 0 ? -h + 0.15 : 0.05, e < 0 ? -0.05 : h - 0.15, e < 0 ? -0.2 : -0.02, e < 0 ? 0 : 0.18); K.fill(2, q, '#7FA6BC'); K.line(3, [[q[0][0] + 0.2, (q[0][1] + q[2][1]) / 2], [q[1][0] - w * 0.2, (q[0][1] + q[2][1]) / 2]], '#DDEDF4', 0.05, 0.8); }
+  } else if (k === 'side') {   // a plain side door without a stoop
+    K.fill(5, R(-h, h, -0.3, 0.26), '#ECE8DF'); K.rim(6, R(-h, h, -0.3, 0.26), 0.06); K.line(7, [[-h + 0.2, -0.04], [h - 0.2, -0.04]], '#5A3B28', 0.13);
+  } else {
+    const q = R(-h - 0.5, h + 0.5, -2.5, -0.26), mat = R(-h + 0.35, h - 0.35, -1.75, -0.6);
+    softShade(K, q, 0.24);
+    K.fill(1, q, '#CDC7BA'); K.rim(2, q, 0.09, 1.1); K.fill(3, mat, '#75604A'); K.rim(4, mat, 0.05); K.fill(4, inset(mat, 0.14), '#89725A');
+    K.fill(5, R(-h, h, -0.3, 0.26), '#ECE8DF'); K.rim(6, R(-h, h, -0.3, 0.26), 0.06); K.line(7, [[-h + 0.2, -0.04], [h - 0.2, -0.04]], '#5A3B28', 0.13);
+  }
+  return K.out();
+}
 function doorsMarkup(it, o) {
-  const ink = '#222', paper = o.render ? '#EDEAE3' : '#fff';
+  const ink = '#222', paper = '#fff';
   return (it.doors || []).map((dr) => {
     if (!DOOR_KINDS[dr.k] || !(dr.e < it.pts.length)) return '';
     const p = doorAt(it, dr), w = p.w;   // drawn with the outside of the wall at -y
+    if (o.render) return `<g transform="translate(${n(p.x)} ${n(p.y)}) rotate(${n(p.ang)})">${doorLook(dr.k, w, p.ang)}</g>`;
     let s = `<rect x="${n(-w / 2)}" y="-0.3" width="${n(w)}" height="0.6" fill="${paper}"/>`;
     if (dr.k === 'garage') s += `<path d="M${n(-w / 2)},0H${n(w / 2)}" stroke="${ink}" stroke-width="0.12" stroke-dasharray="0.8 0.5"/>`;
-    else if (dr.k === 'slide') s += `<path d="M${n(-w / 2)},-0.15H${n(w / 2)}M${n(-w / 2)},0.15H${n(w / 2)}" stroke="${o.render ? '#5F8FB0' : ink}" stroke-width="0.09"/>`;
-    else s += `<rect x="${n(-w / 2 - 0.5)}" y="-2.5" width="${n(w + 1)}" height="2.2" rx="0.2" fill="${o.render ? '#D9D3C6' : paper}" stroke="${ink}" stroke-width="0.1"/>`;
+    else if (dr.k === 'slide') s += `<path d="M${n(-w / 2)},-0.15H${n(w / 2)}M${n(-w / 2)},0.15H${n(w / 2)}" stroke="${ink}" stroke-width="0.09"/>`;
+    else s += `<rect x="${n(-w / 2 - 0.5)}" y="-2.5" width="${n(w + 1)}" height="2.2" rx="0.2" fill="${paper}" stroke="${ink}" stroke-width="0.1"/>`;
     return `<g transform="translate(${n(p.x)} ${n(p.y)}) rotate(${n(p.ang)})">${s}</g>`;
   }).join('');
 }
 function buildingMarkup(it, o) {
   const round = it.smooth ? Object.assign({}, it, { pts: shapePoly(it.pts, true) }) : it, d = ptsD(round.pts) + 'Z';
   return (o.render && !o.icon ? castShadow(d, 1.8, 1, 0.34) : '') + roofMarkup(round, o) +
-    `<path d="${d}" fill="none" stroke="${o.render ? '#2B2824' : INK}" stroke-width="${n(o.render ? Math.max(0.28, o.u * 1.6) : Math.max(0.3, o.u * 2.6))}" stroke-linejoin="miter"/>` + (o.icon || it.smooth ? '' : doorsMarkup(it, o));
+    (o.render ? `<path d="${d}" fill="none" stroke="#2B2824" stroke-opacity="${o.icon ? 0.9 : 0.55}" stroke-width="${n(o.icon ? o.u * 1.4 : Math.max(0.05, o.u * 0.7))}"/>` : `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${n(Math.max(0.3, o.u * 2.6))}" stroke-linejoin="miter"/>`) + (o.icon || it.smooth ? '' : doorsMarkup(it, o));
 }
 RDRAW.building = DDRAW.building = (it, o) => buildingMarkup(it, o);
 

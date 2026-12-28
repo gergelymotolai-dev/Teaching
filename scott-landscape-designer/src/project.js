@@ -147,7 +147,7 @@ function roadMarkup(o) {
   }
   let s = '';
   if (o.render) {
-    s += `<path d="${road}" fill="#B6B7B2"/><path d="${road}" fill="url(#ld-asphalt)"/><path d="${curb}" fill="none" stroke="#D9D6CE" stroke-width="0.5"/><path d="${curb}" transform="translate(0 0.3)" fill="none" stroke="#3A3A38" stroke-opacity="0.3" stroke-width="0.12"/>`;
+    s += streetLook(road, curb, st.cul ? [Math.min(u1, back(st.cul.x, st.cul.y)[0] - st.cul.r), off, Math.max(u2, back(st.cul.x, st.cul.y)[0] + st.cul.r), far] : two ? [u1 - 4 - (two === 'l' ? off + ROAD : 0), -depth - 4, u2 + 4 + (two === 'r' ? off + ROAD : 0), far] : [u1 - 4, off, u2 + 4, far]);
     if (walk) s += `<path d="${walk}" fill="url(#ld-concrete)"/>${unrepeat('concrete', walk, wbb, o, 'pubwalk')}<path d="${walk}" fill="none" stroke="#77736A" stroke-width="0.1"/>`;
   } else {
     s += `<path d="${road}" fill="#E6E7E2"/><path d="${curb}" fill="none" stroke="${INK}" stroke-width="0.17"/>`;

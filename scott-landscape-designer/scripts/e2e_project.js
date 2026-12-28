@@ -181,7 +181,7 @@ async function handPart(b) {
   ok(h && h.pts.length === 6 && h.label === 'HOUSE' && await p.locator(`#gDesign [data-id="${h.id}"] path[fill^="url(#"]`).count() > 0, 'a house of any outline gets a real roof');
   ok(await p.locator('[data-bf="roof"]').count() === 1 && await p.locator('[data-bs]').count() === 0, 'its roof can be changed under Properties');
   await p.click('[data-dooradd="door"]'); s = await p.st(); const e0 = s.items.find((i) => i.type === 'building').doors[0];
-  const mid0 = await p.evaluate((id) => document.querySelectorAll(`#gDesign [data-id="${id}"] g[transform*="rotate"] rect`).length, h.id);
+  const mid0 = await p.evaluate((id) => document.querySelectorAll(`#gDesign [data-id="${id}"] g[transform*="rotate"] path`).length, h.id);
   ok(mid0 > 0, 'and doors');
   await p.keyboard.press('Escape');
   /* cancelling half way leaves a usable design */

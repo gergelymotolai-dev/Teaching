@@ -914,7 +914,76 @@ const MADE = {
     for (let j = 0; j < rows; j++) for (const layer of [0, 1]) { const y = -h / 2 + (j + 0.5) * D; let x = -w / 2 + 0.3 + r() * 0.1; while (x < w / 2 - 0.42) { const hw = 0.15 + r() * 0.11; if (!(layer && r() < 0.16)) log(x + hw, y + (r() - 0.5) * 0.14, D - 0.1 - r() * 0.12, hw, 2.6 + layer * 0.42 + r() * 0.12); x += hw * 2 + 0.01; } }
     for (const e of [-1, 1]) { board(M, e * (w / 2 - 0.1), 0, h, 0.2, 3.7, q, '#8A6D50'); for (const f of [-1, 1]) M.box(e * (w / 2 - 0.1), f * (h / 2 - 0.12), 0.26, 0.26, 0.02, eased(3.78, 0.02), wood(M, '#7E6248')); }
   } },
+  /* ---- low-voltage lights (the ones that are aimed shine toward -y) and the irrigation boxes */
+  plight: { top: 1.7, draw(M, it) {   // a spun bronze hat on a stem, its light spilling out below
+    const R = Math.min(it.w, it.h) / 2, h = R * 0.8, hat = metal(M, '#7A5F44', 0.6, 0.5);
+    M.part(0, 0, 0, R, R, (u, v) => Math.hypot(u, v) - R, () => 0, (u, v) => { const q = Math.hypot(u, v) / R; lampLight(0.35); ck = 0.8 * step01(1, 0.72, q); return 0; }, 1);
+    M.disc(0, 0, h, (u, v, d) => 1.28 + 0.34 * Math.min(1, -d / h) - (d > -0.03 ? 0.04 : 0), (u, v, d) => { hat(u, v); return 0.007 * Math.cos(d / R * 34); });
+    M.disc(0, 0, h * 0.24, eased(1.66, 0.04), hat); M.disc(0, 0, h * 0.09, eased(1.72, 0.03), metal(M, '#A98A5E', 0.7, 0.4));
+  } },
+  spot: { top: 1.3, draw(M, it) { spotLamp(M, Math.min(it.w, it.h) / 2); } },
+  flood: { top: 1.2, draw(M, it) {   // a wide head with cooling fins behind and glass in front
+    const w = it.w, h = it.h, br = metal(M, '#54483C', 0.45, 0.5);
+    M.disc(0, h * 0.36, h * 0.12, eased(0.4, 0.05), br); M.bar(0, h * 0.36, 0, h * 0.1, h * 0.07, 0.5, br, 0.7);
+    M.box(0, h * 0.02, w * 0.9, h * 0.5, 0.07, eased(0.86, 0.05), br);
+    for (let i = 0; i < 9; i++) M.box((i - 4) * w * 0.098, h * 0.14, w * 0.03, h * 0.3, 0.01, eased(0.98, 0.012), br);
+    M.box(0, -h * 0.2, w * 0.94, h * 0.34, 0.06, eased(0.94, 0.04), br);
+    M.part(0, -h * 0.22, 0, w * 0.4, h * 0.12, sdBox(w * 0.4, h * 0.12, 0.03), () => 0.88, (u, v) => { lampLight(clamp(Math.abs(v) / (h * 0.12), 0, 1) * 0.6); return 0; }, -1);
+  } },
+  well: { top: 0.3, draw(M, it) {   // set flush with the ground: a composite collar, a bronze ring, glass under louvers
+    const R = Math.min(it.w, it.h) / 2, br = metal(M, '#6E5941', 0.55, 0.5);
+    M.disc(0, 0, R, eased(0.1, 0.04), cast(M, '#8F8B82', 0.8)); M.ring(0, 0, R * 0.64, R * 0.86, eased(0.16, 0.03), br);
+    M.part(0, 0, 0, R * 0.64, R * 0.64, (u, v) => Math.hypot(u, v) - R * 0.64, () => 0.06, (u, v) => { lampLight(clamp(Math.hypot(u, v) / (R * 0.64), 0, 1) * 0.8); return 0; }, -1);
+    for (let i = -1; i <= 1; i++) { const y = i * R * 0.31, x = Math.sqrt(R * R * 0.42 - y * y); M.box(0, y, x * 2, R * 0.07, 0.01, eased(0.14, 0.015), br); }
+    for (let i = 0; i < 3; i++) { const a = 0.5 + i * TAU / 3; M.disc(R * 0.75 * Math.cos(a), R * 0.75 * Math.sin(a), R * 0.055, level(0.17), paint(M, '#2F2720', 0.2)); }
+  } },
+  steplight: { top: 0.7, draw(M, it) {   // a hooded face plate with a lit slot
+    const w = it.w, h = it.h, br = metal(M, '#5C4C3C', 0.5, 0.6);
+    M.box(0, 0, w, h, 0.05, eased(0.42, 0.035), br);
+    M.part(0, h * 0.14, 0, w * 0.4, h * 0.2, sdBox(w * 0.4, h * 0.2, 0.03), () => 0.3, (u, v) => { lampLight(clamp((v + h * 0.2) / (h * 0.4), 0, 1) * 0.8); return 0; }, -1);
+    M.box(0, -h * 0.16, w * 0.88, h * 0.2, 0.04, eased(0.62, 0.05), br);
+    for (const e of [-1, 1]) M.disc(e * w * 0.44, h * 0.36, 0.022, level(0.44), paint(M, '#2A221B', 0.2));
+  } },
+  xfmr: { top: 1.2, draw(M, it) {   // a stainless box with a hinged lid, vents and a conduit
+    const w = it.w, h = it.h, st = metal(M, '#AEB4B6', 0.6), dk = paint(M, '#4A4F52', 0.1);
+    M.bar(-w * 0.2, h * 0.4, -w * 0.2, h * 0.5, 0.07, 0.4, paint(M, '#6D7275', 0.2)); M.bar(w * 0.2, h * 0.4, w * 0.2, h * 0.5, 0.05, 0.4, paint(M, '#34383A', 0.1));
+    M.box(0, 0, w, h * 0.9, 0.05, eased(0.95, 0.04), st); M.box(0, -h * 0.03, w - 0.1, h * 0.74, 0.04, eased(1.04, 0.03), metal(M, '#BCC2C4', 0.65));
+    for (let i = 0; i < 5; i++) M.box(-w * 0.24 + i * w * 0.075, -h * 0.26, w * 0.028, h * 0.16, 0.01, level(1.05), dk);
+    M.box(w * 0.34, 0, w * 0.06, h * 0.2, 0.02, eased(1.1, 0.02), dk); M.box(-w * 0.1, h * 0.12, w * 0.4, h * 0.2, 0.01, level(1.05), paint(M, '#D8DBD8', 0.1)); M.disc(w * 0.3, -h * 0.27, 0.035, level(1.06), () => { cr = 92; cg = 214; cb = 122; ce = 0.9; cs = 0; return 0; });
+  } },
+  valve: { top: 0.4, draw(M, it) {   // the lid of a valve box, level with the grass: ribbed green plastic
+    const w = it.w, h = it.h, g = paint(M, '#4C8259', 0.22), rib = (u, v, d) => { g(u, v); return d > -0.05 ? 0 : 0.012 * (step01(0.25, 0.4, Math.abs((u * 9 + 40) % 1 - 0.5)) + step01(0.25, 0.4, Math.abs((v * 9 + 40) % 1 - 0.5))); };
+    M.box(0, 0, w, h, 0.12, eased(0.1, 0.03), paint(M, '#3C6A48', 0.15)); M.box(0, 0, w - 0.16, h - 0.16, 0.08, eased(0.15, 0.025), rib);
+    M.box(0, 0, w * 0.5, h * 0.3, 0.03, eased(0.17, 0.015), g);
+    for (const e of [-1, 1]) { M.part(e * w * 0.35, 0, 0, 0.07, 0.035, sdBox(0.07, 0.035, 0.03), () => 0.05, () => { cr = 22; cg = 34; cb = 26; return 0; }, -1); M.disc(e * w * 0.38, h * 0.3 * e, 0.035, eased(0.18, 0.01), metal(M, '#9BA2A3', 0.5)); }
+  } },
+  timer: { top: 0.7, draw(M, it) {   // the controller with its door open: a screen, a dial and buttons
+    const w = it.w, h = it.h, b = paint(M, '#C3C7C6', 0.25, 0.6);
+    M.box(0, 0, w, h, 0.08, eased(0.5, 0.05), b); M.box(0, 0, w - 0.14, h - 0.14, 0.05, eased(0.54, 0.02), paint(M, '#8E9595', 0.2, 0.6));
+    M.box(-w * 0.17, -h * 0.19, w * 0.42, h * 0.27, 0.02, level(0.55), (u, v) => { const on = v > -h * 0.07 && v < h * 0.07 && Math.abs(u) < w * 0.15 && ((u / w * 17 + 40) % 1) > 0.34; cr = on ? 62 : 164; cg = on ? 74 : 178; cb = on ? 58 : 140; cs = 0.4; return 0; });
+    M.disc(w * 0.22, -h * 0.1, h * 0.17, eased(0.62, 0.03), paint(M, '#3D4447', 0.3)); M.box(w * 0.22, -h * 0.18, 0.025, h * 0.1, 0.01, level(0.64), paint(M, '#F0F2EF', 0));
+    for (let i = 0; i < 4; i++) M.box(-w * 0.3 + i * w * 0.13, h * 0.19, w * 0.085, h * 0.12, 0.02, eased(0.6, 0.02), paint(M, i ? '#E3E6E3' : '#7FB089', 0.2));
+  } },
+  backflow: { top: 1.6, draw(M, it) {   // a pressure vacuum breaker: copper pipe, a brass bell and two shut-offs, on a small pad
+    const w = it.w, h = it.h, cu = metal(M, '#B4764C', 0.6, 0.6), br = metal(M, '#C2A05A', 0.7, 0.6), L = w * 0.42;
+    M.box(0, 0, w, h, 0.04, eased(0.12, 0.03), cast(M, '#C1BCB0'));
+    M.bar(-L, 0, L, 0, h * 0.085, 1, cu); for (const e of [-1, 1]) { M.disc(e * L, 0, h * 0.14, eased(0.95, 0.04), cu); M.box(e * w * 0.24, 0, w * 0.1, h * 0.26, 0.02, eased(1.14, 0.04), br); M.box(e * w * 0.24, -h * 0.16, w * 0.06, h * 0.42, 0.03, eased(1.36, 0.03), paint(M, '#3B6FA0', 0.3)); }
+    M.disc(0, 0, h * 0.24, eased(1.3, 0.08), br); M.disc(0, 0, h * 0.17, eased(1.44, 0.06), br); M.disc(0, 0, h * 0.06, eased(1.5, 0.03), metal(M, '#8C6E35', 0.5));
+    for (const e of [-1, 1]) M.bar(e * w * 0.11, h * 0.05, e * w * 0.11, h * 0.24, h * 0.03, 1.1, br);
+  } },
 };
+/* warm lamplight, from the middle of a lens (q = 0) to its rim (q = 1) */
+function lampLight(q) { cr = 255; cg = 240 - 40 * q; cb = 200 - 92 * q; ce = 0.92; cs = 0.2; }
+/* a bullet lamp on a knuckle, tilted up toward what it lights */
+function spotLamp(M, R) {
+  const br = metal(M, '#5B4C3D', 0.5, 0.5), fr = metal(M, '#6E5D4B', 0.6, 0.5);
+  M.disc(0, R * 0.74, R * 0.18, eased(0.3, 0.05), br); M.bar(0, R * 0.74, 0, R * 0.4, R * 0.12, 0.42, br, 0.62);
+  M.bar(0, R * 0.3, 0, -R * 0.3, R * 0.42, 0.42, br, 0.72);
+  for (let i = 0; i < 4; i++) M.box(0, R * (0.52 - i * 0.13), R * (0.7 + i * 0.07), R * 0.055, 0.01, (u) => 0.88 + i * 0.05 - u * u / R * 0.5, fr);
+  M.part(0, -R * 0.42, 0, R * 0.5, R * 0.36, (u, v) => (Math.hypot(u / 0.5, v / 0.36) - R) * 0.36, (u, v, d) => 1.16 + Math.min(0.05, -d), fr);
+  M.part(0, -R * 0.5, 0, R * 0.41, R * 0.26, (u, v) => (Math.hypot(u / 0.41, v / 0.26) - R) * 0.26, () => 1.06, (u, v) => { lampLight(clamp(Math.hypot(u / 0.41, v / 0.26) / R, 0, 1)); return 0; }, -1);
+}
+for (const k of ['plight', 'spot', 'flood', 'well', 'steplight']) MADE[k].under = (it, o) => lightHint(it, o);   // the ring or beam it lights, pro.js
 
 /* ------------------------------------------------------------------ drawing and keeping them */
 const madeCache = new Map();   // key -> { id, x, y, w, h, href, fine, at }; the longest unused come first
@@ -1005,11 +1074,11 @@ function withMade(svg) {
   const own = [...madeCache.values()].filter((v) => ids.has(v.id)).map(madeImage).join('');
   return svg.replace('<defs>', () => '<defs>' + own);
 }
-for (const k of ['table_round', 'umbrella', 'firepit', 'trampoline', 'herbspiral', 'keyhole', 'threesis', 'container', 'puddler', 'rainbarrel', 'marker', 'birdbath', 'classroom']) MADE[k].round = true;
+for (const k of ['plight', 'well', 'table_round', 'umbrella', 'firepit', 'trampoline', 'herbspiral', 'keyhole', 'threesis', 'container', 'puddler', 'rainbarrel', 'marker', 'birdbath', 'classroom']) MADE[k].round = true;
 for (const k of Object.keys(MADE)) {
-  const D = MADE[k], line = DDRAW[k];
+  const D = MADE[k];
   RDRAW[k] = TX ? (it, o, rng) => (D.under ? D.under(it, o, rng) : '') + made(it, o) + (D.over ? D.over(it, o, rng) : '')
-    : (it, o, rng) => line(it, Object.assign({}, o, { render: false, color: true }), rng);
+    : (it, o, rng) => DDRAW[k](it, Object.assign({}, o, { render: false, color: true }), rng);
 }
 
 /* ------------------------------------------------------------------ laid along a line: fences, gates, walls, raised bed edges, lights
@@ -1128,6 +1197,24 @@ function castBand(line, w, high, op, closed) {
   let d = '';
   for (let i = 1; i < L.length; i++) { const p = L[i - 1], q = L[i]; d += 'M' + wound([p, q, [q[0] + dx, q[1] + dy], [p[0] + dx, p[1] + dy]]).map((e) => `${n(e[0])},${n(e[1])}`).join('L') + 'Z'; }
   return `<g filter="url(#ld-softw)" opacity="${op}"><rect x="${n(b[0] - m)}" y="${n(b[1] - m)}" width="${n(b[2] - b[0] + 2 * m)}" height="${n(b[3] - b[1] + 2 * m)}" fill="none"/><path d="${d}" fill="#0E1408" stroke="#0E1408" stroke-width="${n(w)}" stroke-linejoin="round"/></g>`;
+}
+
+/* the soft shadow of a small box on the ground, reaching k feet: three steps, so its far edge fades. q runs around the box in order */
+function softShade(K, q, k) {
+  if (SUN_MODE) return;
+  for (const t of [1.15, 0.85, 0.55]) { const d = [-K.sun[0] * k * t, -K.sun[1] * k * t]; K.fill(0, hullOf(q.concat(q.map((p) => [p[0] + d[0], p[1] + d[1]]))), '#0E1408', 0.13); }
+}
+function hullOf(P) {
+  const A = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = (L) => { const h = []; for (const p of L) { while (h.length > 1 && (h[h.length - 1][0] - h[h.length - 2][0]) * (p[1] - h[h.length - 2][1]) - (h[h.length - 1][1] - h[h.length - 2][1]) * (p[0] - h[h.length - 2][0]) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+  return half(A).concat(half(A.slice().reverse()));
+}
+/* posts, wires and stems of a trellis, over its leaves */
+function trellisFrame(posts, wires, stems, thin) {
+  const K = new Laid(), x = SUN_X, y = SUN_Y, d = 0.12;
+  for (const w of wires) { K.line(0, w.map((p) => [p[0] - x * d, p[1] - y * d]), '#10200A', 0.08, 0.3); K.line(1, w, '#8E9799', 0.055); K.line(2, w.map((p) => [p[0] + x * 0.012, p[1] + y * 0.012]), '#F2F5F4', 0.022, 0.9); }
+  for (const p of stems) { K.dot(0, p, '#3B2B1D', 0.32); K.dot(1, [p[0] + x * 0.03, p[1] + y * 0.03], '#6F5642', 0.22); K.dot(2, [p[0] + x * 0.06, p[1] + y * 0.06], '#957A60', 0.1); }
+  for (const p of posts) { K.dot(2, [p[0] - x * d, p[1] - y * d], '#10200A', thin ? 0.24 : 0.52, 0.32); layPost(K, 3, p, [1, 0], 'split', thin ? 0.42 : 0.9); }
+  return K.out();
 }
 
 /* ---- fences and gates */

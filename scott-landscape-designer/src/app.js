@@ -628,42 +628,50 @@ const SITE_UTIL = CORE.site.slice(UTIL_FROM, UTIL_TO).join('');
 const SITE_NOTES = CORE.site.slice(0, UTIL_FROM).concat(CORE.site.slice(UTIL_TO)).join('');
 /* hip roof on a rectangle: faces shaded as if lit from the south (page right) */
 function hipRoof(x1, y1, x2, y2, o) {
-  const w = x2 - x1, h = y2 - y1, base = o.render ? '#A89B8A' : (o.color ? '#EFEEE9' : '#fff');
-  const tone = (k) => (o.render ? shade(base, k) : base);
-  let R1, R2, faces;
-  if (w >= h) {
-    const r = h / 2; R1 = [x1 + r, y1 + r]; R2 = [x2 - r, y1 + r];
-    faces = [[[[x1, y1], [x2, y1], R2, R1], 0.16], [[[x1, y2], [x2, y2], R2, R1], -0.1], [[[x1, y1], R1, [x1, y2]], -0.3], [[[x2, y1], R2, [x2, y2]], 0.3]];
-  } else {
-    const r = w / 2; R1 = [x1 + r, y1 + r]; R2 = [x1 + r, y2 - r];
-    faces = [[[[x1, y1], [x1, y2], R2, R1], -0.3], [[[x2, y1], [x2, y2], R2, R1], 0.3], [[[x1, y1], [x2, y1], R1], 0.16], [[[x1, y2], [x2, y2], R2], -0.1]];
-  }
-  const line = o.render ? '#4E463C' : INK;
-  let s = faces.map(([pts, k]) => `<path d="${ptsD(pts)}Z" fill="${tone(k)}"/>`).join('');
-  if (o.render) s += `<rect x="${n(x1)}" y="${n(y1)}" width="${n(w)}" height="${n(h)}" fill="url(#ld-shingle2)"/>`;
-  s += `<path d="M${n(R1[0])},${n(R1[1])}L${n(R2[0])},${n(R2[1])}M${n(x1)},${n(y1)}L${n(R1[0])},${n(R1[1])}M${n(x2)},${n(y1)}L${n(R2[0])},${n(R2[1])}M${n(x1)},${n(y2)}L${n(w >= h ? R1[0] : R2[0])},${n(w >= h ? R1[1] : R2[1])}M${n(x2)},${n(y2)}L${n(R2[0])},${n(R2[1])}" stroke="${line}" stroke-width="0.14" fill="none"/>`;
-  return s;
+  const w = x2 - x1, h = y2 - y1;
+  if (o.render) return `<g transform="translate(${x1} ${y1})">${roofSkin(roofOf([[0, 0], [w, 0], [w, h], [0, h]], 'hip'), 'tan', ROOF_COLORS.tan[1])}</g>`;
+  const r = Math.min(w, h) / 2, R1 = [x1 + r, y1 + r], R2 = w >= h ? [x2 - r, y1 + r] : [x1 + r, y2 - r];
+  return `<rect x="${n(x1)}" y="${n(y1)}" width="${n(w)}" height="${n(h)}" fill="${o.color ? '#EFEEE9' : '#fff'}"/><path d="M${n(R1[0])},${n(R1[1])}L${n(R2[0])},${n(R2[1])}M${n(x1)},${n(y1)}L${n(R1[0])},${n(R1[1])}M${n(x2)},${n(y1)}L${n(w >= h ? R2[0] : R1[0])},${n(w >= h ? R2[1] : R1[1])}M${n(x1)},${n(y2)}L${n(w >= h ? R1[0] : R2[0])},${n(w >= h ? R1[1] : R2[1])}M${n(x2)},${n(y2)}L${n(R2[0])},${n(R2[1])}" stroke="${INK}" stroke-width="0.14" fill="none"/>`;
+}
+/* the Scott house in the Rendered style: the same plan as the line drawing, with shingles, a brick chimney and real equipment */
+function scottHouse() {
+  const K = new Laid(), R = (x0, y0, x1, y1) => wound([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]), o = { render: true }, rng = rngFor('scott'), sh = (q, k) => softShade(K, q, k);
+  let s = castShadow(`${ptsD(HOUSE)}Z${ptsD(GARAGE)}Z`, 1.8, 1, 0.34) + hipRoof(14, 53, 34, 80, o) +
+    `<g transform="translate(34 44)">${roofSkin({ faces: [{ n: [0, -1], pts: [[0, 0], [25, 0], [25, 3.1], [0, 3.1]] }], lines: [], walls: [[0, 0], [25, 0], [25, 3.1], [0, 3.1]] }, 'tan', ROOF_COLORS.tan[1])}</g>` + hipRoof(34, 47, 75, 74, o);   // the rear bay tucks in under the main roof
+  const ch = R(75.05, 57, 76.65, 63); sh(ch, 1.1); K.fill(1, ch, '#7E4334');                                             // chimney: a ring of bricks, a crown, two flues
+  for (const [x0, y0, x1, y1] of [[75.05, 57, 76.65, 57.36], [75.05, 62.64, 76.65, 63]]) for (let i = 0; i < 2; i++) K.fill(2, R(x0 + i * 0.8 + 0.02, y0 + 0.02, x0 + i * 0.8 + 0.78, y1 - 0.02), ['#A65D47', '#985240', '#B26B53'][Math.floor(rng() * 3)]);
+  for (const x of [75.05, 76.29]) for (let i = 0; i < 7; i++) K.fill(2, R(x + 0.02, 57.38 + i * 0.754, x + 0.34, 57.38 + i * 0.754 + 0.72), ['#A65D47', '#985240', '#B26B53'][Math.floor(rng() * 3)]);
+  const crown = R(75.41, 57.38, 76.29, 62.62); K.fill(3, crown, '#B8B1A4'); K.rim(4, crown, 0.08);
+  for (const y of [58.6, 61.4]) { const f = R(75.55, y - 0.55, 76.15, y + 0.55); K.fill(5, f, '#B4714F'); K.rim(6, f, 0.09); K.fill(6, inset(f, 0.12), '#2A211C'); }
+  const ac = R(76.4, 50.6, 78.8, 53), gas = R(70.3, 74.45, 71.7, 75.45), fan = [77.6, 51.8];                               // A/C unit and gas meter: things to screen with plants
+  sh(ac, 0.9); K.fill(1, ac, '#8E9492'); K.fill(2, inset(ac, 0.06), '#C9CDCA'); K.rim(3, ac, 0.1);
+  K.dot(4, fan, '#767D7B', 2); K.dot(5, fan, '#3A403F', 1.84);
+  for (let i = 0; i < 5; i++) { const a = i * Math.PI * 2 / 5, f = (r, t) => [fan[0] + r * Math.cos(a + t), fan[1] + r * Math.sin(a + t)]; K.fill(6, [f(0.15, 0), f(0.82, 0.12), f(0.86, 0.62), f(0.2, 0.9)], '#6B7371'); }
+  K.dot(7, fan, '#9AA19F', 0.42); K.dot(8, [fan[0] + 0.04, fan[1] - 0.04], '#C6CBC8', 0.2);
+  for (const r of [0.32, 0.5, 0.68, 0.86]) K.add(9, 'fill="none" stroke="#DDE1DE" stroke-width="0.035" stroke-opacity="0.85"', `M${fan[0] - r},${fan[1]}a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 ${-2 * r},0`);
+  sh(gas, 0.7); K.fill(1, gas, '#7F8583'); K.fill(2, inset(gas, 0.05), '#A9AFAC'); K.rim(3, gas, 0.08); K.line(4, [[70.5, 75.25], [71.5, 75.25]], '#C2A24B', 0.12); K.dot(5, [71, 74.85], '#E9ECE8', 0.42); K.line(6, [[71, 74.85], [71.12, 74.74]], '#3A3F3E', 0.05);
+  s += K.out();
+  const door = (k, x, y, w, a) => `<g transform="translate(${x} ${y}) rotate(${a})">${doorLook(k, w, a)}</g>`;
+  return s + door('door', 51.5, 74, 3, 180) + door('door', 53.5, 44, 3, 0) + door('slide', 68.5, 47, 7, 0) + door('garage', 24, 80, 16, 180) + door('side', 20.5, 53, 3, 0);
 }
 function cleanHouse(o) {
-  const ink = '#222', paper = o.render ? '#EDEAE3' : '#fff', lab = (x, y, t, fs, w) => `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="${w || 600}" font-size="${fs}" letter-spacing="0.05em" fill="${INK}" paint-order="stroke" stroke="${o.render ? '#E6E1D8' : '#fff'}" stroke-width="${n(fs * 0.3)}" stroke-linejoin="round">${t}</text>`;
-  let s = '';
-  if (o.render) s += castShadow(`${ptsD(HOUSE)}Z${ptsD(GARAGE)}Z`, 1.8, 1, 0.34);
-  s += hipRoof(14, 53, 34, 80, o);                                   // garage
-  s += hipRoof(34, 47, 75, 74, o);                                   // house, main block
-  s += `<path d="M34,44H59V47H34Z" fill="${o.render ? shade('#A89B8A', 0.16) : (o.color ? '#EFEEE9' : '#fff')}" stroke="${o.render ? '#4E463C' : INK}" stroke-width="0.14"/>`;  // rear bay
+  const ink = '#222', paper = '#fff', lab = (x, y, t, fs, w) => `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="${w || 600}" font-size="${fs}" letter-spacing="0.05em" fill="${INK}" paint-order="stroke" stroke="${o.render ? '#E6E1D8' : '#fff'}" stroke-width="${n(fs * 0.3)}" stroke-linejoin="round">${t}</text>`;
+  const names = lab(54.5, 57.2, 'SCOTT RESIDENCE', 1.6) + lab(24, 66.5, 'GARAGE', 1.5);
+  if (o.render) return scottHouse() + names;
+  let s = hipRoof(14, 53, 34, 80, o) + hipRoof(34, 47, 75, 74, o);   // garage; house, main block
+  s += `<path d="M34,44H59V47H34Z" fill="${o.color ? '#EFEEE9' : '#fff'}" stroke="${INK}" stroke-width="0.14"/>`;  // rear bay
   s += `<rect x="75" y="57" width="1.6" height="6" fill="${paper}" stroke="${ink}" stroke-width="0.15"/>`;   // chimney
-  s += `<path d="${ptsD(GARAGE)}Z" fill="none" stroke="${o.render ? '#2B2824' : ink}" stroke-width="${o.render ? 0.26 : 0.34}"/><path d="${ptsD(HOUSE)}Z" fill="none" stroke="${o.render ? '#2B2824' : ink}" stroke-width="${o.render ? 0.3 : 0.4}" stroke-linejoin="miter"/>`;
+  s += `<path d="${ptsD(GARAGE)}Z" fill="none" stroke="${ink}" stroke-width="0.34"/><path d="${ptsD(HOUSE)}Z" fill="none" stroke="${ink}" stroke-width="0.4" stroke-linejoin="miter"/>`;
   // doors: openings in the wall with a stoop, so students can see where walks must go
   const gap = (x1, y1, x2, y2) => `<rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}" fill="${paper}"/>`;
-  s += gap(50, 73.7, 53, 74.3) + `<rect x="49.5" y="74.3" width="4" height="2.2" rx="0.2" fill="${o.render ? '#D9D3C6' : paper}" stroke="${ink}" stroke-width="0.1"/>`;
-  s += gap(52, 43.7, 55, 44.3) + `<rect x="51.5" y="41.5" width="4" height="2.2" rx="0.2" fill="${o.render ? '#D9D3C6' : paper}" stroke="${ink}" stroke-width="0.1"/>`;
-  s += gap(65, 46.7, 72, 47.3) + `<path d="M65,46.85H72M65,47.15H72" stroke="${o.render ? '#5F8FB0' : ink}" stroke-width="0.09"/>`;
+  s += gap(50, 73.7, 53, 74.3) + `<rect x="49.5" y="74.3" width="4" height="2.2" rx="0.2" fill="${paper}" stroke="${ink}" stroke-width="0.1"/>`;
+  s += gap(52, 43.7, 55, 44.3) + `<rect x="51.5" y="41.5" width="4" height="2.2" rx="0.2" fill="${paper}" stroke="${ink}" stroke-width="0.1"/>`;
+  s += gap(65, 46.7, 72, 47.3) + `<path d="M65,46.85H72M65,47.15H72" stroke="${ink}" stroke-width="0.09"/>`;
   s += gap(19, 52.7, 22, 53.3) + gap(16, 79.7, 32, 80.3) + `<path d="M16,80H32" stroke="${ink}" stroke-width="0.12" stroke-dasharray="0.8 0.5"/>`;
   // A/C and gas meter: things to screen with plants
   s += `<rect x="76.4" y="50.6" width="2.4" height="2.4" fill="#fff" stroke="${ink}" stroke-width="0.12"/><path d="M76.4,50.6L78.8,53M78.8,50.6L76.4,53" stroke="${ink}" stroke-width="0.07"/>`;
   s += `<rect x="70.3" y="74.45" width="1.4" height="1" fill="#fff" stroke="${ink}" stroke-width="0.12"/>`;
-  s += lab(54.5, 57.2, 'SCOTT RESIDENCE', 1.6) + lab(24, 66.5, 'GARAGE', 1.5);
-  return s;
+  return s + names;
 }
 /* small notes on the clean house; they live on the Notes & labels layer */
 function houseNotes() {
@@ -710,7 +718,7 @@ function imageMarkup() {
 }
 function baseMarkup(o) {
   if (!isScott()) return customBase(o);
-  const paved = o.render ? `<rect x="-5" y="112" width="92" height="9" fill="#B6B7B2"/><rect x="-5" y="112" width="92" height="9" fill="url(#ld-asphalt)"/><path d="M-5,112H87" stroke="#D9D6CE" stroke-width="0.5"/><path d="M-5,112.3H87" stroke="#3A3A38" stroke-opacity="0.35" stroke-width="0.12"/>` +
+  const paved = o.render ? streetLook('M-5,112H87V121H-5Z', 'M-5,112H87', [-5, 112, 87, 121]) +
     `<rect x="0" y="107" width="82" height="3.5" fill="url(#ld-concrete)" stroke="#77736A" stroke-width="0.1"/>${unrepeat('concrete', 'M0,107H82V110.5H0Z', [0, 107, 82, 110.5], o, 'walk')}<path d="${ptsD(DRIVE_POLY)}Z" fill="url(#ld-concrete)" stroke="#77736A" stroke-width="0.12"/>${unrepeat('concrete', ptsD(DRIVE_POLY) + 'Z', bbOf(DRIVE_POLY), o, 'drive')}` +
     `<text x="41" y="117.3" text-anchor="middle" font-family="${FONT}" font-weight="600" font-size="2" letter-spacing="0.3em" fill="#2A2A28">${esc((CORE.base.find((e) => /letter-spacing="0.3em"/.test(e)) || '').replace(/<[^>]+>/g, '') || 'STREET')}</text>` : '';
   return `<g transform="${CORE_T}">${BASE_LOT}${view.floor ? BASE_FLOOR : ''}</g>` + paved + (view.floor ? '' : cleanHouse(o));

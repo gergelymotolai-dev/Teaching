@@ -85,27 +85,24 @@ const LIGHT_T = {
 };
 const XFMR_SIZES = [150, 300, 600, 900];
 const beamD = (L, wd) => `M0,0L${n(-wd / 2)},${n(-L * 0.86)}Q0,${n(-L * 1.08)} ${n(wd / 2)},${n(-L * 0.86)}Z`;
+/* the ring or beam a fixture lights, dashed */
+function lightHint(it, o) {
+  const t = LIGHT_T[it.type], u = o.u, c = o.render ? '#FFE9A8' : '#8A6A12';
+  if (o.icon || o.night) return '';
+  if (t.L) return `<path d="${beamD(t.L, t.wd)}" fill="#F4C95A" fill-opacity="${o.render ? 0.07 : 0.1}" stroke="${c}" stroke-opacity="0.7" stroke-width="${n(u * 0.6)}" stroke-dasharray="${n(u * 4)} ${n(u * 3)}" pointer-events="none"/>`;
+  return t.r ? `<circle r="${n(t.r)}" fill="none" stroke="${c}" stroke-opacity="0.55" stroke-width="${n(u * 0.6)}" stroke-dasharray="${n(u * 4)} ${n(u * 3)}" pointer-events="none"/>` : '';
+}
+/* the drafting symbols; the rendered fixtures are models in objects.js */
 function lightDraw(it, o) {
-  const t = LIGHT_T[it.type], w = it.w, h = it.h, u = o.u, R = Math.min(w, h) / 2;
-  const hint = o.icon || o.night ? '' : t.L ? `<path d="${beamD(t.L, t.wd)}" fill="#F4C95A" fill-opacity="${o.render ? 0.07 : 0.1}" stroke="${o.render ? '#FFE9A8' : '#8A6A12'}" stroke-opacity="0.7" stroke-width="${n(u * 0.6)}" stroke-dasharray="${n(u * 4)} ${n(u * 3)}" pointer-events="none"/>`
-    : t.r ? `<circle r="${n(t.r)}" fill="none" stroke="${o.render ? '#FFE9A8' : '#8A6A12'}" stroke-opacity="0.55" stroke-width="${n(u * 0.6)}" stroke-dasharray="${n(u * 4)} ${n(u * 3)}" pointer-events="none"/>` : '';
-  if (!o.render) {
-    const f = o.color ? '#FFE08A' : '#fff', S = `stroke="${INK}" stroke-width="${n(u)}"`;
-    if (it.type === 'xfmr') return `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" fill="${o.color ? '#D9DDE0' : '#fff'}" ${S}/>${GTEXT(o, 'T', Math.min(w, h) * 0.7)}`;
-    if (t.L) return hint + `<path d="M0,${n(-R)}L${n(R)},${n(R)}H${n(-R)}Z" fill="${f}" ${S}/><circle r="${n(R * 0.3)}" cy="${n(R * 0.3)}" fill="${INK}"/>`;
-    if (it.type === 'steplight') return hint + `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" fill="${f}" ${S}/><path d="M${n(-w / 2)},0H${n(w / 2)}" ${S}/>`;
-    return hint + `<circle r="${n(R)}" fill="${f}" ${S}/><path d="M${n(-R * 0.7)},${n(-R * 0.7)}L${n(R * 0.7)},${n(R * 0.7)}M${n(R * 0.7)},${n(-R * 0.7)}L${n(-R * 0.7)},${n(R * 0.7)}" ${S}/>${it.type === 'well' ? `<circle r="${n(R * 0.45)}" fill="none" ${S}/>` : ''}`;
-  }
-  const sh = o.icon ? '' : `<ellipse cx="${n(-0.14)}" cy="${n(0.14)}" rx="${n(w / 2)}" ry="${n(h / 2)}" fill="#06120A" fill-opacity="0.35"/>`, B = '#2E2A26', lens = o.night ? '#FFF3C4' : '#F4D58A';
-  if (it.type === 'xfmr') return sh + `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" rx="0.12" fill="#8E969B" stroke="#4A5055" stroke-width="${n(u)}"/><rect x="${n(-w / 2 + 0.15)}" y="${n(-h / 2 + 0.15)}" width="${n(w - 0.3)}" height="${n(h * 0.3)}" fill="#C7CDD1"/><circle cx="${n(w * 0.28)}" cy="${n(h * 0.2)}" r="${n(h * 0.1)}" fill="#3DBB61"/>`;
-  if (t.L) return hint + sh + `<path d="M${n(-R * 0.55)},${n(R)}H${n(R * 0.55)}L${n(R * 0.8)},${n(-R * 0.5)}H${n(-R * 0.8)}Z" fill="${B}" stroke="#14110E" stroke-width="${n(u * 0.6)}"/><ellipse cy="${n(-R * 0.55)}" rx="${n(R * 0.8)}" ry="${n(R * 0.36)}" fill="${lens}" stroke="#14110E" stroke-width="${n(u * 0.6)}"/>`;
-  if (it.type === 'steplight') return sh + `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" rx="0.1" fill="${B}"/><rect x="${n(-w / 2 + 0.12)}" y="${n(-h * 0.05)}" width="${n(w - 0.24)}" height="${n(h * 0.34)}" fill="${lens}"/>`;
-  if (it.type === 'well') return hint + `<circle r="${n(R)}" fill="#6E6A62" stroke="#2E2A26" stroke-width="${n(u * 0.8)}"/><circle r="${n(R * 0.66)}" fill="${lens}"/><circle r="${n(R * 0.66)}" fill="url(#ld-sheen)"/>`;
-  return hint + sh + `<circle r="${n(R)}" fill="${B}" stroke="#14110E" stroke-width="${n(u * 0.6)}"/><circle r="${n(R * 0.56)}" fill="${lens}"/><circle cx="${n(R * 0.16)}" cy="${n(-R * 0.16)}" r="${n(R * 0.2)}" fill="#fff" fill-opacity="0.8"/>`;
+  const t = LIGHT_T[it.type], w = it.w, h = it.h, u = o.u, R = Math.min(w, h) / 2, hint = lightHint(it, o), f = o.color ? '#FFE08A' : '#fff', S = `stroke="${INK}" stroke-width="${n(u)}"`;
+  if (it.type === 'xfmr') return `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" fill="${o.color ? '#D9DDE0' : '#fff'}" ${S}/>${GTEXT(o, 'T', Math.min(w, h) * 0.7)}`;
+  if (t.L) return hint + `<path d="M0,${n(-R)}L${n(R)},${n(R)}H${n(-R)}Z" fill="${f}" ${S}/><circle r="${n(R * 0.3)}" cy="${n(R * 0.3)}" fill="${INK}"/>`;
+  if (it.type === 'steplight') return hint + `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" fill="${f}" ${S}/><path d="M${n(-w / 2)},0H${n(w / 2)}" ${S}/>`;
+  return hint + `<circle r="${n(R)}" fill="${f}" ${S}/><path d="M${n(-R * 0.7)},${n(-R * 0.7)}L${n(R * 0.7)},${n(R * 0.7)}M${n(R * 0.7)},${n(-R * 0.7)}L${n(-R * 0.7)},${n(R * 0.7)}" ${S}/>${it.type === 'well' ? `<circle r="${n(R * 0.45)}" fill="none" ${S}/>` : ''}`;
 }
 for (const [k, v] of Object.entries(LIGHT_T)) {
   T[k] = Object.assign({ id: k, kind: 'box', furn: true, sys: 'light', band: 6.5, stay: k !== 'xfmr' }, v, { d: Object.assign({}, v.d) });
-  RDRAW[k] = DDRAW[k] = lightDraw;
+  DDRAW[k] = lightDraw;
   ICON[k] = { w: v.d.w, h: v.d.h, vb: [-1.1, -1.1, 2.2, 2.2] };
 }
 T.wire = { id: 'wire', name: 'Low-voltage cable', kind: 'line', d: {}, band: 0.9, sys: 'light' };
@@ -175,14 +172,13 @@ const IRR_T = {
   timer: { name: 'Irrigation controller', d: { w: 1.2, h: 1 }, tip: 'The timer. Mount it in the garage or on an outside wall near power.' },
   backflow: { name: 'Backflow preventer', d: { w: 1.6, h: 0.9 }, tip: 'Required where the system joins the house water, so irrigation water cannot flow back into drinking water.' },
 };
-function irrBoxDraw(it, o) {
-  const w = it.w, h = it.h, u = o.u, k = it.type, c = { valve: '#2F7A45', timer: '#6E7377', backflow: '#B0782F' }[k];
-  const body = `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" rx="${n(Math.min(w, h) * 0.14)}" fill="${o.color ? c : '#fff'}" stroke="${o.render ? tone(c, 0, -0.2) : INK}" stroke-width="${n(u)}"/>`;
-  return (o.render && !o.icon ? `<rect x="${n(-w / 2 - 0.12)}" y="${n(-h / 2 + 0.12)}" width="${n(w)}" height="${n(h)}" rx="0.15" fill="#06120A" fill-opacity="0.3"/>` : '') + body + GTEXT(o, { valve: 'V', timer: 'C', backflow: 'BF' }[k], Math.min(w, h) * 0.62, o.color ? '#fff' : INK);
+function irrBoxDraw(it, o) {   // the drafting symbol; the rendered boxes are models in objects.js
+  const w = it.w, h = it.h, k = it.type, c = { valve: '#2F7A45', timer: '#6E7377', backflow: '#B0782F' }[k];
+  return `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" rx="${n(Math.min(w, h) * 0.14)}" fill="${o.color ? c : '#fff'}" stroke="${INK}" stroke-width="${n(o.u)}"/>` + GTEXT(o, { valve: 'V', timer: 'C', backflow: 'BF' }[k], Math.min(w, h) * 0.62, o.color ? '#fff' : INK);
 }
 for (const [k, v] of Object.entries(IRR_T)) {
   T[k] = Object.assign({ id: k, kind: 'box', furn: true, sys: 'irr', band: 6.4 }, v, { d: Object.assign({}, v.d) });
-  RDRAW[k] = DDRAW[k] = irrBoxDraw;
+  DDRAW[k] = irrBoxDraw;
   ICON[k] = { w: v.d.w, h: v.d.h, vb: [-1.2, -1.2, 2.4, 2.4] };
 }
 

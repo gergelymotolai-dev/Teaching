@@ -1714,6 +1714,7 @@ function makeDefs() {
   d += '<radialGradient id="ld-dome" cx="0.66" cy="0.32" r="0.86"><stop offset="0" stop-color="#FFF3A8" stop-opacity="0.26"/><stop offset="0.38" stop-color="#FFF3A8" stop-opacity="0.04"/><stop offset="0.62" stop-color="#021208" stop-opacity="0.1"/><stop offset="1" stop-color="#021208" stop-opacity="0.52"/></radialGradient>';
   // crowns: a warm light on the sunny shoulder that fades out well inside the edge; fruit: a round, shaded body
   d += '<radialGradient id="ld-sunlit" cx="0.68" cy="0.3" r="0.42"><stop offset="0" stop-color="#FFF6B8" stop-opacity="0.2"/><stop offset="1" stop-color="#FFF6B8" stop-opacity="0"/></radialGradient>';
+  for (const [k, c, op] of [['D', '#130D06', 0.1], ['L', '#FFF7E6', 0.13]]) d += `<radialGradient id="ld-blot${k}"><stop offset="0" stop-color="${c}" stop-opacity="${op}"/><stop offset="0.5" stop-color="${c}" stop-opacity="${op * 0.6}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`;   // weather stains
   d += '<radialGradient id="ld-shade"><stop offset="0.7" stop-color="#06120A" stop-opacity="0.72"/><stop offset="0.88" stop-color="#06120A" stop-opacity="0.38"/><stop offset="1" stop-color="#06120A" stop-opacity="0"/></radialGradient>';
   d += '<radialGradient id="ld-orb" cx="0.64" cy="0.34" r="0.75"><stop offset="0" stop-color="#FFF4D0" stop-opacity="0.38"/><stop offset="0.4" stop-color="#FFF4D0" stop-opacity="0.04"/><stop offset="1" stop-color="#2A1204" stop-opacity="0.42"/></radialGradient>';
   d += furnDefs();
@@ -2252,11 +2253,7 @@ function trellisDraw(it, o, rng) {
     const big = st === 'tomato' || st === 'espalier', q = big ? 0.13 : 0.055, on = spots.filter(() => rng() < (big ? 0.7 : 0.5)).map(([x, y, r]) => [x + (rng() - 0.5) * r, y + (rng() - 0.5) * r]);
     s += fruits(on, q, T0.fr, rng, big ? 3 : 9, big ? 5 : 5.5);
   }
-  s += wires.map((w) => `<path d="${ptsD(w)}" fill="none" stroke="#D7DCDF" stroke-opacity="0.85" stroke-width="0.05"/>`).join('');
-  if (T0.vine >= 2) s += vines.map((p) => `<circle cx="${n(p[0])}" cy="${n(p[1])}" r="0.16" fill="#4A3526"/>`).join('');
-  const pr = st === 'bean' || st === 'tomato' ? 0.12 : 0.26;
-  s += posts.map((p) => `<circle cx="${n(p[0])}" cy="${n(p[1])}" r="${pr}" fill="#7A5B3C" stroke="#3B2A1A" stroke-width="0.04"/><circle cx="${n(p[0] + pr * 0.25)}" cy="${n(p[1] - pr * 0.25)}" r="${n(pr * 0.4)}" fill="#A7835B"/>`).join('');
-  return s;
+  return s + trellisFrame(posts, wires, T0.vine >= 2 ? vines : [], st === 'bean' || st === 'tomato');
 }
 
 const GARDEN_T = {
@@ -3626,6 +3623,21 @@ function unrepeat(f, d, bb, o, id) {
   });
 }
 
+/* a street: worn asphalt with soft stains and a few sealed cracks, a concrete gutter along the curb */
+function streetLook(road, curb, bb) {
+  const id = 'st-' + seedOf(road + curb), rng = rngFor(id), W = bb[2] - bb[0], H = bb[3] - bb[1], px = (q) => bb[0] + q * W, py = (q) => bb[1] + q * H, wide = W >= H;
+  let spots = '', cracks = '';
+  for (let i = 0, m = clamp(Math.round(W * H / 170), 4, 70); i < m; i++) { const a = 5 + rng() * 9, b = 1.4 + rng() * 2.2; spots += `<ellipse cx="${n(px(rng()))}" cy="${n(py(rng()))}" rx="${n(wide ? a : b)}" ry="${n(wide ? b : a)}" fill="url(#ld-blot${i % 2 ? 'L' : 'D'})"/>`; }
+  for (let i = 0, m = clamp(Math.round(Math.max(W, H) / 34), 2, 12); i < m; i++) {
+    let x = px(rng()), y = py(rng()), a = (wide ? 0 : Math.PI / 2) + (rng() < 0.4 ? Math.PI / 2 : 0) + (rng() - 0.5) * 0.7;
+    cracks += `M${n(x)},${n(y)}`;
+    for (let j = 0, k = 4 + Math.floor(rng() * 5); j < k; j++) { a += (rng() - 0.5) * 0.9; x += Math.cos(a) * (0.7 + rng()); y += Math.sin(a) * (0.7 + rng()); cracks += `L${n(x)},${n(y)}`; }
+  }
+  return `<defs><clipPath id="${id}"><path d="${road}"/></clipPath></defs><path d="${road}" fill="#AFB1AD"/><g clip-path="url(#${id})">${spots}<path d="${cracks}" fill="none" stroke="#5A5B57" stroke-opacity="0.34" stroke-width="0.09" stroke-linejoin="round"/>` +
+    `<path d="${curb}" fill="none" stroke="#C8C6BC" stroke-width="3.4"/><path d="${curb}" fill="none" stroke="#5F5D55" stroke-opacity="0.4" stroke-width="3.4" stroke-dasharray="0.08 9.92"/></g><path d="${road}" fill="url(#ld-asphalt)"/>` +
+    `<path d="${curb}" fill="none" stroke="#8F8C82" stroke-width="0.62"/><path d="${curb}" fill="none" stroke="#DAD7CD" stroke-width="0.46"/>`;
+}
+
 /* ------------------------------------------------------------------ whole-yard backgrounds: small tiles of plants, one per kind and season, drawn once and kept, laid as a patchwork */
 const groundCache = new Map();
 /* kind: which plant leads in this tile (a drift); -1 = all of them, for the library picture */
@@ -3848,10 +3860,123 @@ function roofOf(pts, kind) {
   }
   return R;
 }
-/* the roof of a building: faces lit from the right and a little from behind, shingles running along the eaves */
+/* ---- the roof as it looks from above, Rendered style
+ * Every face gets the light it faces, a little darker toward the eave, with weather stains across it. Shingles lie in courses and
+ * differ from one to the next, clay tiles run down the slope in rows, metal has standing seams. Caps cover the ridges and hips,
+ * valleys are dark, and a gutter runs around the eaves. Kept per outline and color, so moving a house costs nothing. */
+const ROOF_SKIN = { clay: 'tile', green: 'metal', white: 'metal' };     // the other colors are shingles
+const skinCache = new Map();
+let skinId = 0;
+const hexOf = (t) => '#' + t.map((v) => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join('');
+function roofLight(base, m, more) {
+  const t = rgbOf(base), k = 0.3 * m[0] - 0.13 * m[1] + 0.03 + (more || 0);
+  return hexOf(k > 0 ? t.map((v, i) => v + (255 - v) * k * [1, 0.95, 0.8][i]) : t.map((v, i) => v * (1 + k * [1, 0.97, 0.86][i])));
+}
+/* lines across a polygon every `step` feet, counted back from its far side along m: [distance along m, from, to] */
+function hatch(P, m, step) {
+  const A = P.map((p) => [p[0] * m[0] + p[1] * m[1], p[1] * m[0] - p[0] * m[1]]), hi = Math.max(...A.map((a) => a[0])), lo = Math.min(...A.map((a) => a[0])), out = [];
+  for (let t = hi - step / 2; t > lo; t -= step) {
+    const xs = [];
+    A.forEach((a, i) => { const b = A[(i + 1) % A.length]; if ((a[0] > t) !== (b[0] > t)) xs.push(a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0])); });
+    xs.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1] - xs[i] > 0.04) out.push([t, xs[i], xs[i + 1]]);
+  }
+  return out;
+}
+const flatLine = (c, w, op) => `fill="none" stroke="${c}" stroke-width="${n(w)}" stroke-opacity="${op}"`;
+const stains = (bb, area, big, rng) => Array.from({ length: clamp(Math.round(area / 240), 3, 24) }, (_, i) => { const r = (3 + rng() * 6) * big; return `<ellipse cx="${n(bb[0] + rng() * (bb[2] - bb[0]))}" cy="${n(bb[1] + rng() * (bb[3] - bb[1]))}" rx="${n(r)}" ry="${n(r * (0.45 + rng() * 0.45))}" fill="url(#ld-blot${i % 2 ? 'L' : 'D'})"/>`; }).join('');
+/* R as roofOf gives it */
+function roofSkin(R, rcol, base) {
+  const key = [rcol, base, R.lines.length, R.faces.length, R.walls.map((p) => n(p[0]) + ',' + n(p[1])).join(' ')].join('|'), had = skinCache.get(key);
+  if (had) { skinCache.delete(key); skinCache.set(key, had); return had; }
+  const skin = ROOF_SKIN[rcol] || 'shingle', id = 'rf' + (++skinId), rng = rngFor(key), K = new Laid(), area = Math.abs(signedArea(R.walls)), big = Math.max(1, Math.sqrt(area / 3600)), at = (m, t, x) => [m[0] * t - m[1] * x, m[1] * t + m[0] * x];
+  const seg = (z, key2, a, b) => K.add(z, key2, `M${n(a[0])},${n(a[1])}L${n(b[0])},${n(b[1])}`);
+  let defs = `<clipPath id="${id}c"><path d="${ptsD(R.walls)}Z"/></clipPath>`, faces = '';
+  R.faces.forEach((f, i) => {
+    const d = ptsD(f.pts) + 'Z', c = roofLight(base, f.n), m = f.n, w = [-m[1], m[0]], T = f.pts.map((p) => dot2(p, m)), e = at(m, Math.max(...T), 0), r = at(m, Math.min(...T), 0);
+    defs += `<linearGradient id="${id}-${i}" gradientUnits="userSpaceOnUse" x1="${n(e[0])}" y1="${n(e[1])}" x2="${n(r[0])}" y2="${n(r[1])}"><stop offset="0" stop-color="#150E06" stop-opacity="0.16"/><stop offset="0.45" stop-color="#150E06" stop-opacity="0"/><stop offset="0.55" stop-color="#FFF6E2" stop-opacity="0"/><stop offset="1" stop-color="#FFF6E2" stop-opacity="0.16"/></linearGradient>`;
+    faces += `<path d="${d}" fill="${c}" stroke="${c}" stroke-width="0.06"/><path d="${d}" fill="url(#${id}-${i})"/>`;
+    if (skin === 'shingle') {
+      const st = 0.42 * big;
+      for (const [t, a, b] of hatch(f.pts, m, st)) {
+        seg(3, flatLine('#0E0A06', 0.05 * big, 0.16), at(m, t + st / 2, a), at(m, t + st / 2, b));
+        for (let x = a - rng() * st * 2; x < b;) {
+          const L = st * (1.1 + rng() * 2.4), q = rng(), x0 = Math.max(a, x), x1 = Math.min(b, x + L);
+          if (x1 - x0 > 0.1 && q < 0.6) seg(2, flatLine(q < 0.17 ? '#1D140B' : q < 0.27 ? '#3B2512' : q < 0.44 ? '#FFFAEE' : '#FFE9C4', st * 0.96, q < 0.17 ? 0.13 : 0.1), at(m, t, x0), at(m, t, x1));
+          x += L;
+        }
+      }
+    } else if (skin === 'tile') {
+      const cw = 0.92 * big, run = 1.2 * big, s = dot2(w, [SUN_X, SUN_Y]) >= 0 ? 1 : -1;
+      for (const [t, a, b] of hatch(f.pts, w, cw)) {
+        for (let x = a - rng() * 0.1 - ((a / run) % 1 + 1) % 1 * run; x < b; x += run) {
+          const q = rng(), x0 = Math.max(a, x), x1 = Math.min(b, x + run);
+          if (x1 - x0 > 0.1 && q < 0.7) seg(2, flatLine(q < 0.25 ? '#4A1E0C' : q < 0.45 ? '#FFD9B0' : '#E8B07C', cw * 0.92, 0.13), at(w, t, x0), at(w, t, x1));
+          if (x > a) seg(4, flatLine('#2A1006', 0.06 * big, 0.24), at(w, t - cw * 0.42, x), at(w, t + cw * 0.42, x));
+        }
+        seg(3, flatLine('#FFEBD2', cw * 0.24, 0.26), at(w, t + s * cw * 0.16, a), at(w, t + s * cw * 0.16, b)); seg(3, flatLine('#2A1006', cw * 0.26, 0.2), at(w, t - s * cw * 0.3, a), at(w, t - s * cw * 0.3, b));
+        seg(4, flatLine('#1C0A04', cw * 0.1, 0.3), at(w, t + cw / 2, a), at(w, t + cw / 2, b));
+      }
+    } else {
+      const cw = 1.4 * big, s = dot2(w, [SUN_X, SUN_Y]) >= 0 ? 1 : -1;
+      for (const [t, a, b] of hatch(f.pts, w, cw)) {
+        const q = rng(); if (q < 0.75) seg(2, flatLine(q < 0.38 ? '#0A1410' : '#FFFFFF', cw, 0.07), at(w, t, a), at(w, t, b));
+        seg(3, flatLine('#07100C', 0.13, 0.26), at(w, t + cw / 2 - s * 0.07, a), at(w, t + cw / 2 - s * 0.07, b)); seg(3, flatLine('#FFFFFF', 0.07, 0.62), at(w, t + cw / 2, a), at(w, t + cw / 2, b));
+      }
+    }
+  });
+  /* ridges, hips and valleys */
+  const seen = new Set();
+  for (const [a, b] of R.lines) {
+    const k2 = [n(a[0]) + ',' + n(a[1]), n(b[0]) + ',' + n(b[1])].sort().join('|'); if (seen.has(k2) || dist(a, b) < 0.1) continue; seen.add(k2);
+    let F = frameOn(a, b);
+    const on = (e) => { const q = F.at(F.L / 2, e * 0.12); return R.faces.find((f) => inPoly(q, f.pts)); };
+    let A = on(1), B = on(-1);
+    if (!A || !B) continue;
+    if (dot2(F.v, A.n) < -0.05 && dot2(F.v, B.n) > 0.05) { seg(5, flatLine('#0E0A06', 0.5, 0.24), a, b); seg(5, flatLine('#0E0A06', 0.16, 0.4), a, b); continue; }   // a valley: both faces run down to it
+    if (dot2(a, A.n) < dot2(b, A.n)) { F = frameOn(b, a); [A, B] = [B, A]; }                                        // laid from the low end up
+    const hw = Math.min(0.62, (skin === 'metal' ? 0.32 : 0.44) * big), far = dot2(F.v, [SUN_X, SUN_Y]) > 0 ? -1 : 1, m = skin === 'metal' ? 1 : Math.max(1, Math.round(F.L / ((skin === 'tile' ? 1.1 : 0.62) * big))), e = F.L / m;
+    seg(5, flatLine('#0E0A06', 0.24, 0.26), F.at(0, far * (hw + 0.06)), F.at(F.L, far * (hw + 0.06)));
+    for (let i = 0; i < m; i++) {
+      const dt = 0.08 + Math.round((rng() - 0.5) * 4) * 0.04;
+      K.fill(6, slab(F, i * e, (i + 1) * e + 0.03, 0, hw), roofLight(base, A.n, dt)); K.fill(6, slab(F, i * e, (i + 1) * e + 0.03, -hw, 0), roofLight(base, B.n, dt));
+      if (i) seg(7, flatLine('#0E0A06', 0.06, 0.3), F.at(i * e, -hw), F.at(i * e, hw));
+    }
+    seg(8, flatLine('#FFFAF0', skin === 'tile' ? 0.18 : 0.08, 0.34), F.at(0, -far * hw * 0.3), F.at(F.L, -far * hw * 0.3));
+  }
+  /* the gutter: a pale metal edge, bright toward the sun */
+  const G = new Laid();
+  G.add(0, flatLine('#1B1712', 0.72, 0.2), ptsD(R.walls) + 'Z');
+  bandPieces(R.walls, 0.16, true, () => 1e6).forEach((q) => {
+    const out = inPoly([q.c[0] + q.v[0] * 0.4, q.c[1] + q.v[1] * 0.4], R.walls) ? [-q.v[0], -q.v[1]] : q.v;
+    G.add(1, 'fill="#29251F" stroke="#29251F" stroke-width="0.12"', 'M' + q.poly.map((p) => `${n(p[0])},${n(p[1])}`).join('L') + 'Z');
+    G.fill(2, q.poly, roofLight('#C9C4B8', out, 0.05)); G.rim(3, q.poly, 0.07, 1.1);
+  });
+  const s = `<defs>${defs}</defs>${faces}<g clip-path="url(#${id}c)">${stains(bbOf(R.walls), area, big, rng)}</g>${K.out()}${G.out()}`;
+  skinCache.set(key, s);
+  if (skinCache.size > 40) skinCache.delete(skinCache.keys().next().value);
+  return s;
+}
+/* a flat roof: a membrane with seams and stains behind a parapet that throws its shadow on it */
+function flatSkin(pts, inset2, base) {
+  const key = 'flat|' + base + pts.map((p) => n(p[0]) + ',' + n(p[1])).join(' '), had = skinCache.get(key);
+  if (had) return had;
+  const id = 'rf' + (++skinId), rng = rngFor(key), K = new Laid(), area = Math.abs(signedArea(pts)), big = Math.max(1, Math.sqrt(area / 3600)), di = ptsD(inset2) + 'Z', bb = bbOf(pts), k = 0.95;
+  let far = 0, m = [0, -1];
+  pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length], L = dist(p, q); if (L > far) { far = L; m = [-(q[1] - p[1]) / L, (q[0] - p[0]) / L]; } });
+  for (const [t, a, b] of hatch(inset2, m, 9 * Math.min(2, big))) { const f = (x, e) => [m[0] * (t + e) - m[1] * x, m[1] * (t + e) + m[0] * x]; for (const [e, c, w, op] of [[0, '#14110D', 0.22, 0.12], [0.1, '#FFFFFF', 0.07, 0.3]]) { const p = f(a, e), q = f(b, e); K.add(0, flatLine(c, w, op), `M${n(p[0])},${n(p[1])}L${n(q[0])},${n(q[1])}`); } }
+  const G = new Laid();
+  bandPieces(pts, 0.92, true, () => 9 * big).forEach((q) => { const P = q.poly; G.fill(0, P, roofLight(base, [0, 0], 0.16 + Math.round((rng() - 0.5) * 4) * 0.02)); G.rim(1, P, 0.09, 1.1); });
+  const s = `<defs><clipPath id="${id}c"><path d="${di}"/></clipPath><clipPath id="${id}o"><path d="${ptsD(pts)}Z"/></clipPath></defs><path d="${di}" fill="${base}" stroke="${base}" stroke-width="0.3"/><g clip-path="url(#${id}c)">${stains(bb, area, big * 1.2, rng)}${K.out()}` +
+    (SUN_MODE ? '' : `<path d="M${n(bb[0] - 9)},${n(bb[1] - 9)}H${n(bb[2] + 9)}V${n(bb[3] + 9)}H${n(bb[0] - 9)}Z${ptsD(inset2.map((p) => [p[0] - SUN_X * k, p[1] - SUN_Y * k]))}Z" fill="#0A0E12" fill-opacity="0.3" fill-rule="evenodd"/>`) +
+    `</g><g clip-path="url(#${id}o)">${G.out()}</g>`;
+  if (!SUN_MODE) skinCache.set(key, s);
+  return s;
+}
+/* the roof of a building */
 function roofMarkup(it, o) {
   const pts = it.pts, kind = ROOF_KINDS[it.roof] ? it.roof : 'hip', base = o.render ? (ROOF_COLORS[it.rcol] || ROOF_COLORS.tan)[1] : (o.color ? '#EFEEE9' : '#fff');
-  const line = o.render ? shade(base, -0.55) : INK, at = `translate(${n(pts[0][0])} ${n(pts[0][1])})`;
+  const line = o.render ? shade(base, -0.45) : INK, at = `translate(${n(pts[0][0])} ${n(pts[0][1])})`, rel = (p) => [p[0] - pts[0][0], p[1] - pts[0][1]];
   if (kind === 'flat') {
     const A = signedArea(pts) < 0 ? -1 : 1, k = pts.length;
     const inset = pts.map((p, i) => {
@@ -3860,28 +3985,17 @@ function roofMarkup(it, o) {
       return q < 0.2 ? p : [p[0] + (n1[0] + n2[0]) / q * 0.9, p[1] + (n1[1] + n2[1]) / q * 0.9];
     });
     const d = ptsD(pts) + 'Z', di = ptsD(inset) + 'Z';
-    return `<path d="${d}" fill="${o.render ? shade(base, 0.18) : base}"/>` + (o.render ? `<path d="${di}" fill="${shade(base, 0.02)}"/><path d="${di}" fill="url(#ld-asphalt)"/>` : '') + `<path d="${di}" fill="none" stroke="${line}" stroke-width="${o.render ? 0.12 : 0.1}"/>`;
+    if (o.render && !o.icon) return `<g transform="${at}">${flatSkin(pts.map(rel), inset.map(rel), base)}</g>`;
+    return `<path d="${d}" fill="${o.render ? shade(base, 0.18) : base}"/>${o.render ? `<path d="${di}" fill="${shade(base, 0.02)}"/>` : ''}<path d="${di}" fill="none" stroke="${line}" stroke-width="${o.render ? 0.12 : 0.1}"/>`;
   }
-  const R = roofOf(pts, kind);
-  if (!R) return `<path d="${ptsD(pts)}Z" fill="${o.render ? 'url(#ld-roof)' : base}"/>`;
-  let s = '', defs = '';
-  if (o.render) {
-    const groups = new Map();
-    for (const f of R.faces) {
-      const k = 0.3 * f.n[0] - 0.13 * f.n[1] + 0.03, d = ptsD(f.pts) + 'Z', c = shade(base, k);
-      s += `<path d="${d}" fill="${c}" stroke="${c}" stroke-width="0.05"/>`;
-      const ang = ((Math.round(Math.atan2(f.n[0], -f.n[1]) * 180 / Math.PI) % 180) + 180) % 180;
-      groups.set(ang, (groups.get(ang) || '') + d);
-    }
-    for (const [ang, d] of groups) {
-      if (ang) defs += `<pattern id="rs-${ang}" href="#ld-shingle2" patternTransform="rotate(${ang})"/>`;
-      s += `<path d="${d}" fill="url(#${ang ? 'rs-' + ang : 'ld-shingle2'})"/>`;
-    }
-  } else s += `<path d="${ptsD(R.walls)}Z" fill="${base}"/>`;
+  const R = roofOf(pts, kind) || (o.render ? { faces: [{ n: [0, -1], pts: pts.map(rel) }], lines: [], walls: pts.map(rel) } : null);
+  if (!R) return `<path d="${ptsD(pts)}Z" fill="${base}"/>`;
+  if (o.render && !o.icon) return `<g transform="${at}">${roofSkin(R, it.rcol, base)}</g>`;
+  let s = o.render ? R.faces.map((f) => { const c = roofLight(base, f.n); return `<path d="${ptsD(f.pts)}Z" fill="${c}" stroke="${c}" stroke-width="0.05"/>`; }).join('') : `<path d="${ptsD(R.walls)}Z" fill="${base}"/>`;
   const seen = new Set();
   let ld = '';
   for (const [a, b] of R.lines) { const k = [n(a[0]) + ',' + n(a[1]), n(b[0]) + ',' + n(b[1])].sort().join('|'); if (seen.has(k)) continue; seen.add(k); ld += `M${n(a[0])},${n(a[1])}L${n(b[0])},${n(b[1])}`; }
-  return `<g transform="${at}">${defs ? `<defs>${defs}</defs>` : ''}${s}<path d="${ld}" stroke="${line}" stroke-width="${o.render ? 0.14 : 0.1}" stroke-linecap="round" fill="none"/></g>`;
+  return `<g transform="${at}">${s}<path d="${ld}" stroke="${line}" stroke-width="${o.render ? 0.14 : 0.1}" stroke-linecap="round" fill="none"/></g>`;
 }
 /* doors: an opening in the wall with a step in front, so the plan shows where the walks must go */
 const doorAt = (it, dr) => {
@@ -3889,22 +4003,42 @@ const doorAt = (it, dr) => {
   const s = clamp(dr.t * L, Math.min(L / 2, w / 2 + 0.3), Math.max(L / 2, L - w / 2 - 0.3)), A = signedArea(P) < 0 ? -1 : 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
   return { x: a[0] + ux * s, y: a[1] + uy * s, w, ang: Math.atan2(uy, ux) * 180 / Math.PI + (A < 0 ? 180 : 0), out: [uy * A, -ux * A], L };
 };
+/* a door as it looks from above, outside at -y: a stoop with a mat, a glass slider, garage door panels */
+function doorLook(k, w, ang) {
+  const K = new Laid(turned([SUN_X, SUN_Y], -ang)), R = (x0, x1, y0, y1) => wound([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]), h = w / 2;
+  if (k === 'garage') {
+    const m = Math.max(2, Math.round(w / 2));
+    K.fill(0, R(-h, h, -0.34, 0.3), '#4A443B'); for (let i = 0; i < m; i++) { const q = R(-h + 0.06 + i * (w - 0.12) / m, -h + 0.06 + (i + 1) * (w - 0.12) / m - 0.05, -0.28, 0.24); K.fill(1, q, '#ECE8DF'); K.rim(2, q, 0.06); }
+  } else if (k === 'slide') {
+    K.fill(0, R(-h, h, -0.32, 0.28), '#E8E4DB'); K.rim(1, R(-h, h, -0.32, 0.28), 0.06);
+    for (const e of [-1, 1]) { const q = R(e < 0 ? -h + 0.15 : 0.05, e < 0 ? -0.05 : h - 0.15, e < 0 ? -0.2 : -0.02, e < 0 ? 0 : 0.18); K.fill(2, q, '#7FA6BC'); K.line(3, [[q[0][0] + 0.2, (q[0][1] + q[2][1]) / 2], [q[1][0] - w * 0.2, (q[0][1] + q[2][1]) / 2]], '#DDEDF4', 0.05, 0.8); }
+  } else if (k === 'side') {   // a plain side door without a stoop
+    K.fill(5, R(-h, h, -0.3, 0.26), '#ECE8DF'); K.rim(6, R(-h, h, -0.3, 0.26), 0.06); K.line(7, [[-h + 0.2, -0.04], [h - 0.2, -0.04]], '#5A3B28', 0.13);
+  } else {
+    const q = R(-h - 0.5, h + 0.5, -2.5, -0.26), mat = R(-h + 0.35, h - 0.35, -1.75, -0.6);
+    softShade(K, q, 0.24);
+    K.fill(1, q, '#CDC7BA'); K.rim(2, q, 0.09, 1.1); K.fill(3, mat, '#75604A'); K.rim(4, mat, 0.05); K.fill(4, inset(mat, 0.14), '#89725A');
+    K.fill(5, R(-h, h, -0.3, 0.26), '#ECE8DF'); K.rim(6, R(-h, h, -0.3, 0.26), 0.06); K.line(7, [[-h + 0.2, -0.04], [h - 0.2, -0.04]], '#5A3B28', 0.13);
+  }
+  return K.out();
+}
 function doorsMarkup(it, o) {
-  const ink = '#222', paper = o.render ? '#EDEAE3' : '#fff';
+  const ink = '#222', paper = '#fff';
   return (it.doors || []).map((dr) => {
     if (!DOOR_KINDS[dr.k] || !(dr.e < it.pts.length)) return '';
     const p = doorAt(it, dr), w = p.w;   // drawn with the outside of the wall at -y
+    if (o.render) return `<g transform="translate(${n(p.x)} ${n(p.y)}) rotate(${n(p.ang)})">${doorLook(dr.k, w, p.ang)}</g>`;
     let s = `<rect x="${n(-w / 2)}" y="-0.3" width="${n(w)}" height="0.6" fill="${paper}"/>`;
     if (dr.k === 'garage') s += `<path d="M${n(-w / 2)},0H${n(w / 2)}" stroke="${ink}" stroke-width="0.12" stroke-dasharray="0.8 0.5"/>`;
-    else if (dr.k === 'slide') s += `<path d="M${n(-w / 2)},-0.15H${n(w / 2)}M${n(-w / 2)},0.15H${n(w / 2)}" stroke="${o.render ? '#5F8FB0' : ink}" stroke-width="0.09"/>`;
-    else s += `<rect x="${n(-w / 2 - 0.5)}" y="-2.5" width="${n(w + 1)}" height="2.2" rx="0.2" fill="${o.render ? '#D9D3C6' : paper}" stroke="${ink}" stroke-width="0.1"/>`;
+    else if (dr.k === 'slide') s += `<path d="M${n(-w / 2)},-0.15H${n(w / 2)}M${n(-w / 2)},0.15H${n(w / 2)}" stroke="${ink}" stroke-width="0.09"/>`;
+    else s += `<rect x="${n(-w / 2 - 0.5)}" y="-2.5" width="${n(w + 1)}" height="2.2" rx="0.2" fill="${paper}" stroke="${ink}" stroke-width="0.1"/>`;
     return `<g transform="translate(${n(p.x)} ${n(p.y)}) rotate(${n(p.ang)})">${s}</g>`;
   }).join('');
 }
 function buildingMarkup(it, o) {
   const round = it.smooth ? Object.assign({}, it, { pts: shapePoly(it.pts, true) }) : it, d = ptsD(round.pts) + 'Z';
   return (o.render && !o.icon ? castShadow(d, 1.8, 1, 0.34) : '') + roofMarkup(round, o) +
-    `<path d="${d}" fill="none" stroke="${o.render ? '#2B2824' : INK}" stroke-width="${n(o.render ? Math.max(0.28, o.u * 1.6) : Math.max(0.3, o.u * 2.6))}" stroke-linejoin="miter"/>` + (o.icon || it.smooth ? '' : doorsMarkup(it, o));
+    (o.render ? `<path d="${d}" fill="none" stroke="#2B2824" stroke-opacity="${o.icon ? 0.9 : 0.55}" stroke-width="${n(o.icon ? o.u * 1.4 : Math.max(0.05, o.u * 0.7))}"/>` : `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${n(Math.max(0.3, o.u * 2.6))}" stroke-linejoin="miter"/>`) + (o.icon || it.smooth ? '' : doorsMarkup(it, o));
 }
 RDRAW.building = DDRAW.building = (it, o) => buildingMarkup(it, o);
 
@@ -4906,7 +5040,76 @@ const MADE = {
     for (let j = 0; j < rows; j++) for (const layer of [0, 1]) { const y = -h / 2 + (j + 0.5) * D; let x = -w / 2 + 0.3 + r() * 0.1; while (x < w / 2 - 0.42) { const hw = 0.15 + r() * 0.11; if (!(layer && r() < 0.16)) log(x + hw, y + (r() - 0.5) * 0.14, D - 0.1 - r() * 0.12, hw, 2.6 + layer * 0.42 + r() * 0.12); x += hw * 2 + 0.01; } }
     for (const e of [-1, 1]) { board(M, e * (w / 2 - 0.1), 0, h, 0.2, 3.7, q, '#8A6D50'); for (const f of [-1, 1]) M.box(e * (w / 2 - 0.1), f * (h / 2 - 0.12), 0.26, 0.26, 0.02, eased(3.78, 0.02), wood(M, '#7E6248')); }
   } },
+  /* ---- low-voltage lights (the ones that are aimed shine toward -y) and the irrigation boxes */
+  plight: { top: 1.7, draw(M, it) {   // a spun bronze hat on a stem, its light spilling out below
+    const R = Math.min(it.w, it.h) / 2, h = R * 0.8, hat = metal(M, '#7A5F44', 0.6, 0.5);
+    M.part(0, 0, 0, R, R, (u, v) => Math.hypot(u, v) - R, () => 0, (u, v) => { const q = Math.hypot(u, v) / R; lampLight(0.35); ck = 0.8 * step01(1, 0.72, q); return 0; }, 1);
+    M.disc(0, 0, h, (u, v, d) => 1.28 + 0.34 * Math.min(1, -d / h) - (d > -0.03 ? 0.04 : 0), (u, v, d) => { hat(u, v); return 0.007 * Math.cos(d / R * 34); });
+    M.disc(0, 0, h * 0.24, eased(1.66, 0.04), hat); M.disc(0, 0, h * 0.09, eased(1.72, 0.03), metal(M, '#A98A5E', 0.7, 0.4));
+  } },
+  spot: { top: 1.3, draw(M, it) { spotLamp(M, Math.min(it.w, it.h) / 2); } },
+  flood: { top: 1.2, draw(M, it) {   // a wide head with cooling fins behind and glass in front
+    const w = it.w, h = it.h, br = metal(M, '#54483C', 0.45, 0.5);
+    M.disc(0, h * 0.36, h * 0.12, eased(0.4, 0.05), br); M.bar(0, h * 0.36, 0, h * 0.1, h * 0.07, 0.5, br, 0.7);
+    M.box(0, h * 0.02, w * 0.9, h * 0.5, 0.07, eased(0.86, 0.05), br);
+    for (let i = 0; i < 9; i++) M.box((i - 4) * w * 0.098, h * 0.14, w * 0.03, h * 0.3, 0.01, eased(0.98, 0.012), br);
+    M.box(0, -h * 0.2, w * 0.94, h * 0.34, 0.06, eased(0.94, 0.04), br);
+    M.part(0, -h * 0.22, 0, w * 0.4, h * 0.12, sdBox(w * 0.4, h * 0.12, 0.03), () => 0.88, (u, v) => { lampLight(clamp(Math.abs(v) / (h * 0.12), 0, 1) * 0.6); return 0; }, -1);
+  } },
+  well: { top: 0.3, draw(M, it) {   // set flush with the ground: a composite collar, a bronze ring, glass under louvers
+    const R = Math.min(it.w, it.h) / 2, br = metal(M, '#6E5941', 0.55, 0.5);
+    M.disc(0, 0, R, eased(0.1, 0.04), cast(M, '#8F8B82', 0.8)); M.ring(0, 0, R * 0.64, R * 0.86, eased(0.16, 0.03), br);
+    M.part(0, 0, 0, R * 0.64, R * 0.64, (u, v) => Math.hypot(u, v) - R * 0.64, () => 0.06, (u, v) => { lampLight(clamp(Math.hypot(u, v) / (R * 0.64), 0, 1) * 0.8); return 0; }, -1);
+    for (let i = -1; i <= 1; i++) { const y = i * R * 0.31, x = Math.sqrt(R * R * 0.42 - y * y); M.box(0, y, x * 2, R * 0.07, 0.01, eased(0.14, 0.015), br); }
+    for (let i = 0; i < 3; i++) { const a = 0.5 + i * TAU / 3; M.disc(R * 0.75 * Math.cos(a), R * 0.75 * Math.sin(a), R * 0.055, level(0.17), paint(M, '#2F2720', 0.2)); }
+  } },
+  steplight: { top: 0.7, draw(M, it) {   // a hooded face plate with a lit slot
+    const w = it.w, h = it.h, br = metal(M, '#5C4C3C', 0.5, 0.6);
+    M.box(0, 0, w, h, 0.05, eased(0.42, 0.035), br);
+    M.part(0, h * 0.14, 0, w * 0.4, h * 0.2, sdBox(w * 0.4, h * 0.2, 0.03), () => 0.3, (u, v) => { lampLight(clamp((v + h * 0.2) / (h * 0.4), 0, 1) * 0.8); return 0; }, -1);
+    M.box(0, -h * 0.16, w * 0.88, h * 0.2, 0.04, eased(0.62, 0.05), br);
+    for (const e of [-1, 1]) M.disc(e * w * 0.44, h * 0.36, 0.022, level(0.44), paint(M, '#2A221B', 0.2));
+  } },
+  xfmr: { top: 1.2, draw(M, it) {   // a stainless box with a hinged lid, vents and a conduit
+    const w = it.w, h = it.h, st = metal(M, '#AEB4B6', 0.6), dk = paint(M, '#4A4F52', 0.1);
+    M.bar(-w * 0.2, h * 0.4, -w * 0.2, h * 0.5, 0.07, 0.4, paint(M, '#6D7275', 0.2)); M.bar(w * 0.2, h * 0.4, w * 0.2, h * 0.5, 0.05, 0.4, paint(M, '#34383A', 0.1));
+    M.box(0, 0, w, h * 0.9, 0.05, eased(0.95, 0.04), st); M.box(0, -h * 0.03, w - 0.1, h * 0.74, 0.04, eased(1.04, 0.03), metal(M, '#BCC2C4', 0.65));
+    for (let i = 0; i < 5; i++) M.box(-w * 0.24 + i * w * 0.075, -h * 0.26, w * 0.028, h * 0.16, 0.01, level(1.05), dk);
+    M.box(w * 0.34, 0, w * 0.06, h * 0.2, 0.02, eased(1.1, 0.02), dk); M.box(-w * 0.1, h * 0.12, w * 0.4, h * 0.2, 0.01, level(1.05), paint(M, '#D8DBD8', 0.1)); M.disc(w * 0.3, -h * 0.27, 0.035, level(1.06), () => { cr = 92; cg = 214; cb = 122; ce = 0.9; cs = 0; return 0; });
+  } },
+  valve: { top: 0.4, draw(M, it) {   // the lid of a valve box, level with the grass: ribbed green plastic
+    const w = it.w, h = it.h, g = paint(M, '#4C8259', 0.22), rib = (u, v, d) => { g(u, v); return d > -0.05 ? 0 : 0.012 * (step01(0.25, 0.4, Math.abs((u * 9 + 40) % 1 - 0.5)) + step01(0.25, 0.4, Math.abs((v * 9 + 40) % 1 - 0.5))); };
+    M.box(0, 0, w, h, 0.12, eased(0.1, 0.03), paint(M, '#3C6A48', 0.15)); M.box(0, 0, w - 0.16, h - 0.16, 0.08, eased(0.15, 0.025), rib);
+    M.box(0, 0, w * 0.5, h * 0.3, 0.03, eased(0.17, 0.015), g);
+    for (const e of [-1, 1]) { M.part(e * w * 0.35, 0, 0, 0.07, 0.035, sdBox(0.07, 0.035, 0.03), () => 0.05, () => { cr = 22; cg = 34; cb = 26; return 0; }, -1); M.disc(e * w * 0.38, h * 0.3 * e, 0.035, eased(0.18, 0.01), metal(M, '#9BA2A3', 0.5)); }
+  } },
+  timer: { top: 0.7, draw(M, it) {   // the controller with its door open: a screen, a dial and buttons
+    const w = it.w, h = it.h, b = paint(M, '#C3C7C6', 0.25, 0.6);
+    M.box(0, 0, w, h, 0.08, eased(0.5, 0.05), b); M.box(0, 0, w - 0.14, h - 0.14, 0.05, eased(0.54, 0.02), paint(M, '#8E9595', 0.2, 0.6));
+    M.box(-w * 0.17, -h * 0.19, w * 0.42, h * 0.27, 0.02, level(0.55), (u, v) => { const on = v > -h * 0.07 && v < h * 0.07 && Math.abs(u) < w * 0.15 && ((u / w * 17 + 40) % 1) > 0.34; cr = on ? 62 : 164; cg = on ? 74 : 178; cb = on ? 58 : 140; cs = 0.4; return 0; });
+    M.disc(w * 0.22, -h * 0.1, h * 0.17, eased(0.62, 0.03), paint(M, '#3D4447', 0.3)); M.box(w * 0.22, -h * 0.18, 0.025, h * 0.1, 0.01, level(0.64), paint(M, '#F0F2EF', 0));
+    for (let i = 0; i < 4; i++) M.box(-w * 0.3 + i * w * 0.13, h * 0.19, w * 0.085, h * 0.12, 0.02, eased(0.6, 0.02), paint(M, i ? '#E3E6E3' : '#7FB089', 0.2));
+  } },
+  backflow: { top: 1.6, draw(M, it) {   // a pressure vacuum breaker: copper pipe, a brass bell and two shut-offs, on a small pad
+    const w = it.w, h = it.h, cu = metal(M, '#B4764C', 0.6, 0.6), br = metal(M, '#C2A05A', 0.7, 0.6), L = w * 0.42;
+    M.box(0, 0, w, h, 0.04, eased(0.12, 0.03), cast(M, '#C1BCB0'));
+    M.bar(-L, 0, L, 0, h * 0.085, 1, cu); for (const e of [-1, 1]) { M.disc(e * L, 0, h * 0.14, eased(0.95, 0.04), cu); M.box(e * w * 0.24, 0, w * 0.1, h * 0.26, 0.02, eased(1.14, 0.04), br); M.box(e * w * 0.24, -h * 0.16, w * 0.06, h * 0.42, 0.03, eased(1.36, 0.03), paint(M, '#3B6FA0', 0.3)); }
+    M.disc(0, 0, h * 0.24, eased(1.3, 0.08), br); M.disc(0, 0, h * 0.17, eased(1.44, 0.06), br); M.disc(0, 0, h * 0.06, eased(1.5, 0.03), metal(M, '#8C6E35', 0.5));
+    for (const e of [-1, 1]) M.bar(e * w * 0.11, h * 0.05, e * w * 0.11, h * 0.24, h * 0.03, 1.1, br);
+  } },
 };
+/* warm lamplight, from the middle of a lens (q = 0) to its rim (q = 1) */
+function lampLight(q) { cr = 255; cg = 240 - 40 * q; cb = 200 - 92 * q; ce = 0.92; cs = 0.2; }
+/* a bullet lamp on a knuckle, tilted up toward what it lights */
+function spotLamp(M, R) {
+  const br = metal(M, '#5B4C3D', 0.5, 0.5), fr = metal(M, '#6E5D4B', 0.6, 0.5);
+  M.disc(0, R * 0.74, R * 0.18, eased(0.3, 0.05), br); M.bar(0, R * 0.74, 0, R * 0.4, R * 0.12, 0.42, br, 0.62);
+  M.bar(0, R * 0.3, 0, -R * 0.3, R * 0.42, 0.42, br, 0.72);
+  for (let i = 0; i < 4; i++) M.box(0, R * (0.52 - i * 0.13), R * (0.7 + i * 0.07), R * 0.055, 0.01, (u) => 0.88 + i * 0.05 - u * u / R * 0.5, fr);
+  M.part(0, -R * 0.42, 0, R * 0.5, R * 0.36, (u, v) => (Math.hypot(u / 0.5, v / 0.36) - R) * 0.36, (u, v, d) => 1.16 + Math.min(0.05, -d), fr);
+  M.part(0, -R * 0.5, 0, R * 0.41, R * 0.26, (u, v) => (Math.hypot(u / 0.41, v / 0.26) - R) * 0.26, () => 1.06, (u, v) => { lampLight(clamp(Math.hypot(u / 0.41, v / 0.26) / R, 0, 1)); return 0; }, -1);
+}
+for (const k of ['plight', 'spot', 'flood', 'well', 'steplight']) MADE[k].under = (it, o) => lightHint(it, o);   // the ring or beam it lights, pro.js
 
 /* ------------------------------------------------------------------ drawing and keeping them */
 const madeCache = new Map();   // key -> { id, x, y, w, h, href, fine, at }; the longest unused come first
@@ -4997,11 +5200,11 @@ function withMade(svg) {
   const own = [...madeCache.values()].filter((v) => ids.has(v.id)).map(madeImage).join('');
   return svg.replace('<defs>', () => '<defs>' + own);
 }
-for (const k of ['table_round', 'umbrella', 'firepit', 'trampoline', 'herbspiral', 'keyhole', 'threesis', 'container', 'puddler', 'rainbarrel', 'marker', 'birdbath', 'classroom']) MADE[k].round = true;
+for (const k of ['plight', 'well', 'table_round', 'umbrella', 'firepit', 'trampoline', 'herbspiral', 'keyhole', 'threesis', 'container', 'puddler', 'rainbarrel', 'marker', 'birdbath', 'classroom']) MADE[k].round = true;
 for (const k of Object.keys(MADE)) {
-  const D = MADE[k], line = DDRAW[k];
+  const D = MADE[k];
   RDRAW[k] = TX ? (it, o, rng) => (D.under ? D.under(it, o, rng) : '') + made(it, o) + (D.over ? D.over(it, o, rng) : '')
-    : (it, o, rng) => line(it, Object.assign({}, o, { render: false, color: true }), rng);
+    : (it, o, rng) => DDRAW[k](it, Object.assign({}, o, { render: false, color: true }), rng);
 }
 
 /* ------------------------------------------------------------------ laid along a line: fences, gates, walls, raised bed edges, lights
@@ -5120,6 +5323,24 @@ function castBand(line, w, high, op, closed) {
   let d = '';
   for (let i = 1; i < L.length; i++) { const p = L[i - 1], q = L[i]; d += 'M' + wound([p, q, [q[0] + dx, q[1] + dy], [p[0] + dx, p[1] + dy]]).map((e) => `${n(e[0])},${n(e[1])}`).join('L') + 'Z'; }
   return `<g filter="url(#ld-softw)" opacity="${op}"><rect x="${n(b[0] - m)}" y="${n(b[1] - m)}" width="${n(b[2] - b[0] + 2 * m)}" height="${n(b[3] - b[1] + 2 * m)}" fill="none"/><path d="${d}" fill="#0E1408" stroke="#0E1408" stroke-width="${n(w)}" stroke-linejoin="round"/></g>`;
+}
+
+/* the soft shadow of a small box on the ground, reaching k feet: three steps, so its far edge fades. q runs around the box in order */
+function softShade(K, q, k) {
+  if (SUN_MODE) return;
+  for (const t of [1.15, 0.85, 0.55]) { const d = [-K.sun[0] * k * t, -K.sun[1] * k * t]; K.fill(0, hullOf(q.concat(q.map((p) => [p[0] + d[0], p[1] + d[1]]))), '#0E1408', 0.13); }
+}
+function hullOf(P) {
+  const A = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = (L) => { const h = []; for (const p of L) { while (h.length > 1 && (h[h.length - 1][0] - h[h.length - 2][0]) * (p[1] - h[h.length - 2][1]) - (h[h.length - 1][1] - h[h.length - 2][1]) * (p[0] - h[h.length - 2][0]) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+  return half(A).concat(half(A.slice().reverse()));
+}
+/* posts, wires and stems of a trellis, over its leaves */
+function trellisFrame(posts, wires, stems, thin) {
+  const K = new Laid(), x = SUN_X, y = SUN_Y, d = 0.12;
+  for (const w of wires) { K.line(0, w.map((p) => [p[0] - x * d, p[1] - y * d]), '#10200A', 0.08, 0.3); K.line(1, w, '#8E9799', 0.055); K.line(2, w.map((p) => [p[0] + x * 0.012, p[1] + y * 0.012]), '#F2F5F4', 0.022, 0.9); }
+  for (const p of stems) { K.dot(0, p, '#3B2B1D', 0.32); K.dot(1, [p[0] + x * 0.03, p[1] + y * 0.03], '#6F5642', 0.22); K.dot(2, [p[0] + x * 0.06, p[1] + y * 0.06], '#957A60', 0.1); }
+  for (const p of posts) { K.dot(2, [p[0] - x * d, p[1] - y * d], '#10200A', thin ? 0.24 : 0.52, 0.32); layPost(K, 3, p, [1, 0], 'split', thin ? 0.42 : 0.9); }
+  return K.out();
 }
 
 /* ---- fences and gates */
@@ -5357,27 +5578,24 @@ const LIGHT_T = {
 };
 const XFMR_SIZES = [150, 300, 600, 900];
 const beamD = (L, wd) => `M0,0L${n(-wd / 2)},${n(-L * 0.86)}Q0,${n(-L * 1.08)} ${n(wd / 2)},${n(-L * 0.86)}Z`;
+/* the ring or beam a fixture lights, dashed */
+function lightHint(it, o) {
+  const t = LIGHT_T[it.type], u = o.u, c = o.render ? '#FFE9A8' : '#8A6A12';
+  if (o.icon || o.night) return '';
+  if (t.L) return `<path d="${beamD(t.L, t.wd)}" fill="#F4C95A" fill-opacity="${o.render ? 0.07 : 0.1}" stroke="${c}" stroke-opacity="0.7" stroke-width="${n(u * 0.6)}" stroke-dasharray="${n(u * 4)} ${n(u * 3)}" pointer-events="none"/>`;
+  return t.r ? `<circle r="${n(t.r)}" fill="none" stroke="${c}" stroke-opacity="0.55" stroke-width="${n(u * 0.6)}" stroke-dasharray="${n(u * 4)} ${n(u * 3)}" pointer-events="none"/>` : '';
+}
+/* the drafting symbols; the rendered fixtures are models in objects.js */
 function lightDraw(it, o) {
-  const t = LIGHT_T[it.type], w = it.w, h = it.h, u = o.u, R = Math.min(w, h) / 2;
-  const hint = o.icon || o.night ? '' : t.L ? `<path d="${beamD(t.L, t.wd)}" fill="#F4C95A" fill-opacity="${o.render ? 0.07 : 0.1}" stroke="${o.render ? '#FFE9A8' : '#8A6A12'}" stroke-opacity="0.7" stroke-width="${n(u * 0.6)}" stroke-dasharray="${n(u * 4)} ${n(u * 3)}" pointer-events="none"/>`
-    : t.r ? `<circle r="${n(t.r)}" fill="none" stroke="${o.render ? '#FFE9A8' : '#8A6A12'}" stroke-opacity="0.55" stroke-width="${n(u * 0.6)}" stroke-dasharray="${n(u * 4)} ${n(u * 3)}" pointer-events="none"/>` : '';
-  if (!o.render) {
-    const f = o.color ? '#FFE08A' : '#fff', S = `stroke="${INK}" stroke-width="${n(u)}"`;
-    if (it.type === 'xfmr') return `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" fill="${o.color ? '#D9DDE0' : '#fff'}" ${S}/>${GTEXT(o, 'T', Math.min(w, h) * 0.7)}`;
-    if (t.L) return hint + `<path d="M0,${n(-R)}L${n(R)},${n(R)}H${n(-R)}Z" fill="${f}" ${S}/><circle r="${n(R * 0.3)}" cy="${n(R * 0.3)}" fill="${INK}"/>`;
-    if (it.type === 'steplight') return hint + `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" fill="${f}" ${S}/><path d="M${n(-w / 2)},0H${n(w / 2)}" ${S}/>`;
-    return hint + `<circle r="${n(R)}" fill="${f}" ${S}/><path d="M${n(-R * 0.7)},${n(-R * 0.7)}L${n(R * 0.7)},${n(R * 0.7)}M${n(R * 0.7)},${n(-R * 0.7)}L${n(-R * 0.7)},${n(R * 0.7)}" ${S}/>${it.type === 'well' ? `<circle r="${n(R * 0.45)}" fill="none" ${S}/>` : ''}`;
-  }
-  const sh = o.icon ? '' : `<ellipse cx="${n(-0.14)}" cy="${n(0.14)}" rx="${n(w / 2)}" ry="${n(h / 2)}" fill="#06120A" fill-opacity="0.35"/>`, B = '#2E2A26', lens = o.night ? '#FFF3C4' : '#F4D58A';
-  if (it.type === 'xfmr') return sh + `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" rx="0.12" fill="#8E969B" stroke="#4A5055" stroke-width="${n(u)}"/><rect x="${n(-w / 2 + 0.15)}" y="${n(-h / 2 + 0.15)}" width="${n(w - 0.3)}" height="${n(h * 0.3)}" fill="#C7CDD1"/><circle cx="${n(w * 0.28)}" cy="${n(h * 0.2)}" r="${n(h * 0.1)}" fill="#3DBB61"/>`;
-  if (t.L) return hint + sh + `<path d="M${n(-R * 0.55)},${n(R)}H${n(R * 0.55)}L${n(R * 0.8)},${n(-R * 0.5)}H${n(-R * 0.8)}Z" fill="${B}" stroke="#14110E" stroke-width="${n(u * 0.6)}"/><ellipse cy="${n(-R * 0.55)}" rx="${n(R * 0.8)}" ry="${n(R * 0.36)}" fill="${lens}" stroke="#14110E" stroke-width="${n(u * 0.6)}"/>`;
-  if (it.type === 'steplight') return sh + `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" rx="0.1" fill="${B}"/><rect x="${n(-w / 2 + 0.12)}" y="${n(-h * 0.05)}" width="${n(w - 0.24)}" height="${n(h * 0.34)}" fill="${lens}"/>`;
-  if (it.type === 'well') return hint + `<circle r="${n(R)}" fill="#6E6A62" stroke="#2E2A26" stroke-width="${n(u * 0.8)}"/><circle r="${n(R * 0.66)}" fill="${lens}"/><circle r="${n(R * 0.66)}" fill="url(#ld-sheen)"/>`;
-  return hint + sh + `<circle r="${n(R)}" fill="${B}" stroke="#14110E" stroke-width="${n(u * 0.6)}"/><circle r="${n(R * 0.56)}" fill="${lens}"/><circle cx="${n(R * 0.16)}" cy="${n(-R * 0.16)}" r="${n(R * 0.2)}" fill="#fff" fill-opacity="0.8"/>`;
+  const t = LIGHT_T[it.type], w = it.w, h = it.h, u = o.u, R = Math.min(w, h) / 2, hint = lightHint(it, o), f = o.color ? '#FFE08A' : '#fff', S = `stroke="${INK}" stroke-width="${n(u)}"`;
+  if (it.type === 'xfmr') return `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" fill="${o.color ? '#D9DDE0' : '#fff'}" ${S}/>${GTEXT(o, 'T', Math.min(w, h) * 0.7)}`;
+  if (t.L) return hint + `<path d="M0,${n(-R)}L${n(R)},${n(R)}H${n(-R)}Z" fill="${f}" ${S}/><circle r="${n(R * 0.3)}" cy="${n(R * 0.3)}" fill="${INK}"/>`;
+  if (it.type === 'steplight') return hint + `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" fill="${f}" ${S}/><path d="M${n(-w / 2)},0H${n(w / 2)}" ${S}/>`;
+  return hint + `<circle r="${n(R)}" fill="${f}" ${S}/><path d="M${n(-R * 0.7)},${n(-R * 0.7)}L${n(R * 0.7)},${n(R * 0.7)}M${n(R * 0.7)},${n(-R * 0.7)}L${n(-R * 0.7)},${n(R * 0.7)}" ${S}/>${it.type === 'well' ? `<circle r="${n(R * 0.45)}" fill="none" ${S}/>` : ''}`;
 }
 for (const [k, v] of Object.entries(LIGHT_T)) {
   T[k] = Object.assign({ id: k, kind: 'box', furn: true, sys: 'light', band: 6.5, stay: k !== 'xfmr' }, v, { d: Object.assign({}, v.d) });
-  RDRAW[k] = DDRAW[k] = lightDraw;
+  DDRAW[k] = lightDraw;
   ICON[k] = { w: v.d.w, h: v.d.h, vb: [-1.1, -1.1, 2.2, 2.2] };
 }
 T.wire = { id: 'wire', name: 'Low-voltage cable', kind: 'line', d: {}, band: 0.9, sys: 'light' };
@@ -5447,14 +5665,13 @@ const IRR_T = {
   timer: { name: 'Irrigation controller', d: { w: 1.2, h: 1 }, tip: 'The timer. Mount it in the garage or on an outside wall near power.' },
   backflow: { name: 'Backflow preventer', d: { w: 1.6, h: 0.9 }, tip: 'Required where the system joins the house water, so irrigation water cannot flow back into drinking water.' },
 };
-function irrBoxDraw(it, o) {
-  const w = it.w, h = it.h, u = o.u, k = it.type, c = { valve: '#2F7A45', timer: '#6E7377', backflow: '#B0782F' }[k];
-  const body = `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" rx="${n(Math.min(w, h) * 0.14)}" fill="${o.color ? c : '#fff'}" stroke="${o.render ? tone(c, 0, -0.2) : INK}" stroke-width="${n(u)}"/>`;
-  return (o.render && !o.icon ? `<rect x="${n(-w / 2 - 0.12)}" y="${n(-h / 2 + 0.12)}" width="${n(w)}" height="${n(h)}" rx="0.15" fill="#06120A" fill-opacity="0.3"/>` : '') + body + GTEXT(o, { valve: 'V', timer: 'C', backflow: 'BF' }[k], Math.min(w, h) * 0.62, o.color ? '#fff' : INK);
+function irrBoxDraw(it, o) {   // the drafting symbol; the rendered boxes are models in objects.js
+  const w = it.w, h = it.h, k = it.type, c = { valve: '#2F7A45', timer: '#6E7377', backflow: '#B0782F' }[k];
+  return `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" rx="${n(Math.min(w, h) * 0.14)}" fill="${o.color ? c : '#fff'}" stroke="${INK}" stroke-width="${n(o.u)}"/>` + GTEXT(o, { valve: 'V', timer: 'C', backflow: 'BF' }[k], Math.min(w, h) * 0.62, o.color ? '#fff' : INK);
 }
 for (const [k, v] of Object.entries(IRR_T)) {
   T[k] = Object.assign({ id: k, kind: 'box', furn: true, sys: 'irr', band: 6.4 }, v, { d: Object.assign({}, v.d) });
-  RDRAW[k] = DDRAW[k] = irrBoxDraw;
+  DDRAW[k] = irrBoxDraw;
   ICON[k] = { w: v.d.w, h: v.d.h, vb: [-1.2, -1.2, 2.4, 2.4] };
 }
 
@@ -6086,7 +6303,7 @@ function roadMarkup(o) {
   }
   let s = '';
   if (o.render) {
-    s += `<path d="${road}" fill="#B6B7B2"/><path d="${road}" fill="url(#ld-asphalt)"/><path d="${curb}" fill="none" stroke="#D9D6CE" stroke-width="0.5"/><path d="${curb}" transform="translate(0 0.3)" fill="none" stroke="#3A3A38" stroke-opacity="0.3" stroke-width="0.12"/>`;
+    s += streetLook(road, curb, st.cul ? [Math.min(u1, back(st.cul.x, st.cul.y)[0] - st.cul.r), off, Math.max(u2, back(st.cul.x, st.cul.y)[0] + st.cul.r), far] : two ? [u1 - 4 - (two === 'l' ? off + ROAD : 0), -depth - 4, u2 + 4 + (two === 'r' ? off + ROAD : 0), far] : [u1 - 4, off, u2 + 4, far]);
     if (walk) s += `<path d="${walk}" fill="url(#ld-concrete)"/>${unrepeat('concrete', walk, wbb, o, 'pubwalk')}<path d="${walk}" fill="none" stroke="#77736A" stroke-width="0.1"/>`;
   } else {
     s += `<path d="${road}" fill="#E6E7E2"/><path d="${curb}" fill="none" stroke="${INK}" stroke-width="0.17"/>`;
@@ -7210,42 +7427,50 @@ const SITE_UTIL = CORE.site.slice(UTIL_FROM, UTIL_TO).join('');
 const SITE_NOTES = CORE.site.slice(0, UTIL_FROM).concat(CORE.site.slice(UTIL_TO)).join('');
 /* hip roof on a rectangle: faces shaded as if lit from the south (page right) */
 function hipRoof(x1, y1, x2, y2, o) {
-  const w = x2 - x1, h = y2 - y1, base = o.render ? '#A89B8A' : (o.color ? '#EFEEE9' : '#fff');
-  const tone = (k) => (o.render ? shade(base, k) : base);
-  let R1, R2, faces;
-  if (w >= h) {
-    const r = h / 2; R1 = [x1 + r, y1 + r]; R2 = [x2 - r, y1 + r];
-    faces = [[[[x1, y1], [x2, y1], R2, R1], 0.16], [[[x1, y2], [x2, y2], R2, R1], -0.1], [[[x1, y1], R1, [x1, y2]], -0.3], [[[x2, y1], R2, [x2, y2]], 0.3]];
-  } else {
-    const r = w / 2; R1 = [x1 + r, y1 + r]; R2 = [x1 + r, y2 - r];
-    faces = [[[[x1, y1], [x1, y2], R2, R1], -0.3], [[[x2, y1], [x2, y2], R2, R1], 0.3], [[[x1, y1], [x2, y1], R1], 0.16], [[[x1, y2], [x2, y2], R2], -0.1]];
-  }
-  const line = o.render ? '#4E463C' : INK;
-  let s = faces.map(([pts, k]) => `<path d="${ptsD(pts)}Z" fill="${tone(k)}"/>`).join('');
-  if (o.render) s += `<rect x="${n(x1)}" y="${n(y1)}" width="${n(w)}" height="${n(h)}" fill="url(#ld-shingle2)"/>`;
-  s += `<path d="M${n(R1[0])},${n(R1[1])}L${n(R2[0])},${n(R2[1])}M${n(x1)},${n(y1)}L${n(R1[0])},${n(R1[1])}M${n(x2)},${n(y1)}L${n(R2[0])},${n(R2[1])}M${n(x1)},${n(y2)}L${n(w >= h ? R1[0] : R2[0])},${n(w >= h ? R1[1] : R2[1])}M${n(x2)},${n(y2)}L${n(R2[0])},${n(R2[1])}" stroke="${line}" stroke-width="0.14" fill="none"/>`;
-  return s;
+  const w = x2 - x1, h = y2 - y1;
+  if (o.render) return `<g transform="translate(${x1} ${y1})">${roofSkin(roofOf([[0, 0], [w, 0], [w, h], [0, h]], 'hip'), 'tan', ROOF_COLORS.tan[1])}</g>`;
+  const r = Math.min(w, h) / 2, R1 = [x1 + r, y1 + r], R2 = w >= h ? [x2 - r, y1 + r] : [x1 + r, y2 - r];
+  return `<rect x="${n(x1)}" y="${n(y1)}" width="${n(w)}" height="${n(h)}" fill="${o.color ? '#EFEEE9' : '#fff'}"/><path d="M${n(R1[0])},${n(R1[1])}L${n(R2[0])},${n(R2[1])}M${n(x1)},${n(y1)}L${n(R1[0])},${n(R1[1])}M${n(x2)},${n(y1)}L${n(w >= h ? R2[0] : R1[0])},${n(w >= h ? R2[1] : R1[1])}M${n(x1)},${n(y2)}L${n(w >= h ? R1[0] : R2[0])},${n(w >= h ? R1[1] : R2[1])}M${n(x2)},${n(y2)}L${n(R2[0])},${n(R2[1])}" stroke="${INK}" stroke-width="0.14" fill="none"/>`;
+}
+/* the Scott house in the Rendered style: the same plan as the line drawing, with shingles, a brick chimney and real equipment */
+function scottHouse() {
+  const K = new Laid(), R = (x0, y0, x1, y1) => wound([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]), o = { render: true }, rng = rngFor('scott'), sh = (q, k) => softShade(K, q, k);
+  let s = castShadow(`${ptsD(HOUSE)}Z${ptsD(GARAGE)}Z`, 1.8, 1, 0.34) + hipRoof(14, 53, 34, 80, o) +
+    `<g transform="translate(34 44)">${roofSkin({ faces: [{ n: [0, -1], pts: [[0, 0], [25, 0], [25, 3.1], [0, 3.1]] }], lines: [], walls: [[0, 0], [25, 0], [25, 3.1], [0, 3.1]] }, 'tan', ROOF_COLORS.tan[1])}</g>` + hipRoof(34, 47, 75, 74, o);   // the rear bay tucks in under the main roof
+  const ch = R(75.05, 57, 76.65, 63); sh(ch, 1.1); K.fill(1, ch, '#7E4334');                                             // chimney: a ring of bricks, a crown, two flues
+  for (const [x0, y0, x1, y1] of [[75.05, 57, 76.65, 57.36], [75.05, 62.64, 76.65, 63]]) for (let i = 0; i < 2; i++) K.fill(2, R(x0 + i * 0.8 + 0.02, y0 + 0.02, x0 + i * 0.8 + 0.78, y1 - 0.02), ['#A65D47', '#985240', '#B26B53'][Math.floor(rng() * 3)]);
+  for (const x of [75.05, 76.29]) for (let i = 0; i < 7; i++) K.fill(2, R(x + 0.02, 57.38 + i * 0.754, x + 0.34, 57.38 + i * 0.754 + 0.72), ['#A65D47', '#985240', '#B26B53'][Math.floor(rng() * 3)]);
+  const crown = R(75.41, 57.38, 76.29, 62.62); K.fill(3, crown, '#B8B1A4'); K.rim(4, crown, 0.08);
+  for (const y of [58.6, 61.4]) { const f = R(75.55, y - 0.55, 76.15, y + 0.55); K.fill(5, f, '#B4714F'); K.rim(6, f, 0.09); K.fill(6, inset(f, 0.12), '#2A211C'); }
+  const ac = R(76.4, 50.6, 78.8, 53), gas = R(70.3, 74.45, 71.7, 75.45), fan = [77.6, 51.8];                               // A/C unit and gas meter: things to screen with plants
+  sh(ac, 0.9); K.fill(1, ac, '#8E9492'); K.fill(2, inset(ac, 0.06), '#C9CDCA'); K.rim(3, ac, 0.1);
+  K.dot(4, fan, '#767D7B', 2); K.dot(5, fan, '#3A403F', 1.84);
+  for (let i = 0; i < 5; i++) { const a = i * Math.PI * 2 / 5, f = (r, t) => [fan[0] + r * Math.cos(a + t), fan[1] + r * Math.sin(a + t)]; K.fill(6, [f(0.15, 0), f(0.82, 0.12), f(0.86, 0.62), f(0.2, 0.9)], '#6B7371'); }
+  K.dot(7, fan, '#9AA19F', 0.42); K.dot(8, [fan[0] + 0.04, fan[1] - 0.04], '#C6CBC8', 0.2);
+  for (const r of [0.32, 0.5, 0.68, 0.86]) K.add(9, 'fill="none" stroke="#DDE1DE" stroke-width="0.035" stroke-opacity="0.85"', `M${fan[0] - r},${fan[1]}a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 ${-2 * r},0`);
+  sh(gas, 0.7); K.fill(1, gas, '#7F8583'); K.fill(2, inset(gas, 0.05), '#A9AFAC'); K.rim(3, gas, 0.08); K.line(4, [[70.5, 75.25], [71.5, 75.25]], '#C2A24B', 0.12); K.dot(5, [71, 74.85], '#E9ECE8', 0.42); K.line(6, [[71, 74.85], [71.12, 74.74]], '#3A3F3E', 0.05);
+  s += K.out();
+  const door = (k, x, y, w, a) => `<g transform="translate(${x} ${y}) rotate(${a})">${doorLook(k, w, a)}</g>`;
+  return s + door('door', 51.5, 74, 3, 180) + door('door', 53.5, 44, 3, 0) + door('slide', 68.5, 47, 7, 0) + door('garage', 24, 80, 16, 180) + door('side', 20.5, 53, 3, 0);
 }
 function cleanHouse(o) {
-  const ink = '#222', paper = o.render ? '#EDEAE3' : '#fff', lab = (x, y, t, fs, w) => `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="${w || 600}" font-size="${fs}" letter-spacing="0.05em" fill="${INK}" paint-order="stroke" stroke="${o.render ? '#E6E1D8' : '#fff'}" stroke-width="${n(fs * 0.3)}" stroke-linejoin="round">${t}</text>`;
-  let s = '';
-  if (o.render) s += castShadow(`${ptsD(HOUSE)}Z${ptsD(GARAGE)}Z`, 1.8, 1, 0.34);
-  s += hipRoof(14, 53, 34, 80, o);                                   // garage
-  s += hipRoof(34, 47, 75, 74, o);                                   // house, main block
-  s += `<path d="M34,44H59V47H34Z" fill="${o.render ? shade('#A89B8A', 0.16) : (o.color ? '#EFEEE9' : '#fff')}" stroke="${o.render ? '#4E463C' : INK}" stroke-width="0.14"/>`;  // rear bay
+  const ink = '#222', paper = '#fff', lab = (x, y, t, fs, w) => `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="${w || 600}" font-size="${fs}" letter-spacing="0.05em" fill="${INK}" paint-order="stroke" stroke="${o.render ? '#E6E1D8' : '#fff'}" stroke-width="${n(fs * 0.3)}" stroke-linejoin="round">${t}</text>`;
+  const names = lab(54.5, 57.2, 'SCOTT RESIDENCE', 1.6) + lab(24, 66.5, 'GARAGE', 1.5);
+  if (o.render) return scottHouse() + names;
+  let s = hipRoof(14, 53, 34, 80, o) + hipRoof(34, 47, 75, 74, o);   // garage; house, main block
+  s += `<path d="M34,44H59V47H34Z" fill="${o.color ? '#EFEEE9' : '#fff'}" stroke="${INK}" stroke-width="0.14"/>`;  // rear bay
   s += `<rect x="75" y="57" width="1.6" height="6" fill="${paper}" stroke="${ink}" stroke-width="0.15"/>`;   // chimney
-  s += `<path d="${ptsD(GARAGE)}Z" fill="none" stroke="${o.render ? '#2B2824' : ink}" stroke-width="${o.render ? 0.26 : 0.34}"/><path d="${ptsD(HOUSE)}Z" fill="none" stroke="${o.render ? '#2B2824' : ink}" stroke-width="${o.render ? 0.3 : 0.4}" stroke-linejoin="miter"/>`;
+  s += `<path d="${ptsD(GARAGE)}Z" fill="none" stroke="${ink}" stroke-width="0.34"/><path d="${ptsD(HOUSE)}Z" fill="none" stroke="${ink}" stroke-width="0.4" stroke-linejoin="miter"/>`;
   // doors: openings in the wall with a stoop, so students can see where walks must go
   const gap = (x1, y1, x2, y2) => `<rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}" fill="${paper}"/>`;
-  s += gap(50, 73.7, 53, 74.3) + `<rect x="49.5" y="74.3" width="4" height="2.2" rx="0.2" fill="${o.render ? '#D9D3C6' : paper}" stroke="${ink}" stroke-width="0.1"/>`;
-  s += gap(52, 43.7, 55, 44.3) + `<rect x="51.5" y="41.5" width="4" height="2.2" rx="0.2" fill="${o.render ? '#D9D3C6' : paper}" stroke="${ink}" stroke-width="0.1"/>`;
-  s += gap(65, 46.7, 72, 47.3) + `<path d="M65,46.85H72M65,47.15H72" stroke="${o.render ? '#5F8FB0' : ink}" stroke-width="0.09"/>`;
+  s += gap(50, 73.7, 53, 74.3) + `<rect x="49.5" y="74.3" width="4" height="2.2" rx="0.2" fill="${paper}" stroke="${ink}" stroke-width="0.1"/>`;
+  s += gap(52, 43.7, 55, 44.3) + `<rect x="51.5" y="41.5" width="4" height="2.2" rx="0.2" fill="${paper}" stroke="${ink}" stroke-width="0.1"/>`;
+  s += gap(65, 46.7, 72, 47.3) + `<path d="M65,46.85H72M65,47.15H72" stroke="${ink}" stroke-width="0.09"/>`;
   s += gap(19, 52.7, 22, 53.3) + gap(16, 79.7, 32, 80.3) + `<path d="M16,80H32" stroke="${ink}" stroke-width="0.12" stroke-dasharray="0.8 0.5"/>`;
   // A/C and gas meter: things to screen with plants
   s += `<rect x="76.4" y="50.6" width="2.4" height="2.4" fill="#fff" stroke="${ink}" stroke-width="0.12"/><path d="M76.4,50.6L78.8,53M78.8,50.6L76.4,53" stroke="${ink}" stroke-width="0.07"/>`;
   s += `<rect x="70.3" y="74.45" width="1.4" height="1" fill="#fff" stroke="${ink}" stroke-width="0.12"/>`;
-  s += lab(54.5, 57.2, 'SCOTT RESIDENCE', 1.6) + lab(24, 66.5, 'GARAGE', 1.5);
-  return s;
+  return s + names;
 }
 /* small notes on the clean house; they live on the Notes & labels layer */
 function houseNotes() {
@@ -7292,7 +7517,7 @@ function imageMarkup() {
 }
 function baseMarkup(o) {
   if (!isScott()) return customBase(o);
-  const paved = o.render ? `<rect x="-5" y="112" width="92" height="9" fill="#B6B7B2"/><rect x="-5" y="112" width="92" height="9" fill="url(#ld-asphalt)"/><path d="M-5,112H87" stroke="#D9D6CE" stroke-width="0.5"/><path d="M-5,112.3H87" stroke="#3A3A38" stroke-opacity="0.35" stroke-width="0.12"/>` +
+  const paved = o.render ? streetLook('M-5,112H87V121H-5Z', 'M-5,112H87', [-5, 112, 87, 121]) +
     `<rect x="0" y="107" width="82" height="3.5" fill="url(#ld-concrete)" stroke="#77736A" stroke-width="0.1"/>${unrepeat('concrete', 'M0,107H82V110.5H0Z', [0, 107, 82, 110.5], o, 'walk')}<path d="${ptsD(DRIVE_POLY)}Z" fill="url(#ld-concrete)" stroke="#77736A" stroke-width="0.12"/>${unrepeat('concrete', ptsD(DRIVE_POLY) + 'Z', bbOf(DRIVE_POLY), o, 'drive')}` +
     `<text x="41" y="117.3" text-anchor="middle" font-family="${FONT}" font-weight="600" font-size="2" letter-spacing="0.3em" fill="#2A2A28">${esc((CORE.base.find((e) => /letter-spacing="0.3em"/.test(e)) || '').replace(/<[^>]+>/g, '') || 'STREET')}</text>` : '';
   return `<g transform="${CORE_T}">${BASE_LOT}${view.floor ? BASE_FLOOR : ''}</g>` + paved + (view.floor ? '' : cleanHouse(o));

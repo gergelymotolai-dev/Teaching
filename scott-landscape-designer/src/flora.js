@@ -771,6 +771,21 @@ function unrepeat(f, d, bb, o, id) {
   });
 }
 
+/* a street: worn asphalt with soft stains and a few sealed cracks, a concrete gutter along the curb */
+function streetLook(road, curb, bb) {
+  const id = 'st-' + seedOf(road + curb), rng = rngFor(id), W = bb[2] - bb[0], H = bb[3] - bb[1], px = (q) => bb[0] + q * W, py = (q) => bb[1] + q * H, wide = W >= H;
+  let spots = '', cracks = '';
+  for (let i = 0, m = clamp(Math.round(W * H / 170), 4, 70); i < m; i++) { const a = 5 + rng() * 9, b = 1.4 + rng() * 2.2; spots += `<ellipse cx="${n(px(rng()))}" cy="${n(py(rng()))}" rx="${n(wide ? a : b)}" ry="${n(wide ? b : a)}" fill="url(#ld-blot${i % 2 ? 'L' : 'D'})"/>`; }
+  for (let i = 0, m = clamp(Math.round(Math.max(W, H) / 34), 2, 12); i < m; i++) {
+    let x = px(rng()), y = py(rng()), a = (wide ? 0 : Math.PI / 2) + (rng() < 0.4 ? Math.PI / 2 : 0) + (rng() - 0.5) * 0.7;
+    cracks += `M${n(x)},${n(y)}`;
+    for (let j = 0, k = 4 + Math.floor(rng() * 5); j < k; j++) { a += (rng() - 0.5) * 0.9; x += Math.cos(a) * (0.7 + rng()); y += Math.sin(a) * (0.7 + rng()); cracks += `L${n(x)},${n(y)}`; }
+  }
+  return `<defs><clipPath id="${id}"><path d="${road}"/></clipPath></defs><path d="${road}" fill="#AFB1AD"/><g clip-path="url(#${id})">${spots}<path d="${cracks}" fill="none" stroke="#5A5B57" stroke-opacity="0.34" stroke-width="0.09" stroke-linejoin="round"/>` +
+    `<path d="${curb}" fill="none" stroke="#C8C6BC" stroke-width="3.4"/><path d="${curb}" fill="none" stroke="#5F5D55" stroke-opacity="0.4" stroke-width="3.4" stroke-dasharray="0.08 9.92"/></g><path d="${road}" fill="url(#ld-asphalt)"/>` +
+    `<path d="${curb}" fill="none" stroke="#8F8C82" stroke-width="0.62"/><path d="${curb}" fill="none" stroke="#DAD7CD" stroke-width="0.46"/>`;
+}
+
 /* ------------------------------------------------------------------ whole-yard backgrounds: small tiles of plants, one per kind and season, drawn once and kept, laid as a patchwork */
 const groundCache = new Map();
 /* kind: which plant leads in this tile (a drift); -1 = all of them, for the library picture */

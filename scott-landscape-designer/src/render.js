@@ -642,6 +642,7 @@ function makeDefs() {
   d += '<radialGradient id="ld-dome" cx="0.66" cy="0.32" r="0.86"><stop offset="0" stop-color="#FFF3A8" stop-opacity="0.26"/><stop offset="0.38" stop-color="#FFF3A8" stop-opacity="0.04"/><stop offset="0.62" stop-color="#021208" stop-opacity="0.1"/><stop offset="1" stop-color="#021208" stop-opacity="0.52"/></radialGradient>';
   // crowns: a warm light on the sunny shoulder that fades out well inside the edge; fruit: a round, shaded body
   d += '<radialGradient id="ld-sunlit" cx="0.68" cy="0.3" r="0.42"><stop offset="0" stop-color="#FFF6B8" stop-opacity="0.2"/><stop offset="1" stop-color="#FFF6B8" stop-opacity="0"/></radialGradient>';
+  for (const [k, c, op] of [['D', '#130D06', 0.1], ['L', '#FFF7E6', 0.13]]) d += `<radialGradient id="ld-blot${k}"><stop offset="0" stop-color="${c}" stop-opacity="${op}"/><stop offset="0.5" stop-color="${c}" stop-opacity="${op * 0.6}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`;   // weather stains
   d += '<radialGradient id="ld-shade"><stop offset="0.7" stop-color="#06120A" stop-opacity="0.72"/><stop offset="0.88" stop-color="#06120A" stop-opacity="0.38"/><stop offset="1" stop-color="#06120A" stop-opacity="0"/></radialGradient>';
   d += '<radialGradient id="ld-orb" cx="0.64" cy="0.34" r="0.75"><stop offset="0" stop-color="#FFF4D0" stop-opacity="0.38"/><stop offset="0.4" stop-color="#FFF4D0" stop-opacity="0.04"/><stop offset="1" stop-color="#2A1204" stop-opacity="0.42"/></radialGradient>';
   d += furnDefs();
@@ -1180,11 +1181,7 @@ function trellisDraw(it, o, rng) {
     const big = st === 'tomato' || st === 'espalier', q = big ? 0.13 : 0.055, on = spots.filter(() => rng() < (big ? 0.7 : 0.5)).map(([x, y, r]) => [x + (rng() - 0.5) * r, y + (rng() - 0.5) * r]);
     s += fruits(on, q, T0.fr, rng, big ? 3 : 9, big ? 5 : 5.5);
   }
-  s += wires.map((w) => `<path d="${ptsD(w)}" fill="none" stroke="#D7DCDF" stroke-opacity="0.85" stroke-width="0.05"/>`).join('');
-  if (T0.vine >= 2) s += vines.map((p) => `<circle cx="${n(p[0])}" cy="${n(p[1])}" r="0.16" fill="#4A3526"/>`).join('');
-  const pr = st === 'bean' || st === 'tomato' ? 0.12 : 0.26;
-  s += posts.map((p) => `<circle cx="${n(p[0])}" cy="${n(p[1])}" r="${pr}" fill="#7A5B3C" stroke="#3B2A1A" stroke-width="0.04"/><circle cx="${n(p[0] + pr * 0.25)}" cy="${n(p[1] - pr * 0.25)}" r="${n(pr * 0.4)}" fill="#A7835B"/>`).join('');
-  return s;
+  return s + trellisFrame(posts, wires, T0.vine >= 2 ? vines : [], st === 'bean' || st === 'tomato');
 }
 
 const GARDEN_T = {
