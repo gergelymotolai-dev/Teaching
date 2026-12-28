@@ -501,7 +501,12 @@ function pjDraw() {
     sides = lotSides(P);
     for (const e of sides) e.st = st[P.findIndex((q) => dist(q, e.a) < 0.01)];
   } finally { state = keep; }
-  const W = box.clientWidth || 400, H = box.clientHeight || 400, k = Math.min((W - 34) / F.w, (H - 34) / F.h), fs = 11.5 / k, vw = W / k, vh = H / k, own = LOTS[pj.lot.k] === LOTS.own;
+  /* the words first: the notes under the picture take some of its room */
+  const own = LOTS[pj.lot.k] === LOTS.own, A = B.facts, big = A.lot >= 4000 ? ` (${(A.lot / 43560).toFixed(2)} acre)` : '', num = (v) => Math.round(v).toLocaleString('en-US');
+  $('pjFacts').innerHTML = own ? `About ${num(pj.lot.w)} × ${num(pj.lot.d)} ft to start with` : `Lot ${num(A.lot)} sq ft${big}` + (A.house ? ` · House ${num(A.house)} sq ft${A.garage ? ` · Garage ${num(A.garage)}` : ''} · Covers ${Math.round((A.house + A.garage) / A.lot * 100)}% of the lot` : '');
+  $('pjNotes').innerHTML = B.notes.concat(added.notes.map((q) => q.t)).map((t) => `<li>${esc(t)}</li>`).join('');
+  if ($('stNote')) $('stNote').textContent = (on.length ? 'Real plants, beds and paving, fitted to this yard. You can change all of it later.' : 'Optional. Pick one or more, or start with an empty yard.') + (pjNo().length ? ' Front yard and patio garden need a house: pick one in step 3.' : '');
+  const W = box.clientWidth || 400, H = box.clientHeight || 400, k = Math.min((W - 34) / F.w, (H - 34) / F.h), fs = 11.5 / k, vw = W / k, vh = H / k;
   const tag = (x, y, t, ang, col) => { let a = ang * 180 / Math.PI; if (a > 90.5) a -= 180; if (a < -89.5) a += 180; return `<text x="${n(x)}" y="${n(y)}" transform="rotate(${n(a)} ${n(x)} ${n(y)})" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="${n(fs)}" fill="${col}" paint-order="stroke" stroke="#fff" stroke-width="${n(fs * 0.34)}" stroke-linejoin="round">${t}</text>`; };
   const ft = (v) => `${Math.round(v * 10) / 10}′`;
   let d = '';
@@ -518,11 +523,7 @@ function pjDraw() {
     if (len * k > 15) d += tag((m.a[0] + m.b[0]) / 2, (m.a[1] + m.b[1]) / 2, ft(len), len * k > 34 ? Math.atan2(uy, ux) : 0, '#14406E');
   }
   box.innerHTML = `<svg viewBox="${n(F.x + F.w / 2 - vw / 2)} ${n(F.y + F.h / 2 - vh / 2)} ${n(vw)} ${n(vh)}">${s}${d}</svg>`;
-  const A = B.facts, big = A.lot >= 4000 ? ` (${(A.lot / 43560).toFixed(2)} acre)` : '', num = (v) => Math.round(v).toLocaleString('en-US');
-  $('pjFacts').innerHTML = own ? `About ${num(pj.lot.w)} × ${num(pj.lot.d)} ft to start with` : `Lot ${num(A.lot)} sq ft${big}` + (A.house ? ` · House ${num(A.house)} sq ft${A.garage ? ` · Garage ${num(A.garage)}` : ''} · Covers ${Math.round((A.house + A.garage) / A.lot * 100)}% of the lot` : '');
   if (B.place) for (const [key, v] of [['setback', B.place.set], ['side', B.place.side]]) { const el = $('pjPane').querySelector(`[data-pj="${key}"]`); if (el) el.placeholder = `${n(v)} (auto)`; }
-  $('pjNotes').innerHTML = B.notes.concat(added.notes.map((q) => q.t)).map((t) => `<li>${esc(t)}</li>`).join('');
-  if ($('stNote')) $('stNote').textContent = (on.length ? 'Real plants, beds and paving, fitted to this yard. You can change all of it later.' : 'Optional. Pick one or more, or start with an empty yard.') + (pjNo().length ? ' Front yard and patio garden need a house: pick one in step 3.' : '');
 }
 function pjCreate() {
   const f = pj, on = pjLayouts();

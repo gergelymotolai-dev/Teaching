@@ -205,6 +205,8 @@ async function nativePart(b) {
   await p.setup(); await p.step(3); for (const k of KINDS) await p.click(`#pjPane .tile:has([data-starter="${k}"])`);
   for (const style of ['classic', 'native', 'easy']) {
     await p.click(`#pjPane [data-planting="${style}"]`); await p.waitForTimeout(600); const said = await p.textContent('#pjNotes');
+    const off = await p.evaluate(() => { const b = document.getElementById('pjSheet'), v = b.querySelector('svg').viewBox.baseVal; return Math.abs(v.width / v.height - b.clientWidth / b.clientHeight); });
+    ok(off < 0.01, `${style}: the preview fills its box, with or without a note under it (${off.toFixed(3)})`);
     if (style !== 'classic') { await p.click('#pjNext'); await p.waitForTimeout(500); const n = (await p.st()).items.filter((i) => i.sl === 'privacy' && (i.type === 'etree' || i.type === 'bshrub')).length; ok(/only (one|two) evergreen/.test(said) === (n > 0 && n < 3), `${style}: ${n} evergreen${n === 1 ? '' : 's'} for privacy, and the note says ${said ? '“' + said + '”' : 'nothing'}`); await p.setup(); await p.step(3); for (const k of KINDS) await p.click(`#pjPane .tile:has([data-starter="${k}"])`); }
   }
   await p.context().close();
