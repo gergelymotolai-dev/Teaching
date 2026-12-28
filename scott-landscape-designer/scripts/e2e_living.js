@@ -130,7 +130,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../dist/verdant-studio.html');
   const tree = await newest(ids);
   await click(62, 30 - 12);   // select the tree by its canopy edge
   await p.evaluate(() => { const r = document.querySelector('[data-f="op"]'); r.value = 40; r.dispatchEvent(new Event('input', { bubbles: true })); });
-  await p.waitForTimeout(600);
+  await p.waitForFunction((id) => (JSON.parse(localStorage.getItem('scottDesign.v1')).items.find((i) => i.id === id) || {}).op === 0.4, tree.id, { timeout: 5000 }).catch(() => {});   // saved a moment after the last change, later on a busy machine
   ok((await items()).find((i) => i.id === tree.id).op === 0.4, 'opacity slider makes the tree 40% opaque');
   ok(await p.evaluate((id) => document.querySelector(`[data-id="${id}"]`).getAttribute('opacity') === '0.4', tree.id), 'the canopy draws at 40%');
   ids = (await items()).map((i) => i.id); await p.click('[data-libtab="plants"]'); await p.click('[data-sp="acsa"]'); await click(20, 30); await p.keyboard.press('Escape'); const tree2 = await newest(ids);

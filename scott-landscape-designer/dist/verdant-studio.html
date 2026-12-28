@@ -8704,7 +8704,7 @@ function setTitleField(k, v) {
 function wantList() { if (!Array.isArray(state.wants)) state.wants = []; return state.wants; }
 function buildingPolys() {
   const b = isScott() ? [{ poly: HOUSE, name: 'house' }, { poly: GARAGE, name: 'garage' }] : [];
-  for (const it of state.items) if (it.type === 'building' && !it.hidden) b.push({ poly: it.pts, name: it.label ? it.label.toLowerCase() : 'building', id: it.id, floors: it.floors || 1 });
+  for (const it of state.items) if (it.type === 'building' && !it.hidden) b.push({ poly: it.pts, name: it.label ? it.label.toLowerCase() : 'building', id: it.id, floors: it.floors || 1, smooth: it.smooth });
   return b;
 }
 let state = blankState();
@@ -10722,11 +10722,43 @@ function heartOf(it) {
   }
   return best;
 }
+/* How far a trunk must stand from the buildings, as the lab handout says: 15 ft from a side, 12 ft from a corner. A corner is one that sticks out of all the
+   buildings together. Where a garage continues a wall, where two walls meet inward and all round a curved building, the 15 ft count. A trunk in front of the
+   last 5 ft of a wall still stands at the corner. Distances count as the message shows them, to a tenth of a foot. */
+const AT_SIDE = 15, AT_CORNER = 12, CORNER_REACH = 5;
+/* the outlines without points that repeat or lie on a straight wall, and which corners stick out: less than 160 degrees of building around them, both 1 ft away (a round wall has none) and 3 ft away (nor has a gap or a step of a foot) */
+function trunkWalls(bldg) {
+  const out = (q, R) => { let n = 0; for (let k = 0; k < 36; k++) { const a = (k + 0.4) * Math.PI / 18, s = [q[0] + R * Math.cos(a), q[1] + R * Math.sin(a)]; if (bldg.some((b) => inPoly(s, b.poly))) n++; } return n < 16; };
+  return bldg.map((b) => {
+    const P = b.poly.slice();
+    for (let i = 0; i < P.length && P.length > 3;) if (segDist(P[i], P[(i || P.length) - 1], P[(i + 1) % P.length]) < 0.12) P.splice(i, 1); else i++;
+    return { P, corner: P.map((q) => !b.smooth && out(q, 1) && out(q, 3)) };
+  });
+}
+/* null where a trunk stands well, else the distance to name. side: it is meant from a side, because a corner that is far enough is nearer */
+function trunkTooClose(p, walls) {
+  const ft = (v) => Math.round(v * 10) / 10;
+  let bad = Infinity, front = Infinity, near = Infinity;
+  for (const { P, corner } of walls) {
+    if (inPoly(p, P)) return { d: 0, side: false };
+    P.forEach((a, i) => {
+      const j = (i + 1) % P.length, c = P[j], L = dist(a, c), t = L ? ((p[0] - a[0]) * (c[0] - a[0]) + (p[1] - a[1]) * (c[1] - a[1])) / L : -1, da = ft(dist(p, a)), d = ft(segDist(p, a, c));
+      near = Math.min(near, d);
+      if (da < (corner[i] ? AT_CORNER : AT_SIDE)) bad = Math.min(bad, da);
+      if (t < 0 || t > L) return;   // not in front of this wall
+      front = Math.min(front, d);
+      if (d < ((corner[i] && t <= CORNER_REACH) || (corner[j] && L - t <= CORNER_REACH) ? AT_CORNER : AT_SIDE)) bad = Math.min(bad, d);
+    });
+  }
+  if (bad === Infinity) return null;
+  bad = Math.min(bad, front);
+  return { d: bad, side: bad > near };
+}
 function runCheck() {
   checkRun = true;
   if (waits($('issues'), runCheck)) return;
   const issues = [];
-  const bldg = buildingPolys(), L = lot(), scott = isScott();
+  const bldg = buildingPolys(), walls = trunkWalls(bldg), L = lot(), scott = isScott();
   const trees = state.items.filter((i) => T[i.type].tree && !i.hidden);
   for (const it of state.items) {
     if (it.hidden) continue;
@@ -10734,8 +10766,8 @@ function runCheck() {
     if (t.tree) {
       const p = [it.x, it.y];
       for (const b of bldg) if (polyDist(p, b.poly) < it.r) issues.push({ id: it.id, msg: `${nameOf(it)}: the canopy hangs over the ${b.name} roof. Move it out or choose a smaller tree.` });
-      const dh = bldg.length ? Math.min(...bldg.map((b) => polyDist(p, b.poly))) : Infinity;
-      if (dh < 15) issues.push({ id: it.id, msg: `${nameOf(it)}: the trunk is only ${dh.toFixed(1)} ft from the ${scott ? 'house' : 'building'}. Keep trees 15–20 ft from the side and 12–15 ft from a corner.` });
+      const close = trunkTooClose(p, walls);
+      if (close) issues.push({ id: it.id, msg: `${nameOf(it)}: the trunk is only ${close.d.toFixed(1)} ft from the ${close.side ? 'side of the ' : ''}${scott ? 'house' : 'building'}. Keep trees 15–20 ft from the side and 12–15 ft from a corner.` });
       for (const w of scott ? WIRES : []) {
         if (segDist(p, w.a, w.b) < it.r) issues.push({ id: it.id, msg: `${nameOf(it)}: the canopy reaches ${w.name}${sp && sp.h > w.h ? `, and it grows ${sp.h} ft tall (the wire is ${w.h} ft up)` : ''}. Move it, or use a small tree under 25 ft.${view.util ? '' : ' Turn on View → Utility lines to see the wires.'}` });
       }

@@ -1,7 +1,7 @@
 const { chromium } = require('./launch');
 /* End-to-end check of the professional project setup: lot and house shapes, streets, the live preview, roofs and doors
  * under Properties, changing the lot later, drawing a lot and a house by hand, phone and small-screen fit, reopening,
- * windows that keep what was typed, and messages that show inside an open window.
+ * windows that keep what was typed, messages that show inside an open window, and how far trees must stand from the buildings.
  *   node scripts/e2e_project.js [output-dir] */
 const path = require('path'), fs = require('fs');
 const D = (process.argv[2] || path.resolve(__dirname, '../test-output')) + '/';
@@ -31,7 +31,7 @@ const box = (P) => [Math.min(...P.map((q) => q[0])), Math.min(...P.map((q) => q[
 
 (async () => {
   const b = await chromium.launch();
-  await Promise.all([setupPart(b), planPart(b), handPart(b), fitPart(b), windowPart(b)]);
+  await Promise.all([setupPart(b), planPart(b), handPart(b), fitPart(b), windowPart(b), trunkPart(b)]);
   ok(!errs.length, errs.length ? 'console errors: ' + errs.slice(0, 4).join(' | ') : 'no console errors');
   ok(!reqs.length, reqs.length ? 'network requests: ' + reqs.slice(0, 3).join(' ') : 'no network requests');
   await b.close();
@@ -271,5 +271,35 @@ async function windowPart(b) {
   await p.click('[data-step="3"]'); await p.waitForTimeout(250); await p.dblclick('#pjPane .tile:has([data-starter="front"])'); await p.waitForTimeout(250); ok(await p.isChecked('[data-starter="front"]'), 'a layout stays ticked after a double click'); await p.click('#dlg [data-close]');
   await p.dblclick('[data-menu="2"]'); await p.waitForTimeout(100); ok(await p.locator('.menu.open').count() === 1, 'a menu stays open after a double click'); await p.keyboard.press('Escape');
   await p.click('#libList ~ * >> text=Add your own plant').catch(() => p.click('text=Add your own plant')); await p.click('#cpSave'); await p.waitForTimeout(120); m = await msg(); ok(m.seen && /name/.test(m.text), 'what a form still needs is said in its window: ' + m.text);
+  await p.context().close();
+}
+
+/* the design check: a trunk stands 15 ft from a side of the buildings and 12 ft from an outside corner */
+async function trunkPart(b) {
+  const p = await open(b, 1440, 900), at = (q, u, d) => { const L = Math.hypot(u[0], u[1]); return [q[0] + u[0] / L * d, q[1] + u[1] / L * d]; };
+  const spots = async (what, list, drawn) => {   // drawn: buildings as people draw them, in place of what is there
+    const s = await p.st(), one = s.items.find((i) => i.type === 'building'); if (drawn) s.items = drawn.map((d, i) => ({ id: 'b' + i, type: 'building', pts: d.pts, smooth: !!d.smooth, roof: one.roof, label: '' }));
+    s.items = s.items.filter((i) => i.type !== 'dtree').concat(list.map(([label, [x, y]], i) => ({ id: 'tr' + i, type: 'dtree', sp: 'lain', x, y, r: 7.5, label })));
+    await p.setInputFiles('#fileIn', { name: 'trees.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(s)) }); await p.waitForTimeout(500);
+    await p.click('[data-pane="pCheck"]'); await p.click('#bCheck'); await p.waitForTimeout(150); const txt = await p.textContent('#issues');
+    for (const [label, , want] of list) { const got = (txt.match(new RegExp(`“${label}”: the trunk is only ([\\d.]+) ft from the building`)) || [])[1] || ''; ok(got === want, `${what}, trunk ${label}: ${got ? 'only ' + got + ' ft' : 'fine'}${got === want ? '' : ', should be ' + (want || 'fine')}`); }
+  };
+  const poly = async (l) => (await p.st()).items.find((i) => i.label === l).pts;
+  await p.setup(); await p.fill('[data-pj="name"]', 'Trees'); await p.click('#pjCreate'); await p.waitForTimeout(200);
+  const H = box(await poly('HOUSE')), G = box(await poly('GARAGE')), mid = (H[0] + H[2]) / 2;
+  ok(H[2] === G[0] && H[3] === G[3] && G[1] > H[1] + 3, 'the garage stands against the house and continues its front wall');
+  await spots('house and garage', [
+    ['off the corner', at([H[0], H[1]], [-1, -1], 13), ''], ['off the garage corner', at([G[2], G[3]], [1, 1], 13), ''], ['at 11.97 ft', at([H[0], H[3]], [-1, 1], 11.97), ''], ['too near the corner', at([H[0], H[3]], [-1, 1], 11.4), '11.4'],
+    ['four feet along the wall', [H[0] + 4, H[1] - 13], ''], ['six feet along the wall', [H[0] + 6, H[1] - 13], '13.0'], ['behind the house', [mid, H[1] - 13], '13.0'], ['at 14.97 ft', [mid, H[1] - 14.97], ''],
+    ['where the garage begins', [G[0], G[3] + 13], '13.0'], ['at the inward corner', [G[0] + 13, G[1] - 13], '13.0'], ['on the roof', [mid, (H[1] + H[3]) / 2], '0.0']]);
+  await p.setup(); await p.fill('[data-pj="name"]', 'Turned'); await p.step(2); await p.selectOption('[data-pj="garage"]', 'none'); await p.fill('[data-pj="rot"]', '15'); await p.press('[data-pj="rot"]', 'Tab'); await p.click('#pjCreate'); await p.waitForTimeout(200);
+  const T = await poly('HOUSE'), c = [0, 1].map((k) => T.reduce((s, q) => s + q[k], 0) / T.length), wall = [0, 1].map((k) => (T[0][k] + T[1][k]) / 2), out = [wall[0] - c[0], wall[1] - c[1]];
+  ok(T.length === 4 && Math.abs(T[0][1] - T[1][1]) > 5 && Math.abs(T[0][0] - T[1][0]) > 5, 'the house is turned');
+  await spots('turned house', [['off the corner', at(T[2], [T[2][0] - c[0], T[2][1] - c[1]], 12.5), ''], ['too near the corner', at(T[2], [T[2][0] - c[0], T[2][1] - c[1]], 11), '11.0'], ['at the wall', at(wall, out, 13), '13.0'], ['far enough', at(wall, out, 15.2), '']]);
+  const rect = (x, y, X, Y) => [[x, y], [X, y], [X, Y], [x, Y]];
+  await spots('one click too many on a straight wall', [['off the corner', [26, 21], ''], ['four feet along the wall', [39, 17], ''], ['at the wall', [50, 17], '13.0']], [{ pts: [[35, 30], [37, 30], [65, 30], [65, 50], [35, 50]] }]);
+  await spots('garage half a foot beside the house', [['in front of the joint', [55.2, 78], '13.0'], ['off the garage corner', at([79.5, 65], [1, 1], 13), '']], [{ pts: rect(5, 35, 55, 65) }, { pts: rect(55.5, 41, 79.5, 65) }]);
+  await spots('curved building', [['too near', [60.5, 40], '12.5'], ['far enough', [63.5, 40], '']], [{ pts: [[48, 43], [43, 48], [37, 48], [32, 43], [32, 37], [37, 32], [43, 32], [48, 37]], smooth: true }]);
+  await spots('step of two feet', [['in front of it', [51, 78], '12.0'], ['off the far corner', at([5, 66], [-1, 1], 13), '']], [{ pts: [[5, 35], [79, 35], [79, 64], [55, 64], [55, 66], [5, 66]] }]);
   await p.context().close();
 }

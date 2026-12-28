@@ -27,7 +27,7 @@ Right now students do this on paper. This tool lets them do it online too: place
 | `src/vendor/` | Bundled jsPDF 2.5.1 (MIT) and Oswald / Source Sans 3 variable fonts (SIL OFL), with their licenses. The fonts are also embedded in the exported sheet, so PNG/PDF use the real typefaces. |
 | `scripts/launch.js` | How every suite starts Chromium: it skips the tutorial, which opens in every fresh browser. `newContext({ tour: true })` gives a real first start. Use it in any new test or check script. |
 | `scripts/e2e_tutorial.js` | Playwright check of the tutorial: first start only, every step tried and checked off, Back / Skip / Clear, keyboard, phone and tablet (`node scripts/e2e_tutorial.js`). |
-| `scripts/e2e_project.js` | Playwright check of the professional project setup: every lot and house shape, street sides, roofs and doors, changing the lot later, drawing a lot and house by hand, small screens, reopening, windows that keep what was typed, the Export window on laptop screens (`node scripts/e2e_project.js`). |
+| `scripts/e2e_project.js` | Playwright check of the professional project setup: every lot and house shape, street sides, roofs and doors, changing the lot later, drawing a lot and house by hand, small screens, reopening, windows that keep what was typed, the Export window on laptop screens, how far trees must stand from the buildings (`node scripts/e2e_project.js`). |
 | `scripts/e2e_starters.js` | Playwright check of the starter layouts: the setup step and the dialog, fit on many lots and houses, editing and replacing, reopening, small screens, the Scott lab left alone (`node scripts/e2e_starters.js`). |
 | `scripts/e2e_compare.js` | Playwright check of the before and after view: slider, side by side, zoom, keyboard, what each side shows, the yard before, picture, PDF and proposal page, small screens (`node scripts/e2e_compare.js`). |
 | `scripts/e2e_lab.js` | Playwright check that the **Scott Residence lab stays word for word as it is**: it opens `scripts/fixtures/scott-lab.json` (one of nearly everything, 31 items) and compares every menu, the Garden tab, schedule, cost, Show tab, design check, Export dialog and Properties with the text kept in that file. After a change to the lab that is wanted: `node scripts/e2e_lab.js --write`, then read the diff of the fixture (`node scripts/e2e_lab.js`). |
@@ -260,7 +260,11 @@ Use the symbol styles from `reference/original/plan_graphic_symbols_scan.png` an
 - **Client wants:** seven checkboxes, saved with the design: sidewalk to the front door; recreation area; outdoor sitting and entertaining area with partial shade; privacy on the patio and from the busy street on the west side; flower gardens front and back; small vegetable garden; wood stockpile area.
 - **Design check** (`#bCheck` → `#issues`). Each issue gets a "Show" button that selects the item. Checks:
   1. A tree canopy overlaps the house or garage roof.
-  2. A tree trunk is closer than 15 ft to the house (the handout says 15–20 ft from the side, 12–15 ft from a corner).
+  2. A tree trunk is too close to a building: under 15 ft from a side or under 12 ft from a corner (the handout says 15–20 ft from the side, 12–15 ft from a corner; Gary asked for the corner rule on 28 Dec 2026). It holds in the lab and in every other project. `trunkWalls()` and `trunkTooClose()` in `src/app.js`:
+     - A corner is one that sticks out of all the buildings together. Where a garage continues a wall (also with a gap or a step of up to a foot), where two walls meet inward and all round a curved building, the 15 ft count. Points that lie on a straight wall are left out first.
+     - A trunk in front of the last 5 ft of a wall still stands at the corner.
+     - Distances count as the message shows them, to a tenth of a foot. The message says “from the side of the house” when a corner that is far enough is nearer than the side that is too close.
+     - The starter layouts keep their trees 15 ft away everywhere.
   3. A tree canopy reaches the overhead line or the service drop.
   4. An item is outside the property line, or sits on the driveway.
   5. A client-wants item is still unchecked.

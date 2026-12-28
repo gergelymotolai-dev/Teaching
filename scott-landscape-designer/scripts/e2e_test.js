@@ -146,6 +146,16 @@ async function run(w, h, tag) {
   await tool('dtree'); await click(40, 40); await press('Escape');
   let txt = await check();
   ok(/roof/.test(txt) && /trunk is only/.test(txt), 'tree against house flagged');
+  /* the trunk: 15 ft from a side of the house, 12 ft from an outside corner, as the lab handout says */
+  {
+    await page.click('#bClear'); await page.click('#bClearYes'); await tool('dtree'); await click(24.8, 34.8); await press('Escape');
+    ok((await count()) === 1 && !/trunk is only/.test(await check()), 'a tree planted 13 ft off the corner of the house: not a word about its trunk');
+    const spots = { 'off the corner': [24.8, 34.8, ''], 'off the garage corner': [43.2, 89.2, ''], 'four feet along the wall': [38, 31, ''], 'too near the corner': [26, 36, '11.3'], 'at the back wall': [46, 31, '13.0'], 'in front of the kitchen': [68, 34, '13.0'], 'beside the garage in front': [47, 88, '14.0'], 'far enough': [46, 29, ''], 'off a corner but near the next wall': [64, 33, '14.0 ft from the side of'] };
+    const d = await page.evaluate(() => JSON.parse(localStorage.getItem('scottDesign.v1'))); d.items = Object.entries(spots).map(([label, [x, y]], i) => ({ id: 'tr' + i, type: 'dtree', sp: 'lain', x, y, r: 7.5, label }));
+    await page.setInputFiles('#fileIn', { name: 'trees.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(d)) }); await page.waitForTimeout(500);
+    txt = await check();
+    for (const [label, [, , want]] of Object.entries(spots)) { const got = (txt.match(new RegExp(`“${label}”: the trunk is only ([\\d.]+(?: ft from the side of)?)(?: ft from)? the house\\. Keep trees 15–20 ft from the side and 12–15 ft from a corner\\.`)) || [])[1] || ''; ok(got === want, `trunk ${label}: ${got ? 'only ' + got : 'fine'}${got === want ? '' : ', should be ' + (want || 'fine')}`); }
+  }
   await page.click('#bClear'); await page.click('#bClearYes');
   await tool('etree'); await click(20, 6); await press('Escape');
   txt = await check();
