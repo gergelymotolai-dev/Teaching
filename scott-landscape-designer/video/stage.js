@@ -16,15 +16,25 @@ class Stage {
     const a = await open({ viewport: { width: W, height: H }, deviceScaleFactor: o.dpr || 2.25, acceptDownloads: true, tour: !!o.tour });
     Object.assign(S, { b: a.b, p: a.p, errs: a.errs, T: 0, ev: [], n: 0, pos: o.pos || [W * 0.55, H * 0.62], lineEnd: -9, last: '' });
     S.p.setDefaultTimeout(9000);
-    await S.p.addStyleTag({ content: '*{caret-color:transparent!important}' });   // a text cursor blinks at random in still pictures
+    await S.p.addStyleTag({ content: '*{caret-color:transparent!important}.toast{transition:none!important;opacity:0!important}.toast[data-film]{opacity:1!important}' });   // a text cursor blinks at random in still pictures; for the messages see message()
+    await S.p.evaluate(() => {
+      const t = document.getElementById('toast'); let n = 0; window.vidHome = t.parentElement;
+      new MutationObserver(() => { t.dataset.film = ++n; }).observe(t, { childList: true });
+    });
     return S;
   }
   /* code inside the app's own scope */
   ev_(f, a) { return this.p.evaluate(([s, x]) => vs(s)(x), [f, a]); }
   log(k, o) { this.ev.push(Object.assign({ t: +this.T.toFixed(3), k }, o)); }
+  /* the program's short messages go by the time in the film, not by the time it takes to record: each stays as long as in the program and is never caught half faded */
+  async message() {
+    const m = await this.p.evaluate((first) => { const t = document.getElementById('toast'); if (first || (t.dataset.win && t.parentElement === window.vidHome)) delete t.dataset.film; return t.dataset.film ? [t.dataset.film, Math.max(2.2, t.textContent.length * 0.06)] : null; }, !this.n);   // not the ones from before the first picture; one about a window goes with it
+    if (m && m[0] !== this.msg) { this.msg = m[0]; this.msgEnd = this.T + m[1]; } else if (m && this.T >= this.msgEnd) await this.p.evaluate(() => { delete document.getElementById('toast').dataset.film; });
+  }
   /* x: seconds of cross-fade from the picture before */
   async shot(wait, x) {
     if (wait) await this.p.waitForTimeout(wait);
+    await this.message();
     const buf = await this.p.screenshot({ type: 'jpeg', quality: 95 });
     if (this.last && buf.equals(this.last)) return;
     this.last = buf; const f = String(this.n++).padStart(4, '0') + '.jpg'; fs.writeFileSync(this.dir + f, buf); this.log('shot', x ? { f, x } : { f });

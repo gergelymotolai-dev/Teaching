@@ -41,4 +41,5 @@ Chapters: `intro start lot house yard change check show seven end`. `check` goes
 - Outlines are cut off at the edge of the picture, labels are not: check where a label stands when the camera changes.
 - The names in the film (Garcia Residence, Maria Garcia, Dana Reed) are made up.
 - The program marks a number or a search word when it is clicked, so what is typed replaces it. `Stage.type()` relies on that and stops with an error if something else is still in the field.
+- The program's short messages stay as long as they would on the screen, counted in the time of the film (`message()` in `stage.js`). A chapter starts without one.
 - In chapter 5 a tree is put too close to the garage on purpose: the design check finds it in chapter 6.
