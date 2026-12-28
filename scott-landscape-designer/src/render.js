@@ -233,25 +233,15 @@ const FURN_T = {
 };
 const poolT = { name: 'Pool (draw any shape)', group: 'Pools & spas', band: 1.5 };
 
-/* colors: rendered look, or drafting (white with a light tint when Color is on) */
-const pc = (o, rendered, tint) => (o.render ? rendered : (o.color && tint ? tint : '#fff'));
-const ink = (o, rendered) => (o.render ? rendered : INK);
+/* line symbols for the drafting styles, white with a light tint when Color is on. The Rendered style uses the models in objects.js */
+const pc = (o, tint) => (o.color && tint ? tint : '#fff');
 const sw = (o, k) => n(o.u * k);
-const rr = (x, y, w, h, r, fill, stroke, wd, extra) => `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${n(r)}" fill="${fill}"${stroke ? ` stroke="${stroke}" stroke-width="${wd}"` : ''}${extra || ''}/>`;
-const shadowBox = (o, w, h, r) => (o.render && !o.icon ? rr(-w / 2 - 0.25, -h / 2 + 0.25, w, h, r || 0.2, '#0E1408', '', '', ' fill-opacity="0.3" filter="url(#ld-soft)"') : '');
+const rr = (x, y, w, h, r, fill, stroke, wd) => `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${n(r)}" fill="${fill}"${stroke ? ` stroke="${stroke}" stroke-width="${wd}"` : ''}/>`;
 function seat(o, x, y, w, h, rot) {
-  return `<g transform="translate(${n(x)} ${n(y)}) rotate(${n(rot || 0)})">${rr(-w / 2, -h / 2, w, h, Math.min(w, h) * 0.22, pc(o, '#3F4A52', '#E9EDF0'), ink(o, '#22292E'), sw(o, 0.8))}` +
-    `${rr(-w / 2 + w * 0.12, -h / 2 + h * 0.22, w * 0.76, h * 0.66, Math.min(w, h) * 0.15, pc(o, '#D9CBB0', '#fff'), ink(o, '#A99A7E'), sw(o, 0.5))}</g>`;
+  return `<g transform="translate(${n(x)} ${n(y)}) rotate(${n(rot || 0)})">${rr(-w / 2, -h / 2, w, h, Math.min(w, h) * 0.22, pc(o, '#E9EDF0'), INK, sw(o, 0.8))}` +
+    `${rr(-w / 2 + w * 0.12, -h / 2 + h * 0.22, w * 0.76, h * 0.66, Math.min(w, h) * 0.15, '#fff', INK, sw(o, 0.5))}</g>`;
 }
-function poolWater(d, o, rng, bb) {
-  if (!o.render) return `<path d="${d}" fill="${o.color ? '#D7ECF6' : '#fff'}"/>` + `<path d="${d}" fill="url(#dd-water)"/>`;
-  let s = `<path d="${d}" fill="url(#ld-pool)"/>`;
-  for (let i = 0, k = Math.round((bb[2] - bb[0]) * (bb[3] - bb[1]) / 18); i < k; i++) {
-    const x = bb[0] + rng() * (bb[2] - bb[0]), y = bb[1] + rng() * (bb[3] - bb[1]), L = 0.8 + rng() * 1.6;
-    s += `<path d="M${n(x)},${n(y)}q${n(L / 2)},${n(-0.35)} ${n(L)},0" stroke="#fff" stroke-opacity="0.45" stroke-width="0.1" fill="none" clip-path="none"/>`;
-  }
-  return s;
-}
+const poolWater = (d, o) => `<path d="${d}" fill="${o.color ? '#D7ECF6' : '#fff'}"/><path d="${d}" fill="url(#dd-water)"/>`;
 const KIDNEY = (w, h) => {
   const P = (x, y) => `${n(x * w)},${n(y * h)}`;
   return `M${P(-0.05, -0.5)}C${P(0.32, -0.5)} ${P(0.5, -0.36)} ${P(0.5, -0.12)}C${P(0.5, 0.06)} ${P(0.3, 0.1)} ${P(0.32, 0.22)}C${P(0.36, 0.42)} ${P(0.2, 0.5)} ${P(0.0, 0.5)}C${P(-0.32, 0.5)} ${P(-0.5, 0.34)} ${P(-0.5, 0.1)}C${P(-0.5, -0.06)} ${P(-0.3, -0.12)} ${P(-0.36, -0.28)}C${P(-0.42, -0.46)} ${P(-0.28, -0.5)} ${P(-0.05, -0.5)}Z`;
@@ -261,153 +251,119 @@ const FURN = {
     const R = Math.min(it.w, it.h) / 2, tr = R * 0.5, k = clamp(Math.round(2 * Math.PI * (tr + 1) / 2.4), 4, 10);
     let s = '';
     for (let i = 0; i < k; i++) { const a = 2 * Math.PI * i / k, d = tr + 0.95; s += seat(o, d * Math.cos(a), d * Math.sin(a), 1.7, 1.7, a * 180 / Math.PI + 90); }
-    return s + (o.render && !o.icon ? `<circle cx="-0.2" cy="0.2" r="${n(tr)}" fill="#0E1408" fill-opacity="0.3" filter="url(#ld-soft)"/>` : '') +
-      `<circle r="${n(tr)}" fill="${pc(o, '#B98A5A', '#F1E6D6')}" stroke="${ink(o, '#5E4129')}" stroke-width="${sw(o, 1)}"/>` + (o.render ? `<circle r="${n(tr * 0.75)}" fill="none" stroke="#C99C69" stroke-width="0.06"/>` : '');
+    return s + `<circle r="${n(tr)}" fill="${pc(o, '#F1E6D6')}" stroke="${INK}" stroke-width="${sw(o, 1)}"/>`;
   },
   table_rect(it, o) {
     const tw = Math.max(2, it.w - 3.4), th = Math.max(2, it.h - 3.4), per = Math.max(1, Math.floor(tw / 2.4));
     let s = '';
     for (let i = 0; i < per; i++) { const x = -tw / 2 + tw * (i + 0.5) / per; s += seat(o, x, -th / 2 - 0.95, 1.7, 1.7, 180) + seat(o, x, th / 2 + 0.95, 1.7, 1.7, 0); }
     if (it.w >= 7.5) s += seat(o, -tw / 2 - 0.95, 0, 1.7, 1.7, 90) + seat(o, tw / 2 + 0.95, 0, 1.7, 1.7, -90);
-    let slats = '';
-    if (o.render) for (let x = -tw / 2 + 0.5; x < tw / 2; x += 0.5) slats += `M${n(x)},${n(-th / 2)}V${n(th / 2)}`;
-    return s + shadowBox(o, tw, th) + rr(-tw / 2, -th / 2, tw, th, 0.15, pc(o, '#B98A5A', '#F1E6D6'), ink(o, '#5E4129'), sw(o, 1)) + (slats ? `<path d="${slats}" stroke="#8E6640" stroke-width="0.05"/>` : '');
+    return s + rr(-tw / 2, -th / 2, tw, th, 0.15, pc(o, '#F1E6D6'), INK, sw(o, 1));
   },
   sofa(it, o) {
     const w = it.w, h = it.h, arm = Math.min(0.7, w * 0.1), back = h * 0.3, n3 = Math.max(1, Math.round((w - 2 * arm) / 2.2));
-    let s = shadowBox(o, w, h, 0.3) + rr(-w / 2, -h / 2, w, h, 0.3, pc(o, '#3F4A52', '#E9EDF0'), ink(o, '#22292E'), sw(o, 1));
-    s += rr(-w / 2 + arm, -h / 2 + 0.1, w - 2 * arm, back, 0.2, pc(o, '#C9BBA0', '#fff'), ink(o, '#A99A7E'), sw(o, 0.5));
-    for (let i = 0; i < n3; i++) { const cw = (w - 2 * arm) / n3; s += rr(-w / 2 + arm + i * cw + 0.05, -h / 2 + back + 0.15, cw - 0.1, h - back - 0.3, 0.2, pc(o, '#D9CBB0', '#fff'), ink(o, '#A99A7E'), sw(o, 0.5)); }
+    let s = rr(-w / 2, -h / 2, w, h, 0.3, pc(o, '#E9EDF0'), INK, sw(o, 1)) + rr(-w / 2 + arm, -h / 2 + 0.1, w - 2 * arm, back, 0.2, '#fff', INK, sw(o, 0.5));
+    for (let i = 0; i < n3; i++) { const cw = (w - 2 * arm) / n3; s += rr(-w / 2 + arm + i * cw + 0.05, -h / 2 + back + 0.15, cw - 0.1, h - back - 0.3, 0.2, '#fff', INK, sw(o, 0.5)); }
     return s;
   },
   sectional(it, o) {
     const w = it.w, h = it.h, d = Math.min(3, w * 0.35, h * 0.35);
-    const L = `M${n(-w / 2)},${n(-h / 2)}H${n(w / 2)}V${n(-h / 2 + d)}H${n(-w / 2 + d)}V${n(h / 2)}H${n(-w / 2)}Z`;
-    let s = (o.render && !o.icon ? `<path d="${L}" transform="translate(-0.25 0.25)" fill="#0E1408" fill-opacity="0.3" filter="url(#ld-soft)"/>` : '') + `<path d="${L}" fill="${pc(o, '#3F4A52', '#E9EDF0')}" stroke="${ink(o, '#22292E')}" stroke-width="${sw(o, 1)}"/>`;
-    const cush = (x, y, cw, ch) => rr(x, y, cw, ch, 0.2, pc(o, '#D9CBB0', '#fff'), ink(o, '#A99A7E'), sw(o, 0.5));
+    const L = `M${n(-w / 2)},${n(-h / 2)}H${n(w / 2)}V${n(-h / 2 + d)}H${n(-w / 2 + d)}V${n(h / 2)}H${n(-w / 2)}Z`, cush = (x, y, cw, ch) => rr(x, y, cw, ch, 0.2, '#fff', INK, sw(o, 0.5));
+    let s = `<path d="${L}" fill="${pc(o, '#E9EDF0')}" stroke="${INK}" stroke-width="${sw(o, 1)}"/>`;
     const nx = Math.max(1, Math.round((w - d) / 2.3)), ny = Math.max(1, Math.round((h - d) / 2.3));
     for (let i = 0; i < nx; i++) { const cw = (w - d - 0.3) / nx; s += cush(-w / 2 + d + 0.1 + i * cw, -h / 2 + d * 0.32, cw - 0.1, d * 0.6); }
     for (let i = 0; i < ny; i++) { const ch = (h - d - 0.3) / ny; s += cush(-w / 2 + d * 0.32, -h / 2 + d + 0.1 + i * ch, d * 0.6, ch - 0.1); }
     return s + cush(-w / 2 + d * 0.32, -h / 2 + d * 0.32, d * 0.6, d * 0.6);
   },
-  chair(it, o) { return shadowBox(o, it.w, it.h, 0.3) + seat(o, 0, 0, it.w, it.h, 0); },
+  chair(it, o) { return seat(o, 0, 0, it.w, it.h, 0); },
   lounge(it, o) {
     const w = it.w, h = it.h;
-    return shadowBox(o, w, h, 0.3) + rr(-w / 2, -h / 2, w, h, 0.3, pc(o, '#E8E4DC', '#F3F3F3'), ink(o, '#8A8478'), sw(o, 0.9)) +
-      rr(-w / 2 + 0.2, -h / 2 + 0.2, w - 0.4, h * 0.3, 0.2, pc(o, '#5B8FB0', '#fff'), ink(o, '#3F6E8C'), sw(o, 0.5)) +
-      rr(-w / 2 + 0.2, -h / 2 + h * 0.3 + 0.3, w - 0.4, h * 0.7 - 0.5, 0.2, pc(o, '#6FA3C4', '#fff'), ink(o, '#3F6E8C'), sw(o, 0.5));
+    return rr(-w / 2, -h / 2, w, h, 0.3, pc(o, '#F3F3F3'), INK, sw(o, 0.9)) + rr(-w / 2 + 0.2, -h / 2 + 0.2, w - 0.4, h * 0.3, 0.2, '#fff', INK, sw(o, 0.5)) + rr(-w / 2 + 0.2, -h / 2 + h * 0.3 + 0.3, w - 0.4, h * 0.7 - 0.5, 0.2, '#fff', INK, sw(o, 0.5));
   },
   bench(it, o) {
     const w = it.w, h = it.h;
     let sl = '';
     for (let y = -h / 2 + h / 4; y < h / 2 - 0.05; y += h / 4) sl += `M${n(-w / 2 + 0.1)},${n(y)}H${n(w / 2 - 0.1)}`;
-    return shadowBox(o, w, h) + rr(-w / 2, -h / 2, w, h, 0.1, pc(o, '#A97B4D', '#F1E6D6'), ink(o, '#4E3622'), sw(o, 0.9)) + `<path d="${sl}" stroke="${ink(o, '#6E4E30')}" stroke-width="${sw(o, 0.5)}"/>`;
+    return rr(-w / 2, -h / 2, w, h, 0.1, pc(o, '#F1E6D6'), INK, sw(o, 0.9)) + `<path d="${sl}" stroke="${INK}" stroke-width="${sw(o, 0.5)}"/>`;
   },
   umbrella(it, o) {
     const R = Math.min(it.w, it.h) / 2, k = 8;
-    let s = o.render && !o.icon ? `<circle cx="-0.8" cy="0.8" r="${n(R)}" fill="#0E1408" fill-opacity="0.22" filter="url(#ld-soft)"/>` : '';
+    let s = '';
     for (let i = 0; i < k; i++) {
       const a0 = 2 * Math.PI * i / k, a1 = 2 * Math.PI * (i + 1) / k;
-      s += `<path d="M0,0L${n(R * Math.cos(a0))},${n(R * Math.sin(a0))}L${n(R * Math.cos(a1))},${n(R * Math.sin(a1))}Z" fill="${pc(o, i % 2 ? '#E7DCC6' : '#D6C8AC', '#FBF8F2')}" stroke="${ink(o, '#9C8C70')}" stroke-width="${sw(o, 0.6)}" stroke-linejoin="round"/>`;
+      s += `<path d="M0,0L${n(R * Math.cos(a0))},${n(R * Math.sin(a0))}L${n(R * Math.cos(a1))},${n(R * Math.sin(a1))}Z" fill="${pc(o, '#FBF8F2')}" stroke="${INK}" stroke-width="${sw(o, 0.6)}" stroke-linejoin="round"/>`;
     }
-    return s + `<circle r="${n(Math.max(0.2, R * 0.06))}" fill="${ink(o, '#5E5240')}"/>`;
+    return s + `<circle r="${n(Math.max(0.2, R * 0.06))}" fill="${INK}"/>`;
   },
   pergola(it, o) {
     const w = it.w, h = it.h, ps = 0.55;
-    let s = '';
-    let raft = '';
+    let raft = '', s = '';
     for (let x = -w / 2 + 0.6; x < w / 2; x += 1) raft += `M${n(x)},${n(-h / 2 - 0.6)}V${n(h / 2 + 0.6)}`;
-    s += `<path d="${raft}" stroke="${ink(o, '#8E6640')}" stroke-width="${o.render ? 0.28 : sw(o, 0.7)}"${o.render ? ' stroke-opacity="0.92"' : ''}/>`;
-    s += `<path d="M${n(-w / 2 - 0.9)},${n(-h / 2 + 0.3)}H${n(w / 2 + 0.9)}M${n(-w / 2 - 0.9)},${n(h / 2 - 0.3)}H${n(w / 2 + 0.9)}" stroke="${ink(o, '#6E4E30')}" stroke-width="${o.render ? 0.45 : sw(o, 1.2)}"/>`;
-    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) s += rr(x * (w / 2 - 0.3) - ps / 2, y * (h / 2 - 0.3) - ps / 2, ps, ps, 0, ink(o, '#4E3622'));
+    s += `<path d="${raft}" stroke="${INK}" stroke-width="${sw(o, 0.7)}"/><path d="M${n(-w / 2 - 0.9)},${n(-h / 2 + 0.3)}H${n(w / 2 + 0.9)}M${n(-w / 2 - 0.9)},${n(h / 2 - 0.3)}H${n(w / 2 + 0.9)}" stroke="${INK}" stroke-width="${sw(o, 1.2)}"/>`;
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) s += rr(x * (w / 2 - 0.3) - ps / 2, y * (h / 2 - 0.3) - ps / 2, ps, ps, 0, INK);
     return s;
   },
   grill(it, o) {
     const w = it.w, h = it.h, bw = w * 0.55;
     let gr = '';
     for (let x = -bw / 2 + 0.25; x < bw / 2; x += 0.25) gr += `M${n(x)},${n(-h / 2 + 0.35)}V${n(h / 2 - 0.35)}`;
-    return shadowBox(o, w, h) + rr(-w / 2, -h / 2 + 0.3, w, h - 0.6, 0.1, pc(o, '#9AA0A5', '#F3F3F3'), ink(o, '#5F666B'), sw(o, 0.8)) +
-      rr(-bw / 2, -h / 2, bw, h, 0.4, pc(o, '#2E2F31', '#fff'), ink(o, '#111'), sw(o, 1)) + `<path d="${gr}" stroke="${o.render ? '#6E6F72' : INK}" stroke-width="${sw(o, 0.4)}"/>`;
+    return rr(-w / 2, -h / 2 + 0.3, w, h - 0.6, 0.1, pc(o, '#F3F3F3'), INK, sw(o, 0.8)) + rr(-bw / 2, -h / 2, bw, h, 0.4, '#fff', INK, sw(o, 1)) + `<path d="${gr}" stroke="${INK}" stroke-width="${sw(o, 0.4)}"/>`;
   },
   kitchen(it, o) {
     const w = it.w, h = it.h;
-    let s = shadowBox(o, w, h) + rr(-w / 2, -h / 2, w, h, 0.1, pc(o, '#CFC6B4', '#F3F1EC'), ink(o, '#6E655A'), sw(o, 1));
-    s += rr(-w * 0.32, -h / 2 + 0.35, w * 0.3, h - 0.7, 0.3, pc(o, '#2E2F31', '#fff'), ink(o, '#111'), sw(o, 0.8));
     let gr = '';
     for (let x = -w * 0.32 + 0.25; x < -w * 0.02; x += 0.25) gr += `M${n(x)},${n(-h / 2 + 0.55)}V${n(h / 2 - 0.55)}`;
-    s += `<path d="${gr}" stroke="${o.render ? '#6E6F72' : INK}" stroke-width="${sw(o, 0.4)}"/>`;
-    s += rr(w * 0.12, -h / 2 + 0.45, w * 0.18, h - 0.9, 0.3, pc(o, '#B9C2C8', '#fff'), ink(o, '#5F666B'), sw(o, 0.7)) + `<circle cx="${n(w * 0.21)}" cy="0" r="0.1" fill="${ink(o, '#5F666B')}"/>`;
-    return s;
+    return rr(-w / 2, -h / 2, w, h, 0.1, pc(o, '#F3F1EC'), INK, sw(o, 1)) + rr(-w * 0.32, -h / 2 + 0.35, w * 0.3, h - 0.7, 0.3, '#fff', INK, sw(o, 0.8)) + `<path d="${gr}" stroke="${INK}" stroke-width="${sw(o, 0.4)}"/>` +
+      rr(w * 0.12, -h / 2 + 0.45, w * 0.18, h - 0.9, 0.3, '#fff', INK, sw(o, 0.7)) + `<circle cx="${n(w * 0.21)}" cy="0" r="0.1" fill="${INK}"/>`;
   },
   firepit(it, o) {
     const R = Math.min(it.w, it.h) / 2;
-    let s = o.render && !o.icon ? `<circle cx="-0.3" cy="0.3" r="${n(R)}" fill="#0E1408" fill-opacity="0.35" filter="url(#ld-soft)"/>` : '';
-    s += `<circle r="${n(R)}" fill="${o.render ? 'url(#ld-flagstone)' : pc(o, '', '#EDE6DA')}" stroke="${ink(o, '#5E564C')}" stroke-width="${sw(o, 1)}"/>`;
-    s += `<circle r="${n(R * 0.62)}" fill="${o.render ? 'url(#ld-fire)' : '#fff'}" stroke="${ink(o, '#3A332B')}" stroke-width="${sw(o, 0.8)}"/>`;
-    if (!o.render) s += `<path d="M${n(-R * 0.25)},${n(R * 0.2)}q${n(R * 0.1)},${n(-R * 0.45)} ${n(R * 0.25)},${n(-R * 0.5)}q${n(R * 0.15)},${n(R * 0.3)} ${n(R * 0.25)},${n(R * 0.5)}" fill="none" stroke="${INK}" stroke-width="${sw(o, 0.7)}"/>`;
-    return s;
+    return `<circle r="${n(R)}" fill="${pc(o, '#EDE6DA')}" stroke="${INK}" stroke-width="${sw(o, 1)}"/><circle r="${n(R * 0.62)}" fill="#fff" stroke="${INK}" stroke-width="${sw(o, 0.8)}"/>` +
+      `<path d="M${n(-R * 0.25)},${n(R * 0.2)}q${n(R * 0.1)},${n(-R * 0.45)} ${n(R * 0.25)},${n(-R * 0.5)}q${n(R * 0.15)},${n(R * 0.3)} ${n(R * 0.25)},${n(R * 0.5)}" fill="none" stroke="${INK}" stroke-width="${sw(o, 0.7)}"/>`;
   },
   firetable(it, o) {
     const w = it.w, h = it.h;
-    return shadowBox(o, w, h) + rr(-w / 2, -h / 2, w, h, 0.2, pc(o, '#8C8984', '#EDEDEA'), ink(o, '#3E3C39'), sw(o, 1)) +
-      rr(-w * 0.32, -h * 0.32, w * 0.64, h * 0.64, 0.2, o.render ? 'url(#ld-fire)' : '#fff', ink(o, '#3A332B'), sw(o, 0.7));
+    return rr(-w / 2, -h / 2, w, h, 0.2, pc(o, '#EDEDEA'), INK, sw(o, 1)) + rr(-w * 0.32, -h * 0.32, w * 0.64, h * 0.64, 0.2, '#fff', INK, sw(o, 0.7));
   },
-  pool(it, o, rng) {
+  pool(it, o) {
     const w = it.w, h = it.h, c = 1.2, d = `M${n(-w / 2 + c)},${n(-h / 2 + c)}H${n(w / 2 - c)}V${n(h / 2 - c)}H${n(-w / 2 + c)}Z`;
-    let s = rr(-w / 2, -h / 2, w, h, 0.4, o.render ? '#D8D0BF' : pc(o, '', '#F1EFEA'), ink(o, '#8E8676'), sw(o, 1));
-    s += poolWater(d, o, rng, [-w / 2 + c, -h / 2 + c, w / 2 - c, h / 2 - c]) + `<path d="${d}" fill="none" stroke="${ink(o, '#3C82AE')}" stroke-width="${sw(o, 1)}"/>`;
     let st = '';
     for (let i = 1; i <= 3; i++) st += `M${n(-w / 2 + c)},${n(-h / 2 + c + i * 1)}H${n(-w / 2 + c + Math.min(6, w * 0.4))}`;
-    return s + `<path d="${st}" stroke="${o.render ? '#fff' : INK}" stroke-opacity="${o.render ? 0.8 : 1}" stroke-width="${sw(o, 0.7)}"/>`;
+    return rr(-w / 2, -h / 2, w, h, 0.4, pc(o, '#F1EFEA'), INK, sw(o, 1)) + poolWater(d, o) + `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${sw(o, 1)}"/><path d="${st}" stroke="${INK}" stroke-opacity="1" stroke-width="${sw(o, 0.7)}"/>`;
   },
-  pool_kidney(it, o, rng) {
-    const w = it.w, h = it.h, outer = KIDNEY(w, h), inner = KIDNEY(w - 2.4, h - 2.4);
-    return `<path d="${outer}" fill="${o.render ? '#D8D0BF' : pc(o, '', '#F1EFEA')}" stroke="${ink(o, '#8E8676')}" stroke-width="${sw(o, 1)}"/>` +
-      poolWater(inner, o, rng, [-w / 2 + 1.2, -h / 2 + 1.2, w / 2 - 1.2, h / 2 - 1.2]) + `<path d="${inner}" fill="none" stroke="${ink(o, '#3C82AE')}" stroke-width="${sw(o, 1)}"/>`;
+  pool_kidney(it, o) {
+    const w = it.w, h = it.h, inner = KIDNEY(w - 2.4, h - 2.4);
+    return `<path d="${KIDNEY(w, h)}" fill="${pc(o, '#F1EFEA')}" stroke="${INK}" stroke-width="${sw(o, 1)}"/>` + poolWater(inner, o) + `<path d="${inner}" fill="none" stroke="${INK}" stroke-width="${sw(o, 1)}"/>`;
   },
-  hottub(it, o, rng) {
+  hottub(it, o) {
     const w = it.w, h = it.h, c = 0.8;
-    let s = shadowBox(o, w, h, 1) + rr(-w / 2, -h / 2, w, h, 1, pc(o, '#7A5B3C', '#EFE8DE'), ink(o, '#4E3622'), sw(o, 1));
     const d = `M${n(-w / 2 + c + 0.6)},${n(-h / 2 + c)}H${n(w / 2 - c - 0.6)}Q${n(w / 2 - c)},${n(-h / 2 + c)} ${n(w / 2 - c)},${n(-h / 2 + c + 0.6)}V${n(h / 2 - c - 0.6)}Q${n(w / 2 - c)},${n(h / 2 - c)} ${n(w / 2 - c - 0.6)},${n(h / 2 - c)}H${n(-w / 2 + c + 0.6)}Q${n(-w / 2 + c)},${n(h / 2 - c)} ${n(-w / 2 + c)},${n(h / 2 - c - 0.6)}V${n(-h / 2 + c + 0.6)}Q${n(-w / 2 + c)},${n(-h / 2 + c)} ${n(-w / 2 + c + 0.6)},${n(-h / 2 + c)}Z`;
-    s += poolWater(d, o, rng, [-w / 2 + c, -h / 2 + c, w / 2 - c, h / 2 - c]) + `<path d="${d}" fill="none" stroke="${ink(o, '#3C82AE')}" stroke-width="${sw(o, 0.8)}"/>`;
-    s += `<circle r="${n(Math.min(w, h) * 0.22)}" fill="none" stroke="${o.render ? '#fff' : INK}" stroke-opacity="${o.render ? 0.6 : 1}" stroke-width="${sw(o, 0.6)}"/>`;
-    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) s += `<circle cx="${n(x * (w / 2 - c - 0.7))}" cy="${n(y * (h / 2 - c - 0.7))}" r="0.15" fill="${o.render ? '#fff' : INK}"/>`;
+    let s = rr(-w / 2, -h / 2, w, h, 1, pc(o, '#EFE8DE'), INK, sw(o, 1)) + poolWater(d, o) + `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${sw(o, 0.8)}"/><circle r="${n(Math.min(w, h) * 0.22)}" fill="none" stroke="${INK}" stroke-opacity="1" stroke-width="${sw(o, 0.6)}"/>`;
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) s += `<circle cx="${n(x * (w / 2 - c - 0.7))}" cy="${n(y * (h / 2 - c - 0.7))}" r="0.15" fill="${INK}"/>`;
     return s;
   },
   playset(it, o) {
-    const w = it.w, h = it.h, dk = Math.min(w * 0.4, h * 0.55);
-    const x0 = -w / 2, y0 = -h / 2;
-    let s = shadowBox(o, dk, dk);
-    // slide running out from the deck
-    s += rr(x0 + dk - 0.2, y0 + dk * 0.3, w - dk + 0.2, 1.8, 0.9, pc(o, '#2F8F4E', '#E6F2E9'), ink(o, '#1D5F33'), sw(o, 0.9)) + `<path d="M${n(x0 + dk)},${n(y0 + dk * 0.3 + 0.9)}H${n(w / 2 - 0.9)}" stroke="${o.render ? '#7FC796' : INK}" stroke-width="${sw(o, 0.5)}"/>`;
-    // climbing wall / ladder below the deck
-    s += rr(x0 + dk * 0.2, y0 + dk - 0.1, dk * 0.6, h - dk + 0.1, 0.1, pc(o, '#B98A5A', '#F1E6D6'), ink(o, '#5E4129'), sw(o, 0.8));
-    for (let y = y0 + dk + 0.6; y < h / 2 - 0.2; y += 0.8) s += `<circle cx="${n(x0 + dk * 0.35)}" cy="${n(y)}" r="0.14" fill="${pc(o, '#E2552F', INK)}"/><circle cx="${n(x0 + dk * 0.65)}" cy="${n(y + 0.4)}" r="0.14" fill="${pc(o, '#F2B705', INK)}"/>`;
-    // deck with a striped roof
-    s += rr(x0, y0, dk, dk, 0.1, pc(o, '#A97B4D', '#F1E6D6'), ink(o, '#4E3622'), sw(o, 1));
-    if (o.render) for (let i = 0; i < 6; i++) s += `<path d="M${n(x0 + dk / 2)},${n(y0 + dk / 2)}L${n(x0 + (i < 3 ? dk * i / 2 : dk))},${n(y0 + (i < 3 ? 0 : dk * (i - 3) / 2))}" stroke="none"/>`;
-    s += `<path d="M${n(x0)},${n(y0)}L${n(x0 + dk / 2)},${n(y0 + dk / 2)}L${n(x0 + dk)},${n(y0)}M${n(x0)},${n(y0 + dk)}L${n(x0 + dk / 2)},${n(y0 + dk / 2)}L${n(x0 + dk)},${n(y0 + dk)}" stroke="${ink(o, '#4E3622')}" stroke-width="${sw(o, 0.7)}" fill="none"/>`;
-    if (o.render) s += `<path d="M${n(x0)},${n(y0)}L${n(x0 + dk / 2)},${n(y0 + dk / 2)}L${n(x0 + dk)},${n(y0)}Z" fill="#2F7DB8" fill-opacity="0.85"/><path d="M${n(x0)},${n(y0 + dk)}L${n(x0 + dk / 2)},${n(y0 + dk / 2)}L${n(x0 + dk)},${n(y0 + dk)}Z" fill="#2F7DB8" fill-opacity="0.7"/>`;
-    return s;
+    const w = it.w, h = it.h, dk = Math.min(w * 0.4, h * 0.55), x0 = -w / 2, y0 = -h / 2;
+    let s = rr(x0 + dk - 0.2, y0 + dk * 0.3, w - dk + 0.2, 1.8, 0.9, pc(o, '#E6F2E9'), INK, sw(o, 0.9)) + `<path d="M${n(x0 + dk)},${n(y0 + dk * 0.3 + 0.9)}H${n(w / 2 - 0.9)}" stroke="${INK}" stroke-width="${sw(o, 0.5)}"/>`;   // the slide
+    s += rr(x0 + dk * 0.2, y0 + dk - 0.1, dk * 0.6, h - dk + 0.1, 0.1, pc(o, '#F1E6D6'), INK, sw(o, 0.8));                                                                                                                       // the climbing wall
+    for (let y = y0 + dk + 0.6; y < h / 2 - 0.2; y += 0.8) s += `<circle cx="${n(x0 + dk * 0.35)}" cy="${n(y)}" r="0.14" fill="${pc(o, INK)}"/><circle cx="${n(x0 + dk * 0.65)}" cy="${n(y + 0.4)}" r="0.14" fill="${pc(o, INK)}"/>`;
+    return s + rr(x0, y0, dk, dk, 0.1, pc(o, '#F1E6D6'), INK, sw(o, 1)) +
+      `<path d="M${n(x0)},${n(y0)}L${n(x0 + dk / 2)},${n(y0 + dk / 2)}L${n(x0 + dk)},${n(y0)}M${n(x0)},${n(y0 + dk)}L${n(x0 + dk / 2)},${n(y0 + dk / 2)}L${n(x0 + dk)},${n(y0 + dk)}" stroke="${INK}" stroke-width="${sw(o, 0.7)}" fill="none"/>`;
   },
   swing(it, o) {
     const w = it.w, h = it.h, n2 = Math.max(1, Math.round((w - 2) / 3.2));
-    let s = `<path d="M${n(-w / 2)},${n(-h / 2)}L${n(-w / 2 + 1)},0L${n(-w / 2)},${n(h / 2)}M${n(w / 2)},${n(-h / 2)}L${n(w / 2 - 1)},0L${n(w / 2)},${n(h / 2)}" stroke="${ink(o, '#5E4129')}" stroke-width="${o.render ? 0.4 : sw(o, 1.2)}" fill="none" stroke-linecap="round"/>`;
-    s += `<path d="M${n(-w / 2 + 1)},0H${n(w / 2 - 1)}" stroke="${ink(o, '#6E4E30')}" stroke-width="${o.render ? 0.5 : sw(o, 1.4)}"/>`;
-    for (let i = 0; i < n2; i++) { const x = -w / 2 + 1 + (w - 2) * (i + 0.5) / n2; s += rr(x - 0.8, -0.35, 1.6, 0.7, 0.2, pc(o, ['#E2552F', '#2F7DB8', '#F2B705'][i % 3], '#fff'), ink(o, '#222'), sw(o, 0.6)); }
+    let s = `<path d="M${n(-w / 2)},${n(-h / 2)}L${n(-w / 2 + 1)},0L${n(-w / 2)},${n(h / 2)}M${n(w / 2)},${n(-h / 2)}L${n(w / 2 - 1)},0L${n(w / 2)},${n(h / 2)}" stroke="${INK}" stroke-width="${sw(o, 1.2)}" fill="none" stroke-linecap="round"/><path d="M${n(-w / 2 + 1)},0H${n(w / 2 - 1)}" stroke="${INK}" stroke-width="${sw(o, 1.4)}"/>`;
+    for (let i = 0; i < n2; i++) s += rr(-w / 2 + 1 + (w - 2) * (i + 0.5) / n2 - 0.8, -0.35, 1.6, 0.7, 0.2, '#fff', INK, sw(o, 0.6));
     return s;
   },
   sandbox(it, o) {
     const w = it.w, h = it.h;
-    return shadowBox(o, w, h) + rr(-w / 2, -h / 2, w, h, 0.1, pc(o, '#A97B4D', '#F1E6D6'), ink(o, '#4E3622'), sw(o, 1)) +
-      rr(-w / 2 + 0.4, -h / 2 + 0.4, w - 0.8, h - 0.8, 0.05, o.render ? 'url(#ld-sand)' : '#fff', o.render ? '' : INK, sw(o, 0.5)) + (o.render ? '' : rr(-w / 2 + 0.4, -h / 2 + 0.4, w - 0.8, h - 0.8, 0.05, 'url(#dd-dots)'));
+    return rr(-w / 2, -h / 2, w, h, 0.1, pc(o, '#F1E6D6'), INK, sw(o, 1)) + rr(-w / 2 + 0.4, -h / 2 + 0.4, w - 0.8, h - 0.8, 0.05, '#fff', INK, sw(o, 0.5)) + rr(-w / 2 + 0.4, -h / 2 + 0.4, w - 0.8, h - 0.8, 0.05, 'url(#dd-dots)');
   },
   trampoline(it, o) {
     const R = Math.min(it.w, it.h) / 2;
-    return (o.render && !o.icon ? `<circle cx="-0.5" cy="0.5" r="${n(R)}" fill="#0E1408" fill-opacity="0.28" filter="url(#ld-soft)"/>` : '') +
-      `<circle r="${n(R)}" fill="${pc(o, '#2F7DB8', '#E6F0F8')}" stroke="${ink(o, '#1F5A86')}" stroke-width="${sw(o, 1)}"/>` +
-      `<circle r="${n(R * 0.82)}" fill="${pc(o, '#232527', '#fff')}" stroke="${ink(o, '#111')}" stroke-width="${sw(o, 0.6)}"/>` +
-      `<circle r="${n(R * 0.95)}" fill="none" stroke="${o.render ? '#fff' : INK}" stroke-opacity="${o.render ? 0.5 : 1}" stroke-width="${sw(o, 0.5)}" stroke-dasharray="${n(R * 0.08)} ${n(R * 0.08)}"/>`;
+    return `<circle r="${n(R)}" fill="${pc(o, '#E6F0F8')}" stroke="${INK}" stroke-width="${sw(o, 1)}"/><circle r="${n(R * 0.82)}" fill="#fff" stroke="${INK}" stroke-width="${sw(o, 0.6)}"/>` +
+      `<circle r="${n(R * 0.95)}" fill="none" stroke="${INK}" stroke-opacity="1" stroke-width="${sw(o, 0.5)}" stroke-dasharray="${n(R * 0.08)} ${n(R * 0.08)}"/>`;
   },
 };
 
@@ -452,6 +408,7 @@ function makeTextures() {
   try {
     const R = rngFor('textures'), out = {};
     const canvas = (S) => { const c = document.createElement('canvas'); c.width = c.height = S; return [c, c.getContext('2d')]; };
+    { const g = canvas(2)[1]; g.fillStyle = '#336699'; g.fillRect(0, 0, 2, 2); const q = g.getImageData(0, 0, 2, 2).data; if ([51, 102, 153, 255].some((v, i) => Math.abs(q[i] - v) > 5)) return null; }   // some privacy settings scramble what a canvas hands back
     /* a light/dark overlay: v > 0 paints `hi` and v < 0 paints `lo`, each as strong as |v| */
     const overlay = (S, fn, hi, lo, aHi, aLo) => {
       const [c, g] = canvas(S), im = g.createImageData(S, S), px = im.data;
@@ -667,8 +624,6 @@ function makeDefs() {
   d += pat('ld-asphalt', 4, 4, grain(4, 4));
   d += pat('ld-shingle2', 4, 4, grain(4, 4) + '<path d="M0,0.4H4M0,1.2H4M0,2H4M0,2.8H4M0,3.6H4" stroke="#000" stroke-opacity="0.09" stroke-width="0.05"/>');
   d += pat('ld-roof', 3, 3, '<rect width="3" height="3" fill="#C9C3B8"/>' + grain(3, 3) + '<path d="M0,0.72H3M0,1.47H3M0,2.22H3M0,2.97H3M0.4,0V0.72M1.9,0V0.72M1.15,0.72V1.47M2.65,0.72V1.47M0.4,1.47V2.22M1.9,1.47V2.22M1.15,2.22V2.97M2.65,2.22V2.97" stroke="#A8A195" stroke-width="0.045"/>');
-  d += '<linearGradient id="ld-pool" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8FD3EE"/><stop offset="0.55" stop-color="#4FB0DA"/><stop offset="1" stop-color="#2E86B8"/></linearGradient>';
-  d += '<radialGradient id="ld-fire"><stop offset="0" stop-color="#FFE08A"/><stop offset="0.35" stop-color="#F59A2A"/><stop offset="0.7" stop-color="#C2411B"/><stop offset="1" stop-color="#2B201A"/></radialGradient>';
   d += TX ? pat('ld-sand', TEX_FT.sand, TEX_FT.sand, '<use href="#tx-sand"/>') : pat('ld-sand', 1.5, 1.5, '<rect width="1.5" height="1.5" fill="#E8D7A8"/>' + specks(1.5, 1.5, 24, ['#D6C28E', '#F2E6C4', '#CBB57D'], 0.03, 0.07));
   d += pat('dd-water', 3, 1.5, `<path d="M0,0.75q0.75,-0.35 1.5,0t1.5,0" stroke="${INK}" stroke-width="0.05" fill="none"/>`);
   // drafting hatches (black ink)
@@ -689,8 +644,7 @@ function makeDefs() {
   d += '<radialGradient id="ld-sunlit" cx="0.68" cy="0.3" r="0.42"><stop offset="0" stop-color="#FFF6B8" stop-opacity="0.2"/><stop offset="1" stop-color="#FFF6B8" stop-opacity="0"/></radialGradient>';
   d += '<radialGradient id="ld-shade"><stop offset="0.7" stop-color="#06120A" stop-opacity="0.72"/><stop offset="0.88" stop-color="#06120A" stop-opacity="0.38"/><stop offset="1" stop-color="#06120A" stop-opacity="0"/></radialGradient>';
   d += '<radialGradient id="ld-orb" cx="0.64" cy="0.34" r="0.75"><stop offset="0" stop-color="#FFF4D0" stop-opacity="0.38"/><stop offset="0.4" stop-color="#FFF4D0" stop-opacity="0.04"/><stop offset="1" stop-color="#2A1204" stop-opacity="0.42"/></radialGradient>';
-  d += '<radialGradient id="ld-water" cx="0.45" cy="0.4" r="0.7"><stop offset="0" stop-color="#BFE3F5"/><stop offset="0.6" stop-color="#6FB3D8"/><stop offset="1" stop-color="#3C82AE"/></radialGradient>';
-  d += furnDefs(pat, specks, R);
+  d += furnDefs();
   return `<defs>${d}</defs>`;
 }
 const DEFS = makeDefs();
@@ -731,13 +685,6 @@ const RDRAW = {
   etree(it, o, rng) { return plantForm(it, o, rng, 'juvi', 'column'); },
   bshrub(it, o, rng) { return plantForm(it, o, rng, 'ilvn', 'fine'); },
   dshrub(it, o, rng) { return plantForm(it, o, rng, 'hyqu', 'shrub'); },
-  birdbath(it, o, rng) {   // a cast-stone bowl: worn lip, water with the sky in it, a few pebbles for the birds to stand on
-    const r = it.r;
-    let s = shadowOf('', Math.min(r, 3.9), o, 0.42) + `<circle r="${n(r)}" fill="#C6BFB0" stroke="#847C6D" stroke-width="${n(o.u * 0.6)}"/><circle r="${n(r)}" fill="url(#ld-sheen)"/><circle r="${n(r * 0.9)}" fill="none" stroke="#9B9384" stroke-opacity="0.6" stroke-width="${n(r * 0.02)}"/>` +
-      `<circle r="${n(r * 0.8)}" fill="#8F8878"/><circle r="${n(r * 0.78)}" fill="url(#ld-water)"/>` + lineP(`M${n(-r * 0.55)},${n(-r * 0.55)}A${n(r * 0.78)},${n(r * 0.78)} 0 0 0 ${n(-r * 0.2)},${n(r * 0.74)}`, '#1F4A5E', r * 0.05, 0.3);
-    for (let i = 0; i < 5; i++) { const a = 2.2 + i * 0.3, d = r * (0.5 + (i % 2) * 0.12); s += boulder(d * Math.cos(a), d * Math.sin(a), r * (0.08 + rng() * 0.05), rng); }
-    return s + `<path d="${leafy(r * 0.26, -r * 0.26, r * 0.2, 7, rng, 0, 0.35)}" fill="#fff" fill-opacity="0.22"/>` + lineP(`M${n(r * 0.05)},${n(r * 0.42)}q${n(r * 0.2)},${n(r * 0.03)} ${n(r * 0.38)},${n(-r * 0.12)}`, '#fff', r * 0.02, 0.5);
-  },
   perennial(it, o, rng) { return bedRender(it, o, rng); },
   annual(it, o, rng) { return bedRender(it, o, rng); },
   groundcover(it, o, rng) { return bedRender(it, o, rng); },
@@ -750,34 +697,6 @@ const RDRAW = {
     const w = it.w, h = it.h, R = `x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}"`;
     return (o.icon ? '' : `<rect ${R} transform="translate(-0.5 0.5)" fill="#000" fill-opacity="0.35" filter="url(#ld-soft)"/>`) +
       `<rect ${R} fill="url(#ld-deck)" stroke="#4A321E" stroke-width="${n(o.u * 1.4)}"/>${unrepeat('deck', rectD(w, h), [-w / 2, -h / 2, w / 2, h / 2], o, it.id)}<rect x="${n(-w / 2 + 0.2)}" y="${n(-h / 2 + 0.2)}" width="${n(w - 0.4)}" height="${n(h - 0.4)}" fill="none" stroke="#C99C69" stroke-opacity="0.5" stroke-width="0.15"/>`;
-  },
-  veg(it, o, rng) {
-    const w = it.w, h = it.h, x0 = -w / 2, y0 = -h / 2;
-    let s = (o.icon ? '' : `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" transform="translate(-0.3 0.3)" fill="#000" fill-opacity="0.3" filter="url(#ld-soft)"/>`) +
-      `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" fill="#8B6A45" stroke="#4E3822" stroke-width="${n(o.u)}"/>` +
-      `<rect x="${n(x0 + 0.5)}" y="${n(y0 + 0.5)}" width="${n(Math.max(0, w - 1))}" height="${n(Math.max(0, h - 1))}" fill="url(#ld-soil)"/>`;
-    const rows = Math.max(1, Math.floor((h - 1) / 1.5)), gap = (h - 1) / rows;
-    const crops = [['#7DB24F', '', ['head']], ['#4F8A3A', '#D2402F', ['mound', 'fruit', 0.1, 5]], ['#5E9A48', '', ['feather']], ['#4E7F62', '', ['kale']], ['#4C8436', '#F2C14E', ['squash', 'star', 0.16, 2]], ['#5C9A52', '', ['strap']]].map(([c, fl, hb], i) => ({ id: 'v' + i, t: 'annual', c, fl, hb }));
-    const list = [];
-    for (let k = 0; k < rows; k++) {
-      const y = y0 + 0.5 + gap * (k + 0.5), sp = crops[k % crops.length];
-      for (let x = x0 + 1.1; x < -x0 - 0.7; x += 1.1) list.push([x + (rng() - 0.5) * 0.12, y + (rng() - 0.5) * 0.1, sp, Math.min(0.62, gap * 0.5) * (0.86 + rng() * 0.24)]);
-    }
-    s += drawPlants(list, rng, Object.assign({}, o, { season: '' }));
-    return s;
-  },
-  wood(it, o, rng) {
-    const w = it.w, h = it.h, x0 = -w / 2, y0 = -h / 2;
-    let s = o.icon ? '' : `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" transform="translate(-0.35 0.35)" fill="#000" fill-opacity="0.35" filter="url(#ld-soft)"/>`;
-    s += `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" fill="#3B2A1C"/>`;
-    let row = 0;
-    for (let y = y0 + 0.45; y <= -y0 - 0.4; y += 0.74, row++) {
-      for (let x = x0 + 0.45 + (row % 2) * 0.42; x <= -x0 - 0.4; x += 0.85) {
-        const q = 0.36 + rng() * 0.07, X = x + (rng() - 0.5) * 0.06, Y = y + (rng() - 0.5) * 0.06, a = rng() * TAU, cut = tone(['#CDA674', '#D9B684', '#C29864'][Math.floor(rng() * 3)], 0, (rng() - 0.5) * 0.05);
-        s += `<path d="${leafy(X, Y, q * 0.97, 7, rng, 0, 0.12)}" fill="#6E4A2E"/><path d="${leafy(X, Y, q * 0.8, 7, rng, 0, 0.1)}" fill="${cut}"/><circle cx="${n(X)}" cy="${n(Y)}" r="${n(q * 0.52)}" fill="none" stroke="#A97E4C" stroke-opacity="0.55" stroke-width="0.025"/><circle cx="${n(X)}" cy="${n(Y)}" r="${n(q * 0.24)}" fill="none" stroke="#A97E4C" stroke-opacity="0.55" stroke-width="0.025"/>` + lineP(`M${n(X)},${n(Y)}l${n(q * 0.6 * Math.cos(a))},${n(q * 0.6 * Math.sin(a))}`, '#7A5430', 0.025, 0.6);
-      }
-    }
-    return s;
   },
   lawn(it, o) {
     const w = it.w, h = it.h, rr = Math.min(3, w / 4, h / 4), sp = spOf(it) || PLANT_BY_ID.cyda;
@@ -851,22 +770,17 @@ function bedSpots(mix, insideF, bb, rng) {
 }
 /* bed edges: raised walls (with a shadow) or flat steel edging */
 const EDGES = { wood: 'Raised: wood timbers', stone: 'Raised: stone wall', brick: 'Raised: brick', steel: 'Steel edging (flat)' };
-function edgeUnder(d, edge, o) {
-  if (!EDGES[edge] || edge === 'steel' || o.icon || !o.render) return '';
-  return `<path d="${d}" transform="translate(-0.5 0.5)" fill="#0E1408" fill-opacity="0.35" stroke="#0E1408" stroke-opacity="0.35" stroke-width="0.9" filter="url(#ld-soft)"/>`;
-}
-function edgeOver(d, edge, o) {
+function edgeUnder(ring, edge, o) { return EDGES[edge] && edge !== 'steel' && !o.icon && o.render ? castBand(ring, 0.6, 1.6, 0.42, true) : ''; }
+function edgeOver(d, edge, o, ring, seed, smooth) {
   if (!EDGES[edge]) return '';
-  const P = (stroke, w, extra) => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round"${extra || ''}/>`;
-  if (!o.render) return edge === 'steel' ? P(INK, n(o.u * 2.2)) : P(INK, 0.8) + P(o.color ? '#F4F1EA' : '#fff', 0.55);
-  if (edge === 'wood') return P('#4E3622', 0.9) + P('#A57A4E', 0.62, ' stroke-dasharray="4 0.14"') + P('#C79B69', 0.12, ' stroke-opacity="0.6"');
-  if (edge === 'stone') return P('#5E564C', 1) + P('url(#ld-flagstone)', 0.8);
-  if (edge === 'brick') return P('#4A1F14', 0.82) + P('url(#ld-brick)', 0.64);
-  return P('#6B3F25', 0.24);
+  if (o.render) return edgeLaid(ring, edge, o, seed, smooth);
+  const P = (stroke, w) => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round"/>`;
+  return edge === 'steel' ? P(INK, n(o.u * 2.2)) : P(INK, 0.8) + P(o.color ? '#F4F1EA' : '#fff', 0.55);
 }
-/* a planted bed of any outline d (local coords), with an optional raised edge */
-function plantedBed(d, insideF, bb, mix, o, rng, type, edge, rows) {
-  return edgeUnder(d, edge, o) + (rows && mix.length ? bedRowsDraw(d, insideF, bb, mix, o, rng) : plantedBedInner(d, insideF, bb, mix, o, rng, type)) + edgeOver(d, edge, o);
+/* a planted bed of any outline d (local coords; `ring` is the same outline as points), with an optional raised edge */
+function plantedBed(d, insideF, bb, mix, o, rng, it, ring) {
+  const type = it.type, edge = it.edge, rows = bedRowsOn(it);
+  return edgeUnder(ring, edge, o) + (rows && mix.length ? bedRowsDraw(d, insideF, bb, mix, o, rng) : plantedBedInner(d, insideF, bb, mix, o, rng, type)) + edgeOver(d, edge, o, ring, it.id, it.smooth);
 }
 function plantedBedInner(d, insideF, bb, mix, o, rng, type) {
   const carpet = mix.length === 1 && mix[0].sp.t === 'groundcover';
@@ -971,23 +885,24 @@ function bedOutlinePts(it) {
   if (f === 'oval') { const out = []; for (let i = 0; i < 8; i++) { const a = 2 * Math.PI * i / 8; out.push([rx * Math.cos(a), ry * Math.sin(a)]); } return { pts: out, smooth: true }; }
   return { pts: [[-rx, -ry], [rx, -ry], [rx, ry], [-rx, ry]], smooth: false };
 }
+/* the same outline as a ring of points, close enough together to follow the curves */
+function bedRing(it) {
+  const rx = it.w / 2, ry = it.h / 2, f = bedForm(it), out = [], arc = (x, y, a, b, r0, r1, k) => { for (let i = 0; i < k; i++) { const t = a + (b - a) * i / k; out.push([x + r0 * Math.cos(t), y + r1 * Math.sin(t)]); } };
+  if (f === 'oval') { arc(0, 0, 0, Math.PI * 2, rx, ry, clamp(Math.round((rx + ry) * 3), 24, 120)); return out; }
+  if (f === 'rect') return [[-rx, -ry], [rx, -ry], [rx, ry], [-rx, ry]];
+  const r = Math.min(1.5, it.w / 4, it.h / 4), q = Math.PI / 2;
+  [[rx - r, -ry + r, -q], [rx - r, ry - r, 0], [-rx + r, ry - r, q], [-rx + r, -ry + r, 2 * q]].forEach(([x, y, a]) => arc(x, y, a, a + q + 0.001, r, r, 7));
+  return out;
+}
 function bedRender(it, o, rng) {
   const rx = it.w / 2, ry = it.h / 2, oval = bedForm(it) === 'oval';
   const insideF = (pad) => (oval ? (x, y) => (x / Math.max(0.1, rx - pad)) ** 2 + (y / Math.max(0.1, ry - pad)) ** 2 < 1 : (x, y) => Math.abs(x) < rx - pad && Math.abs(y) < ry - pad);
-  return plantedBed(bedPathD(it), insideF, [-rx, -ry, rx, ry], bedMix(it), o, rng, it.type, it.edge, bedRowsOn(it));
+  return plantedBed(bedPathD(it), insideF, [-rx, -ry, rx, ry], bedMix(it), o, rng, it, bedRing(it));
 }
 function shapeRender(it, o, rng) {
   const d = shapeD(it.pts, it.smooth);
   if (it.type === 'pondShape') return pondRender(it, o, rng);
-  if (it.type === 'poolShape') {
-    const poly = shapePoly(it.pts, it.smooth), xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]);
-    if (o.render) return (o.icon ? '' : `<path d="${d}" transform="translate(-0.3 0.3)" fill="none" stroke="#0E1408" stroke-opacity="0.3" stroke-width="2.6" stroke-linejoin="round" filter="url(#ld-softw)"/>`) +
-      `<path d="${d}" fill="none" stroke="#8E8676" stroke-width="2.62" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="url(#ld-coping)" stroke-width="2.48" stroke-linejoin="round"/>` +
-      poolCore(d, null, o, rng, (Math.max(...xs) - Math.min(...xs)) > (Math.max(...ys) - Math.min(...ys)) ? 'x' : 'y');
-    return `<path d="${d}" fill="none" stroke="${o.render ? '#D8D0BF' : INK}" stroke-width="${o.render ? 2.4 : n(o.u * 1.2)}" stroke-linejoin="round"/>` +
-      (o.render ? `<path d="${d}" fill="none" stroke="#8E8676" stroke-width="2.5" stroke-opacity="0.35" stroke-linejoin="round" transform="translate(0 0)"/>` : '') +
-      poolWater(d, o, rngFor(it.id), [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]) + `<path d="${d}" fill="none" stroke="${o.render ? '#3C82AE' : INK}" stroke-width="${n(o.u)}"/>`;
-  }
+  if (it.type === 'poolShape') return `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 1.2)}" stroke-linejoin="round"/>` + poolWater(d, o) + `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${n(o.u)}"/>`;
   if (it.type === 'lawnShape') {
     const sp = spOf(it) || PLANT_BY_ID.cyda;
     if (!o.render) return `<path d="${d}" fill="${o.color ? T.lawnShape.tint : '#fff'}" stroke="${INK}" stroke-width="${n(o.u * 1.1)}"/><path d="${d}" fill="url(#dd-sparse)"/>`;
@@ -1008,7 +923,7 @@ function shapeRender(it, o, rng) {
   const poly = shapePoly(it.pts, it.smooth);
   const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
   const bb = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-  return plantedBed(d, (pad) => (x, y) => inPoly([x, y], poly) && segMin([x, y], poly) > pad, bb, bedMix(it), o, rng, it.type, it.edge, bedRowsOn(it));
+  return plantedBed(d, (pad) => (x, y) => inPoly([x, y], poly) && segMin([x, y], poly) > pad, bb, bedMix(it), o, rng, it, poly);
 }
 const bbOf = (q) => { const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
 const rectD = (w, h, r) => (r ? RR(-w / 2, -h / 2, w, h, r) : `M${n(-w / 2)},${n(-h / 2)}h${n(w)}v${n(h)}h${n(-w)}Z`);
@@ -1153,302 +1068,18 @@ const DDRAW = {
   building(it, o, rng) { return shapeRender(it, o, rng); },
 };
 
-/* ------------------------------------------------------------------ detailed rendered outdoor living items
- * Rendered style only; drafting styles keep the clean line symbols in FURN_D. Local feet around (0,0); sun from the south (page right), so shadows fall left. */
+/* ------------------------------------------------------------------ small helpers for rendered symbols. The sun comes from the upper right, so shadows fall to the lower left */
 const DSH = (o, d, k) => (o.icon || SUN_MODE ? '' : `<path d="${d}" transform="translate(${n(-0.45 * (k || 1))} ${n(0.45 * (k || 1))})" fill="#0E1408" fill-opacity="0.3" filter="url(#ld-softw)"/>`);
 const RR = (x, y, w, h, r) => roundRectD(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2)));
 const P = (d, fill, stroke, wd, extra) => `<path d="${d}" fill="${fill}"${stroke ? ` stroke="${stroke}" stroke-width="${wd}"` : ''}${extra || ''}/>`;
-const SHEEN = (d) => `<path d="${d}" fill="url(#ld-sheen)"/>`;
-const PUFF = (d) => `<path d="${d}" fill="url(#ld-puff)"/>`;
-/* a cushion: soft fill, puffed light, a fine piping seam and a crease where it sinks in the middle */
-function cushion(x, y, w, h, color, r) {
-  const m = Math.min(w, h), d = RR(x, y, w, h, r === undefined ? m * 0.2 : r), q = m * 0.055;
-  return P(d, color, tone(color, 0.05, -0.2), Math.min(0.035, n(m * 0.03))) + PUFF(d) + P(RR(x + q, y + q, w - 2 * q, h - 2 * q, m * 0.17), 'none', tone(color, 0, -0.1), 0.02, ' stroke-opacity="0.7"') +
-    (m > 0.7 ? `<path d="M${n(x + w * 0.3)},${n(y + h * 0.56)}q${n(w * 0.2)},${n(h * 0.07)} ${n(w * 0.4)},0" fill="none" stroke="${tone(color, 0, -0.12)}" stroke-opacity="0.35" stroke-width="0.03" stroke-linecap="round"/>` : '');
-}
-/* dining chair seen from above: woven frame, seat cushion, back rail */
-function chairR(x, y, w, h, rot, cush) {
-  const fr = RR(-w / 2, -h / 2, w, h, Math.min(w, h) * 0.18);
-  return `<g transform="translate(${n(x)} ${n(y)}) rotate(${n(rot || 0)})">${P(fr, 'url(#ld-wicker)', '#2E2219', 0.06)}${SHEEN(fr)}` +
-    cushion(-w / 2 + w * 0.13, -h / 2 + h * 0.26, w * 0.74, h * 0.62, cush || '#E6DCC6') +
-    P(RR(-w / 2 + 0.05, -h / 2 + 0.05, w - 0.1, h * 0.2, 0.08), '#3B2C20', '', '') + '</g>';
-}
-function teakTop(d, o) { return P(d, 'url(#ld-teak)', '#5E4129', 0.07) + SHEEN(d); }
-function poolCore(waterD, bb, o, rng, deepAxis) {
-  let s = P(waterD, `url(#ld-poolw${deepAxis === 'x' ? 'x' : ''})`, '', '') + P(waterD, '#fff', '', '', ' filter="url(#ld-caus)"');
-  s += P(waterD, 'none', 'url(#ld-tile)', 0.75, ' stroke-linejoin="round"');                     // mosaic tile at the waterline
-  s += P(waterD, 'none', '#1E5F86', 0.06);
-  return s;
-}
-const FURN_R = {
-  table_round(it, o) {
-    const R = Math.min(it.w, it.h) / 2, tr = R * 0.5, k = clamp(Math.round(2 * Math.PI * (tr + 1) / 2.4), 4, 10);
-    const top = `M${n(-tr)},0A${n(tr)},${n(tr)} 0 1,0 ${n(tr)},0A${n(tr)},${n(tr)} 0 1,0 ${n(-tr)},0Z`;
-    let s = DSH(o, top);
-    for (let i = 0; i < k; i++) { const a = 2 * Math.PI * i / k, d = tr + 1; s += DSH(o, RR(d * Math.cos(a) - 0.85, d * Math.sin(a) - 0.85, 1.7, 1.7, 0.3), 0.6) + chairR(d * Math.cos(a), d * Math.sin(a), 1.75, 1.75, a * 180 / Math.PI + 90); }
-    return s + teakTop(top, o) + `<circle r="${n(tr * 0.82)}" fill="none" stroke="#C99C69" stroke-opacity="0.5" stroke-width="0.05"/><circle r="0.18" fill="#2B2420"/><circle r="0.08" fill="#6B5D4E"/>`;
-  },
-  table_rect(it, o) {
-    const tw = Math.max(2, it.w - 3.4), th = Math.max(2, it.h - 3.4), per = Math.max(1, Math.floor(tw / 2.4));
-    const top = RR(-tw / 2, -th / 2, tw, th, 0.15);
-    let s = '';
-    const seats = [];
-    for (let i = 0; i < per; i++) { const x = -tw / 2 + tw * (i + 0.5) / per; seats.push([x, -th / 2 - 1, 180], [x, th / 2 + 1, 0]); }
-    if (it.w >= 7.5) seats.push([-tw / 2 - 1, 0, 90], [tw / 2 + 1, 0, -90]);
-    for (const [x, y, r] of seats) s += DSH(o, RR(x - 0.85, y - 0.85, 1.7, 1.7, 0.3), 0.6) + chairR(x, y, 1.75, 1.75, r);
-    let slats = '';
-    for (let y = -th / 2 + 0.38; y < th / 2 - 0.1; y += 0.38) slats += `M${n(-tw / 2 + 0.1)},${n(y)}H${n(tw / 2 - 0.1)}`;
-    return s + DSH(o, top) + teakTop(top, o) + `<path d="${slats}" stroke="#4A321E" stroke-width="0.035" stroke-opacity="0.7"/>`;
-  },
-  sofa(it, o, rng) {
-    const w = it.w, h = it.h, arm = Math.min(0.75, w * 0.11), back = h * 0.32, nC = Math.max(1, Math.round((w - 2 * arm) / 2.2));
-    const fr = RR(-w / 2, -h / 2, w, h, 0.35);
-    let s = DSH(o, fr) + P(fr, 'url(#ld-wicker)', '#2E2219', 0.07) + SHEEN(fr);
-    const cw = (w - 2 * arm) / nC;
-    for (let i = 0; i < nC; i++) s += cushion(-w / 2 + arm + i * cw + 0.04, -h / 2 + 0.12, cw - 0.08, back - 0.1, '#D9CBB0');
-    for (let i = 0; i < nC; i++) s += cushion(-w / 2 + arm + i * cw + 0.04, -h / 2 + back + 0.08, cw - 0.08, h - back - 0.25, '#E6DCC6');
-    const pill = ['#2F6F8F', '#C9783A', '#2F6F8F'];
-    for (let i = 0; i < Math.min(2, nC); i++) { const x = i ? w / 2 - arm - 0.9 : -w / 2 + arm + 0.1; s += `<g transform="translate(${n(x + 0.4)} ${n(-h / 2 + back + 0.3)}) rotate(${i ? 12 : -12})">${cushion(-0.42, -0.35, 0.84, 0.7, pill[i], 0.18)}</g>`; }
-    return s;
-  },
-  sectional(it, o) {
-    const w = it.w, h = it.h, d = Math.min(3, w * 0.35, h * 0.35);
-    const L = `M${n(-w / 2)},${n(-h / 2)}H${n(w / 2)}V${n(-h / 2 + d)}H${n(-w / 2 + d)}V${n(h / 2)}H${n(-w / 2)}Z`;
-    let s = DSH(o, L) + P(L, 'url(#ld-wicker)', '#2E2219', 0.07) + SHEEN(L);
-    const nx = Math.max(1, Math.round((w - d) / 2.3)), ny = Math.max(1, Math.round((h - d) / 2.3)), bk = d * 0.34;
-    s += cushion(-w / 2 + 0.12, -h / 2 + 0.12, d - 0.2, bk, '#D9CBB0') + cushion(-w / 2 + 0.12, -h / 2 + 0.12, bk, d - 0.2, '#D9CBB0');
-    for (let i = 0; i < nx; i++) { const cw = (w - d - 0.2) / nx; s += cushion(-w / 2 + d + i * cw, -h / 2 + 0.12, cw - 0.08, bk, '#D9CBB0') + cushion(-w / 2 + d + i * cw, -h / 2 + bk + 0.18, cw - 0.08, d - bk - 0.35, '#E6DCC6'); }
-    for (let i = 0; i < ny; i++) { const ch = (h - d - 0.2) / ny; s += cushion(-w / 2 + 0.12, -h / 2 + d + i * ch, bk, ch - 0.08, '#D9CBB0') + cushion(-w / 2 + bk + 0.18, -h / 2 + d + i * ch, d - bk - 0.35, ch - 0.08, '#E6DCC6'); }
-    s += cushion(-w / 2 + bk + 0.18, -h / 2 + bk + 0.18, d - bk - 0.35, d - bk - 0.35, '#E6DCC6');
-    s += `<g transform="translate(${n(-w / 2 + d * 0.62)} ${n(-h / 2 + d * 0.62)}) rotate(45)">${cushion(-0.45, -0.4, 0.9, 0.8, '#2F6F8F', 0.2)}</g>`;
-    s += `<g transform="translate(${n(w / 2 - 1.1)} ${n(-h / 2 + bk + 0.55)}) rotate(-10)">${cushion(-0.42, -0.36, 0.84, 0.72, '#C9783A', 0.18)}</g>`;
-    return s;
-  },
-  chair(it, o) {
-    const w = it.w, h = it.h, fr = RR(-w / 2, -h / 2, w, h, Math.min(w, h) * 0.22);
-    return DSH(o, fr) + P(fr, 'url(#ld-wicker)', '#2E2219', 0.06) + SHEEN(fr) + cushion(-w / 2 + w * 0.16, -h / 2 + h * 0.08, w * 0.68, h * 0.26, '#D9CBB0') +
-      cushion(-w / 2 + w * 0.16, -h / 2 + h * 0.36, w * 0.68, h * 0.54, '#E6DCC6') + `<g transform="translate(0 ${n(-h * 0.12)}) rotate(-8)">${cushion(-w * 0.18, -h * 0.1, w * 0.36, h * 0.24, '#2F6F8F', 0.12)}</g>`;
-  },
-  lounge(it, o) {
-    const w = it.w, h = it.h, fr = RR(-w / 2, -h / 2, w, h, 0.3);
-    let slats = '';
-    for (let y = -h / 2 + 0.2; y < h / 2; y += 0.28) slats += `M${n(-w / 2 + 0.12)},${n(y)}H${n(w / 2 - 0.12)}`;
-    return DSH(o, fr) + P(fr, '#C9CED1', '#7E868B', 0.06) + `<path d="${slats}" stroke="#9AA1A6" stroke-width="0.06"/>` + SHEEN(fr) +
-      cushion(-w / 2 + 0.14, -h / 2 + 0.16, w - 0.28, h * 0.32, '#3F7FA8', 0.25) + cushion(-w / 2 + 0.14, -h / 2 + h * 0.34 + 0.12, w - 0.28, h * 0.62 - 0.3, '#4F92BC', 0.25) +
-      cushion(-w * 0.3, -h / 2 + 0.25, w * 0.6, h * 0.12, '#F3EEE2', 0.15);
-  },
-  bench(it, o, rng) {
-    const w = it.w, h = it.h, fr = RR(-w / 2, -h / 2, w, h, 0.08);
-    let s = DSH(o, fr) + P(fr, '#3B2C20', '', '');
-    const n3 = Math.max(3, Math.round(h / 0.45)), sh = (h - 0.16) / n3;
-    for (let i = 0; i < n3; i++) { const d = RR(-w / 2 + 0.06, -h / 2 + 0.08 + i * sh, w - 0.12, sh - 0.06, 0.04); s += P(d, 'url(#ld-teak)', '', '') + SHEEN(d); }
-    return s + P(RR(-w / 2 + 0.3, -h / 2, 0.22, h, 0.03), '#2B2017', '', '', ' fill-opacity="0.55"') + P(RR(w / 2 - 0.52, -h / 2, 0.22, h, 0.03), '#2B2017', '', '', ' fill-opacity="0.55"');
-  },
-  umbrella(it, o) {
-    const R = Math.min(it.w, it.h) / 2, k = 8;
-    let s = o.icon ? '' : `<circle cx="-1.1" cy="1.1" r="${n(R)}" fill="#0E1408" fill-opacity="0.25" filter="url(#ld-softw)"/>`;
-    const cols = ['#E9DFC9', '#DCCFB2'];
-    for (let i = 0; i < k; i++) {
-      const a0 = 2 * Math.PI * i / k, a1 = 2 * Math.PI * (i + 1) / k, am = (a0 + a1) / 2;
-      const p0 = [R * Math.cos(a0), R * Math.sin(a0)], p1 = [R * Math.cos(a1), R * Math.sin(a1)], c = [R * 0.86 * Math.cos(am), R * 0.86 * Math.sin(am)];
-      const d = `M0,0L${n(p0[0])},${n(p0[1])}Q${n(c[0])},${n(c[1])} ${n(p1[0])},${n(p1[1])}Z`;
-      const lit = Math.cos(am) * 0.5 - Math.sin(am) * 0.25;
-      s += P(d, shade(cols[i % 2], lit * 0.12), '#A8987A', 0.05, ' stroke-linejoin="round"') + P(d, 'url(#ld-panel)', '', '');
-    }
-    for (let i = 0; i < k; i++) { const a = 2 * Math.PI * i / k; s += `<path d="M0,0L${n(R * Math.cos(a))},${n(R * Math.sin(a))}" stroke="#8C7C60" stroke-width="0.06" stroke-opacity="0.8"/>`; }
-    return s + `<circle r="${n(R * 0.1)}" fill="#E9DFC9" stroke="#8C7C60" stroke-width="0.05"/><circle r="${n(R * 0.045)}" fill="#5E5240"/>`;
-  },
-  pergola(it, o) {
-    const w = it.w, h = it.h, ps = 0.55;
-    let s = '';
-    if (!o.icon) {   // the slatted shadow it throws on the ground
-      let sh = '';
-      for (let x = -w / 2 + 0.6; x < w / 2; x += 1) sh += `M${n(x - 0.9)},${n(-h / 2 + 0.6)}v${n(h)}`;
-      s += `<path d="${sh}" stroke="#0E1408" stroke-opacity="0.22" stroke-width="0.38" filter="url(#ld-softw)"/>`;
-    }
-    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) s += P(RR(x * (w / 2 - 0.3) - ps / 2, y * (h / 2 - 0.3) - ps / 2, ps, ps, 0.04), '#5E4129', '#3B2A1A', 0.05);
-    for (const y of [-h / 2 + 0.3, h / 2 - 0.3]) { const d = RR(-w / 2 - 0.9, y - 0.24, w + 1.8, 0.48, 0.05); s += DSH(o, d, 0.6) + P(d, 'url(#ld-teakv)', '#3B2A1A', 0.05) + SHEEN(d); }
-    for (let x = -w / 2 + 0.6; x < w / 2; x += 1) { const d = RR(x - 0.13, -h / 2 - 0.6, 0.26, h + 1.2, 0.04); s += DSH(o, d, 0.4) + P(d, '#A97B4D', '#5E4129', 0.04) + `<path d="M${n(x + 0.08)},${n(-h / 2 - 0.55)}V${n(h / 2 + 0.55)}" stroke="#C99C69" stroke-width="0.05"/>`; }
-    return s;
-  },
-  grill(it, o) {
-    const w = it.w, h = it.h, bw = w * 0.56, body = RR(-w / 2, -h / 2 + 0.25, w, h - 0.5, 0.12), lid = RR(-bw / 2, -h / 2, bw, h, 0.45);
-    let s = DSH(o, body) + P(body, 'url(#ld-steel)', '#6B7378', 0.05);
-    let gr = '';
-    for (let x = -w / 2 + 0.25; x < -bw / 2 - 0.15; x += 0.18) gr += `M${n(x)},${n(-h / 2 + 0.45)}V${n(h / 2 - 0.45)}`;
-    s += `<path d="${gr}" stroke="#7E868B" stroke-width="0.04"/>`;
-    s += `<circle cx="${n(w / 2 - (w / 2 - bw / 2) / 2)}" cy="0" r="${n(Math.min(0.5, h * 0.18))}" fill="#2B2D2F" stroke="#111" stroke-width="0.04"/><circle cx="${n(w / 2 - (w / 2 - bw / 2) / 2)}" cy="0" r="${n(Math.min(0.3, h * 0.1))}" fill="none" stroke="#5F666B" stroke-width="0.04"/>`;
-    s += DSH(o, lid, 0.5) + P(lid, 'url(#ld-lid)', '#0E0F10', 0.06) + `<path d="M${n(-bw / 2 + 0.3)},${n(-h / 2 + 0.35)}Q0,${n(-h / 2 + 0.1)} ${n(bw / 2 - 0.3)},${n(-h / 2 + 0.35)}" stroke="#fff" stroke-opacity="0.35" stroke-width="0.07" fill="none"/>`;
-    s += P(RR(-bw * 0.32, h / 2 - 0.22, bw * 0.64, 0.14, 0.06), '#C9CED1', '#6B7378', 0.03);
-    for (let i = 0; i < 4; i++) s += `<circle cx="${n(-bw / 2 + bw * (i + 0.5) / 4)}" cy="${n(h / 2 - 0.05)}" r="0.09" fill="#1C1D1F"/>`;
-    return s;
-  },
-  kitchen(it, o) {
-    const w = it.w, h = it.h, top = RR(-w / 2, -h / 2, w, h, 0.1);
-    let s = DSH(o, top) + P(top, 'url(#ld-granite)', '#4E4A45', 0.06) + SHEEN(top);
-    const gx = -w * 0.34, gw = w * 0.32, hood = RR(gx, -h / 2 + 0.28, gw, h - 0.56, 0.3);
-    s += P(hood, 'url(#ld-lid)', '#0E0F10', 0.05);
-    let gr = '';
-    for (let x = gx + 0.25; x < gx + gw - 0.15; x += 0.2) gr += `M${n(x)},${n(-h / 2 + 0.5)}V${n(h / 2 - 0.5)}`;
-    s += `<path d="${gr}" stroke="#55585C" stroke-width="0.045"/>` + `<path d="M${n(gx + 0.3)},${n(-h / 2 + 0.4)}H${n(gx + gw - 0.3)}" stroke="#fff" stroke-opacity="0.3" stroke-width="0.06"/>`;
-    const sx = w * 0.1, sink = RR(sx, -h / 2 + 0.45, w * 0.2, h - 0.9, 0.25);
-    s += P(sink, 'url(#ld-steel)', '#6B7378', 0.05) + P(RR(sx + 0.12, -h / 2 + 0.57, w * 0.2 - 0.24, h - 1.14, 0.18), '#8E969B', '', '') + `<circle cx="${n(sx + w * 0.1)}" cy="0" r="0.08" fill="#4E555A"/>`;
-    s += `<path d="M${n(sx + w * 0.1)},${n(-h / 2 + 0.25)}v0.5" stroke="#C9CED1" stroke-width="0.12" stroke-linecap="round"/>`;
-    return s;
-  },
-  firepit(it, o, rng) {
-    const R = Math.min(it.w, it.h) / 2;
-    let s = o.icon ? '' : `<circle r="${n(R * 1.9)}" fill="url(#ld-glow)"/><circle cx="-0.35" cy="0.35" r="${n(R)}" fill="#0E1408" fill-opacity="0.35" filter="url(#ld-softw)"/>`;
-    const k = clamp(Math.round(R * 4), 10, 24);
-    s += `<circle r="${n(R)}" fill="#6E665C"/>`;
-    for (let i = 0; i < k; i++) {
-      const a0 = 2 * Math.PI * i / k + 0.02, a1 = 2 * Math.PI * (i + 1) / k - 0.02, r0 = R * 0.66, r1 = R * 0.98;
-      const d = `M${n(r0 * Math.cos(a0))},${n(r0 * Math.sin(a0))}L${n(r1 * Math.cos(a0))},${n(r1 * Math.sin(a0))}A${n(r1)},${n(r1)} 0 0 1 ${n(r1 * Math.cos(a1))},${n(r1 * Math.sin(a1))}L${n(r0 * Math.cos(a1))},${n(r0 * Math.sin(a1))}A${n(r0)},${n(r0)} 0 0 0 ${n(r0 * Math.cos(a0))},${n(r0 * Math.sin(a0))}Z`;
-      s += P(d, shade('#B5A892', (rng() - 0.5) * 0.18), '', '') + P(d, 'url(#ld-puff)', '', '', ' fill-opacity="0.6"');
-    }
-    s += `<circle r="${n(R * 0.64)}" fill="#1E1714"/><circle r="${n(R * 0.6)}" fill="url(#ld-fire)"/>`;
-    for (let i = 0; i < 3; i++) { const a = i * 60 + 12 + rng() * 14; s += `<g transform="rotate(${n(a)})">${P(RR(-R * 0.5, -R * 0.075, R, R * 0.15, R * 0.05), '#4A2F1C', '#22140A', 0.03)}${lineP(`M${n(-R * 0.42)},${n(-R * 0.03)}H${n(R * 0.4)}M${n(-R * 0.36)},${n(R * 0.025)}H${n(R * 0.3)}`, '#7A5230', 0.03, 0.8)}<ellipse cx="${n(-R * 0.49)}" rx="${n(R * 0.035)}" ry="${n(R * 0.07)}" fill="#B98F5E"/></g>`; }
-    // flames seen from above: soft tongues licking outward, brightest in the middle
-    const tongues = (k, len, w) => { let d = ''; for (let i = 0; i < k; i++) { const a = rng() * TAU, b = R * rng() * 0.1; d += bladeP(b * Math.cos(a), b * Math.sin(a), a, R * len * (0.6 + rng() * 0.6), R * w, (rng() - 0.5) * 1.3); } return d; };
-    s += fillP(tongues(13, 0.44, 0.16), '#E8641E', 0.5) + fillP(tongues(11, 0.32, 0.15), '#F79A2B', 0.62) + fillP(tongues(9, 0.22, 0.12), '#FFD466', 0.8) + fillP(leafy(0, 0, R * 0.09, 7, rng, 0.3, 0.3), '#FFF3C4', 0.9);
-    return s;
-  },
-  firetable(it, o, rng) {
-    const w = it.w, h = it.h, top = RR(-w / 2, -h / 2, w, h, 0.25);
-    let s = (o.icon ? '' : `<circle r="${n(Math.max(w, h) * 0.9)}" fill="url(#ld-glow)"/>`) + DSH(o, top) + P(top, '#9A968F', '#4E4A45', 0.06) + P(top, 'url(#ld-granite)', '', '', ' fill-opacity="0.5"') + SHEEN(top);
-    const gw = w * 0.62, gh = h * 0.62, glass = RR(-gw / 2, -gh / 2, gw, gh, 0.1);
-    s += P(glass, '#1E2A33', '#BFD6E3', 0.08);
-    for (const c of ['#2E5F7C', '#4C8FAF', '#86B9CF']) { let d = ''; for (let i = 0; i < 60; i++) d += leafP((rng() - 0.5) * (gw - 0.4), (rng() - 0.5) * (gh - 0.35), rng() * TAU, 0.13, 0.08); s += fillP(d, c, 0.9); }
-    s += `<rect x="${n(-gw * 0.32)}" y="${n(-gh * 0.12)}" width="${n(gw * 0.64)}" height="${n(gh * 0.24)}" rx="0.1" fill="url(#ld-fire)" fill-opacity="0.7"/>`;
-    let f1 = '', f2 = '';
-    for (let i = 0; i < 22; i++) { const x = (rng() - 0.5) * gw * 0.56, a = rng() * TAU, L = gh * (0.12 + rng() * 0.12); f1 += bladeP(x, 0, a, L, gh * 0.09, (rng() - 0.5) * 1.2); f2 += bladeP(x, 0, a + 0.5, L * 0.55, gh * 0.07, (rng() - 0.5)); }
-    s += fillP(f1, '#F58A2A', 0.7) + fillP(f2, '#FFDB78', 0.85);
-    return s;
-  },
-  pool(it, o, rng) {
-    const w = it.w, h = it.h, c = 1.2, outer = RR(-w / 2, -h / 2, w, h, 0.3), water = RR(-w / 2 + c, -h / 2 + c, w - 2 * c, h - 2 * c, 0.2);
-    let s = DSH(o, outer, 0.5) + P(outer, 'url(#ld-coping)', '#8E8676', 0.07) + SHEEN(outer);
-    s += poolCore(water, null, o, rng, w > h ? 'x' : 'y');
-    const sw2 = Math.min(6, (w - 2 * c) * 0.45);
-    for (let i = 0; i < 3; i++) s += P(RR(-w / 2 + c + 0.35, -h / 2 + c + 0.35 + i * 0.9, sw2 - 0.4, 0.9, 0.15), i === 0 ? '#CDEBF5' : shade('#9FD6EC', -i * 0.08), '#fff', 0.05, ' fill-opacity="0.85"');
-    const lx = w / 2 - c - 1.6, ly = h / 2 - c;
-    s += `<path d="M${n(lx)},${n(ly + 0.6)}V${n(ly - 0.9)}M${n(lx + 0.9)},${n(ly + 0.6)}V${n(ly - 0.9)}" stroke="#E3E6E8" stroke-width="0.12" stroke-linecap="round"/><path d="M${n(lx)},${n(ly - 0.3)}H${n(lx + 0.9)}" stroke="#E3E6E8" stroke-width="0.08"/>`;
-    s += `<rect x="-0.5" y="${n(h / 2 - c - 3.2)}" width="1" height="0.5" rx="0.1" fill="#1E5F86" fill-opacity="0.5"/>`;
-    return s;
-  },
-  pool_kidney(it, o, rng) {
-    const w = it.w, h = it.h, outer = KIDNEY(w, h), inner = KIDNEY(w - 2.4, h - 2.4);
-    return DSH(o, outer, 0.5) + P(outer, 'url(#ld-coping)', '#8E8676', 0.07) + SHEEN(outer) + poolCore(inner, null, o, rng, 'y') +
-      `<path d="M${n(-w * 0.12)},${n(-h / 2 + 1.5)}q${n(w * 0.12)},0.7 ${n(w * 0.24)},0" stroke="#fff" stroke-opacity="0.75" stroke-width="0.08" fill="none"/><path d="M${n(-w * 0.1)},${n(-h / 2 + 2.3)}q${n(w * 0.1)},0.6 ${n(w * 0.2)},0" stroke="#fff" stroke-opacity="0.6" stroke-width="0.08" fill="none"/>`;
-  },
-  hottub(it, o, rng) {
-    const w = it.w, h = it.h, cab = RR(-w / 2, -h / 2, w, h, 0.9);
-    let s = DSH(o, cab, 0.6) + P(cab, 'url(#ld-teakv)', '#3B2A1A', 0.07) + SHEEN(cab);
-    const shell = RR(-w / 2 + 0.45, -h / 2 + 0.45, w - 0.9, h - 0.9, 0.7);
-    s += P(shell, '#EEF2F4', '#B9C2C8', 0.05);
-    const water = RR(-w / 2 + 0.9, -h / 2 + 0.9, w - 1.8, h - 1.8, 0.55);
-    s += P(water, 'url(#ld-poolw)', '', '') + P(water, '#fff', '', '', ' filter="url(#ld-caus)" opacity="0.8"');
-    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      const cx = x * (w / 2 - 1.75), cy = y * (h / 2 - 1.75);
-      s += `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(Math.min(w, h) * 0.13)}" fill="#BFE3F5" fill-opacity="0.55" stroke="#fff" stroke-opacity="0.6" stroke-width="0.04"/>`;
-      for (let i = 0; i < 6; i++) { const a = rng() * 6.28, d = rng() * 0.35; s += `<circle cx="${n(cx + d * Math.cos(a))}" cy="${n(cy + d * Math.sin(a))}" r="${n(0.04 + rng() * 0.06)}" fill="#fff" fill-opacity="0.85"/>`; }
-    }
-    s += `<circle r="${n(Math.min(w, h) * 0.14)}" fill="none" stroke="#fff" stroke-opacity="0.55" stroke-width="0.05"/>`;
-    return s;
-  },
-  playset(it, o, rng) {
-    const w = it.w, h = it.h, dk = Math.min(w * 0.4, h * 0.55), x0 = -w / 2, y0 = -h / 2;
-    const slide = RR(x0 + dk - 0.2, y0 + dk * 0.3, w - dk + 0.2, 1.9, 0.95);
-    let s = DSH(o, slide, 0.6) + P(slide, 'url(#ld-slide)', '#B8860B', 0.06) + P(RR(x0 + dk, y0 + dk * 0.3 + 0.35, w - dk - 0.6, 1.2, 0.6), '#FFE07A', '', '', ' fill-opacity="0.55"');
-    const wall = RR(x0 + dk * 0.15, y0 + dk - 0.1, dk * 0.7, h - dk + 0.1, 0.08);
-    s += DSH(o, wall, 0.6) + P(wall, 'url(#ld-teakv)', '#4E3622', 0.06);
-    for (let y = y0 + dk + 0.45; y < h / 2 - 0.2; y += 0.7) for (const [fx, c] of [[0.32, '#E2552F'], [0.62, '#F2B705'], [0.47, '#2F7DB8']]) s += `<path d="M${n(x0 + dk * fx)},${n(y + (fx === 0.47 ? 0.35 : 0))}l0.16,-0.08 0.06,0.17 -0.17,0.08z" fill="${c}" stroke="#222" stroke-width="0.02"/>`;
-    const deck = RR(x0, y0, dk, dk, 0.08);
-    s += DSH(o, deck, 1.2) + P(deck, 'url(#ld-teakv)', '#3B2A1A', 0.07);
-    const roofS = `M${n(x0 - 0.3)},${n(y0 - 0.3)}L${n(x0 + dk / 2)},${n(y0 + dk / 2)}L${n(x0 + dk + 0.3)},${n(y0 - 0.3)}Z`, roofN = `M${n(x0 - 0.3)},${n(y0 + dk + 0.3)}L${n(x0 + dk / 2)},${n(y0 + dk / 2)}L${n(x0 + dk + 0.3)},${n(y0 + dk + 0.3)}Z`;
-    const roofW = `M${n(x0 - 0.3)},${n(y0 - 0.3)}L${n(x0 + dk / 2)},${n(y0 + dk / 2)}L${n(x0 - 0.3)},${n(y0 + dk + 0.3)}Z`, roofE = `M${n(x0 + dk + 0.3)},${n(y0 - 0.3)}L${n(x0 + dk / 2)},${n(y0 + dk / 2)}L${n(x0 + dk + 0.3)},${n(y0 + dk + 0.3)}Z`;
-    s += P(roofS, '#2E8B57', '#1D5F3A', 0.05) + P(roofN, '#267A4B', '#1D5F3A', 0.05) + P(roofW, '#1F6B40', '#1D5F3A', 0.05) + P(roofE, '#36A066', '#1D5F3A', 0.05);
-    for (const d of [roofS, roofN, roofW, roofE]) s += P(d, 'url(#ld-shingle)', '', '', ' fill-opacity="0.5"');
-    return s + `<circle cx="${n(x0 + dk / 2)}" cy="${n(y0 + dk / 2)}" r="0.18" fill="#F2B705"/>`;
-  },
-  swing(it, o) {
-    const w = it.w, h = it.h, n2 = Math.max(1, Math.round((w - 2) / 3.2));
-    const leg = (x1, y1, x2, y2) => `<path d="M${n(x1)},${n(y1)}L${n(x2)},${n(y2)}" stroke="#3B2A1A" stroke-width="0.46" stroke-linecap="round"/><path d="M${n(x1)},${n(y1)}L${n(x2)},${n(y2)}" stroke="#A97B4D" stroke-width="0.32" stroke-linecap="round"/>`;
-    let s = o.icon ? '' : `<rect x="${n(-w / 2 + 0.4)}" y="0.3" width="${n(w - 0.8)}" height="0.6" rx="0.3" fill="#0E1408" fill-opacity="0.25" filter="url(#ld-softw)"/>`;
-    s += leg(-w / 2, -h / 2, -w / 2 + 1, 0) + leg(-w / 2, h / 2, -w / 2 + 1, 0) + leg(w / 2, -h / 2, w / 2 - 1, 0) + leg(w / 2, h / 2, w / 2 - 1, 0);
-    s += `<path d="M${n(-w / 2 + 0.8)},0H${n(w / 2 - 0.8)}" stroke="#3B2A1A" stroke-width="0.6" stroke-linecap="round"/><path d="M${n(-w / 2 + 0.8)},-0.08H${n(w / 2 - 0.8)}" stroke="#B98A5A" stroke-width="0.36" stroke-linecap="round"/>`;
-    const seatCol = ['#E2552F', '#2F7DB8', '#F2B705'];
-    for (let i = 0; i < n2; i++) {
-      const x = -w / 2 + 1 + (w - 2) * (i + 0.5) / n2;
-      s += `<path d="M${n(x - 0.7)},0.2V0.9M${n(x + 0.7)},0.2V0.9" stroke="#8E969B" stroke-width="0.06" stroke-dasharray="0.08 0.05"/>`;
-      const seat = RR(x - 0.85, 0.75, 1.7, 0.6, 0.25);
-      s += DSH(o, seat, 0.4) + P(seat, seatCol[i % 3], shade(seatCol[i % 3], -0.4), 0.05) + SHEEN(seat);
-    }
-    return s;
-  },
-  sandbox(it, o, rng) {
-    const w = it.w, h = it.h, fr = RR(-w / 2, -h / 2, w, h, 0.05), sand = RR(-w / 2 + 0.45, -h / 2 + 0.45, w - 0.9, h - 0.9, 0.05);
-    let s = DSH(o, fr, 0.6) + P(fr, 'url(#ld-teakv)', '#3B2A1A', 0.06) + SHEEN(fr) + P(sand, 'url(#ld-sand)', '#B8A06B', 0.04);
-    s += `<path d="M${n(-w / 2)},${n(-h / 2)}l0.45,0.45M${n(w / 2)},${n(-h / 2)}l-0.45,0.45M${n(w / 2)},${n(h / 2)}l-0.45,-0.45M${n(-w / 2)},${n(h / 2)}l0.45,-0.45" stroke="#3B2A1A" stroke-width="0.04"/>`;
-    let rake = '', lip = '';
-    for (let i = 0; i < 16; i++) { const x = (rng() - 0.5) * (w - 2.6), y = (rng() - 0.5) * (h - 1.8), L = 0.5 + rng() * 0.7, m = `q${n(L * 0.5)},${n((rng() - 0.5) * 0.3)} ${n(L)},${n((rng() - 0.5) * 0.15)}`; rake += `M${n(x)},${n(y)}${m}`; lip += `M${n(x + 0.02)},${n(y - 0.05)}${m}`; }
-    s += lineP(rake, '#A98F55', 0.045, 0.45) + lineP(lip, '#FFF6DC', 0.035, 0.5);
-    s += `<path d="${leafy(-w * 0.2, -h * 0.2, Math.min(w, h) * 0.13, 9, rng, 0, 0.2)}" fill="#A98F55" fill-opacity="0.2"/><path d="${leafy(-w * 0.19, -h * 0.215, Math.min(w, h) * 0.1, 9, rng, 0, 0.2)}" fill="#FFF3D2" fill-opacity="0.35"/>`;
-    const bx = w * 0.18, by = -h * 0.12;   // a pail with a bail handle and a small spade
-    s += lineP(dot(bx - 0.1, by + 0.1), '#2A1C08', 0.74, 0.28) + `<circle cx="${n(bx)}" cy="${n(by)}" r="0.34" fill="#B5533A" stroke="#7E3523" stroke-width="0.025"/><circle cx="${n(bx)}" cy="${n(by)}" r="0.27" fill="#7E3523"/><circle cx="${n(bx - 0.02)}" cy="${n(by + 0.03)}" r="0.22" fill="#D9C48E"/>` + lineP(`M${n(bx - 0.33)},${n(by)}Q${n(bx)},${n(by - 0.62)} ${n(bx + 0.33)},${n(by)}`, '#D8DADB', 0.035);
-    s += `<g transform="translate(${n(-w * 0.15)} ${n(h * 0.15)}) rotate(-30) scale(0.8)">${lineP('M0,-0.62V0.12', '#8C6A42', 0.1)}${lineP('M-0.14,-0.64H0.14', '#8C6A42', 0.09)}<path d="M-0.2,0.08Q0,0.02 0.2,0.08L0.17,0.42Q0,0.66 -0.17,0.42Z" fill="#7F8C94" stroke="#565F66" stroke-width="0.025"/>${lineP('M0,0.12V0.42', '#B9C2C8', 0.03)}</g>`;
-    return s;
-  },
-  trampoline(it, o) {
-    const R = Math.min(it.w, it.h) / 2;
-    let s = o.icon ? '' : `<circle cx="-0.7" cy="0.7" r="${n(R)}" fill="#0E1408" fill-opacity="0.3" filter="url(#ld-softw)"/>`;
-    s += `<circle r="${n(R)}" fill="#2F7DB8" stroke="#1F5A86" stroke-width="0.07"/>`;
-    const k = 16;
-    for (let i = 0; i < k; i++) { const a = 2 * Math.PI * i / k; s += `<path d="M${n(R * 0.86 * Math.cos(a))},${n(R * 0.86 * Math.sin(a))}L${n(R * Math.cos(a))},${n(R * Math.sin(a))}" stroke="#1F5A86" stroke-width="0.05"/>`; }
-    s += `<circle r="${n(R)}" fill="url(#ld-puff)"/>`;
-    let springs = '';
-    for (let i = 0; i < 48; i++) { const a = 2 * Math.PI * i / 48; springs += `M${n(R * 0.74 * Math.cos(a))},${n(R * 0.74 * Math.sin(a))}L${n(R * 0.84 * Math.cos(a))},${n(R * 0.84 * Math.sin(a))}`; }
-    s += `<path d="${springs}" stroke="#C9CED1" stroke-width="0.06"/>`;
-    s += `<circle r="${n(R * 0.74)}" fill="url(#ld-mat)" stroke="#111" stroke-width="0.05"/><circle r="${n(R * 0.74)}" fill="url(#ld-puff)" fill-opacity="0.5"/>`;
-    s += `<circle r="${n(R * 0.94)}" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="0.05" stroke-dasharray="0.15 0.12"/>`;
-    for (let i = 0; i < 8; i++) { const a = 2 * Math.PI * i / 8 + 0.2; s += `<circle cx="${n(R * 0.95 * Math.cos(a))}" cy="${n(R * 0.95 * Math.sin(a))}" r="0.16" fill="#222" stroke="#888" stroke-width="0.03"/>`; }
-    return s;
-  },
-};
-/* rendered materials used above (added to the shared defs) */
-function furnDefs(pat, specks, R) {
+function furnDefs() {   // gradients and filters of the water and the lights
   let d = '';
   d += '<linearGradient id="ld-sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.32"/><stop offset="0.42" stop-color="#fff" stop-opacity="0"/><stop offset="0.62" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.24"/></linearGradient>';
-  d += '<radialGradient id="ld-puff" cx="0.45" cy="0.4" r="0.72"><stop offset="0" stop-color="#fff" stop-opacity="0.38"/><stop offset="0.55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.2"/></radialGradient>';
-  d += '<radialGradient id="ld-panel" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="#fff" stop-opacity="0.22"/><stop offset="1" stop-color="#000" stop-opacity="0.12"/></radialGradient>';
-  d += '<linearGradient id="ld-steel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EEF1F3"/><stop offset="0.5" stop-color="#A9B0B5"/><stop offset="1" stop-color="#D3D8DB"/></linearGradient>';
-  d += '<radialGradient id="ld-lid" cx="0.4" cy="0.3" r="0.8"><stop offset="0" stop-color="#5A5E62"/><stop offset="0.6" stop-color="#2A2C2F"/><stop offset="1" stop-color="#141516"/></radialGradient>';
-  d += '<linearGradient id="ld-poolw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A8E1F3"/><stop offset="0.45" stop-color="#55B4DC"/><stop offset="1" stop-color="#1F73A6"/></linearGradient>';
-  d += '<linearGradient id="ld-poolwx" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#A8E1F3"/><stop offset="0.45" stop-color="#55B4DC"/><stop offset="1" stop-color="#1F73A6"/></linearGradient>';
-  d += '<radialGradient id="ld-glow"><stop offset="0" stop-color="#FFB347" stop-opacity="0.45"/><stop offset="0.5" stop-color="#FF8C2A" stop-opacity="0.12"/><stop offset="1" stop-color="#FF8C2A" stop-opacity="0"/></radialGradient>';
   d += '<filter id="ld-mouth" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.45"/></filter>';
   d += '<radialGradient id="ld-pond" cx="0.5" cy="0.5" r="0.6"><stop offset="0" stop-color="#1B4549"/><stop offset="0.55" stop-color="#2C6563"/><stop offset="0.9" stop-color="#4F806A"/><stop offset="1" stop-color="#6B8A62"/></radialGradient>';
-  d += '<radialGradient id="ld-pumpkin" cx="0.62" cy="0.32" r="0.85"><stop offset="0" stop-color="#FFC062"/><stop offset="0.5" stop-color="#F08A24"/><stop offset="1" stop-color="#B9571A"/></radialGradient>';
-  d += '<linearGradient id="ld-poly" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#CBD6D4" stop-opacity="0.92"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.7"/><stop offset="1" stop-color="#B9C6C4" stop-opacity="0.92"/></linearGradient>';
-  d += '<linearGradient id="ld-glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#D6F0ED" stop-opacity="0.78"/><stop offset="1" stop-color="#8FC4C0" stop-opacity="0.7"/></linearGradient>';
   d += '<radialGradient id="ld-bulbglow"><stop offset="0" stop-color="#FFE7A3" stop-opacity="0.8"/><stop offset="0.3" stop-color="#FFD27A" stop-opacity="0.35"/><stop offset="1" stop-color="#FFC861" stop-opacity="0"/></radialGradient>';
-  d += '<linearGradient id="ld-slide" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD54A"/><stop offset="0.5" stop-color="#F2B705"/><stop offset="1" stop-color="#C98F00"/></linearGradient>';
-  let wk = '<rect width="0.4" height="0.4" fill="#6B4A2E"/>';
-  wk += '<path d="M0,0.1H0.4M0,0.3H0.4" stroke="#8C6640" stroke-width="0.09"/><path d="M0.1,0V0.4M0.3,0V0.4" stroke="#4A321E" stroke-width="0.05" stroke-opacity="0.8"/>';
-  d += pat('ld-wicker', 0.4, 0.4, wk);
-  let tk = '<rect width="4" height="0.5" fill="#B07F4F"/><rect y="0.25" width="4" height="0.25" fill="#A57446"/>';
-  tk += '<path d="M0,0.12Q1,0.08 2,0.13T4,0.12M0,0.37Q1,0.33 2,0.38T4,0.37" stroke="#8C6038" stroke-width="0.025" fill="none"/><path d="M0,0.25H4M0,0H4" stroke="#6B4A2E" stroke-width="0.03"/>';
-  d += pat('ld-teak', 4, 0.5, tk);
-  d += pat('ld-teakv', 0.5, 4, '<rect width="0.5" height="4" fill="#A97B4D"/><rect x="0.25" width="0.25" height="4" fill="#9C6F43"/><path d="M0.12,0Q0.08,1 0.13,2T0.12,4M0.37,0Q0.33,1 0.38,2T0.37,4" stroke="#7E5632" stroke-width="0.025" fill="none"/><path d="M0.25,0V4M0,0V4" stroke="#5E4129" stroke-width="0.03"/>');
-  d += pat('ld-granite', 1.2, 1.2, '<rect width="1.2" height="1.2" fill="#5D5954"/>' + specks(1.2, 1.2, 40, ['#8C8780', '#3E3B37', '#A9A39A', '#2B2926'], 0.02, 0.06));
-  d += pat('ld-coping', 2, 2, '<rect width="2" height="2" fill="#9C9384"/><rect x="0.04" y="0.04" width="0.92" height="0.92" fill="#D8D0BF"/><rect x="1.04" y="0.04" width="0.92" height="0.92" fill="#CFC6B4"/><rect x="0.04" y="1.04" width="0.92" height="0.92" fill="#D2C9B8"/><rect x="1.04" y="1.04" width="0.92" height="0.92" fill="#DCD5C5"/>');
-  d += pat('ld-tile', 0.5, 0.5, '<rect width="0.5" height="0.5" fill="#E8F1F4"/><rect x="0.02" y="0.02" width="0.21" height="0.21" fill="#1F6FA0"/><rect x="0.27" y="0.02" width="0.21" height="0.21" fill="#3D8CBB"/><rect x="0.02" y="0.27" width="0.21" height="0.21" fill="#3D8CBB"/><rect x="0.27" y="0.27" width="0.21" height="0.21" fill="#1F6FA0"/>');
-  // sunlight caustics on the pool floor: contour bands of a noise field, kept inside the water shape
-  d += '<filter id="ld-caus" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.7" numOctaves="1" seed="7" result="t"/><feColorMatrix in="t" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1 0 0 0 0" result="a"/><feComponentTransfer in="a" result="b"><feFuncA type="table" tableValues="0 0 0.05 0.4 0.05 0 0.03 0.32 0.03 0 0.05 0.42 0.05 0 0.03 0.3 0.03 0 0"/></feComponentTransfer><feComposite in="b" in2="SourceAlpha" operator="in"/></filter>';
-  d += pat('ld-mat', 0.3, 0.3, '<rect width="0.3" height="0.3" fill="#1E2022"/><path d="M0,0.15H0.3M0.15,0V0.3" stroke="#25282A" stroke-width="0.03"/>');
-  d += pat('ld-shingle', 0.6, 0.4, '<path d="M0,0.2H0.6M0.3,0.2V0.4M0,0V0.2M0.6,0V0.2" stroke="#0E3A21" stroke-width="0.04"/>');
-  d += pat('ld-chain', 0.36, 0.36, '<path d="M0,0.18L0.18,0L0.36,0.18L0.18,0.36Z" fill="none" stroke="#9AA1A6" stroke-width="0.035"/>');
-  d += pat('ld-boards', 0.55, 0.55, '<rect width="0.55" height="0.55" fill="#8C6640"/><rect width="0.5" height="0.55" fill="#A97B4D"/><path d="M0.15,0V0.55M0.32,0V0.55" stroke="#7E5632" stroke-width="0.02" stroke-opacity="0.6"/>');
+  // light on open water: long, slightly wavy bands from stretched noise, kept inside the water's outline
+  d += '<filter id="ld-shimmer" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.13 0.85" numOctaves="3" seed="11" result="t"/><feColorMatrix in="t" type="matrix" values="0 0 0 0 0.86  0 0 0 0 0.95  0 0 0 0 0.96  1 0 0 0 0" result="a"/><feComponentTransfer in="a" result="b"><feFuncA type="table" tableValues="0 0 0 0 0.02 0.08 0.16 0.22 0.26 0.28 0.28"/></feComponentTransfer><feComposite in="b" in2="SourceAlpha" operator="in"/></filter>';
   return d;
 }
 /* a soft drop shadow for a line item; the clear box gives the blur a real area even for a perfectly straight run */
@@ -1457,7 +1088,6 @@ function lineShadow(line, w, off, op) {
   const xs = line.map((p) => p[0]), ys = line.map((p) => p[1]), m = w + Math.abs(off) + 2;
   return `<g filter="url(#ld-softw)" opacity="${op}"><rect x="${n(Math.min(...xs) - m)}" y="${n(Math.min(...ys) - m)}" width="${n(Math.max(...xs) - Math.min(...xs) + 2 * m)}" height="${n(Math.max(...ys) - Math.min(...ys) + 2 * m)}" fill="none"/><path d="${ptsD(line)}" transform="translate(${n(-off)} ${n(off)})" fill="none" stroke="#0E1408" stroke-width="${n(w)}" stroke-linejoin="round" stroke-linecap="round"/></g>`;
 }
-/* detailed rendered fence: each run drawn in its own local frame so boards and pickets sit across it */
 /* ------------------------------------------------------------------ gates
  * A gate is a box item whose width is the opening. Dropped on or near a fence it sits in the fence line (app.js
  * gateSnap) and the fence leaves a gap for it (fenceRuns). It is drawn ajar with its swing arc, the way a gate is
@@ -1501,71 +1131,13 @@ function gateDraw(it, o) {
     return `M${n(tip)},0A${n(Lf)},${n(Lf)} 0 0 ${sweep} ${n(hx)},${n(sgn * Lf)}`;
   }).join('');
   const leafAt = (hs, body) => `<g transform="translate(${n(hs * w / 2)} 0) rotate(${n(-hs * sgn * ang)})${hs === 1 ? ' scale(-1 1)' : ''}">${body}</g>`;
-  if (!o.render) {
-    const ps = Math.max(0.5, o.u * 4), col = o.color ? '#5B4630' : INK;
-    return `<path d="${arcs}" fill="none" stroke="${col}" stroke-width="${n(o.u * 0.6)}"/>` +
-      hinges.map((hs) => leafAt(hs, `<path d="M0,0H${n(Lf)}" stroke="${col}" stroke-width="${n(o.u * 1.8)}"/>`)).join('') +
-      [-1, 1].map((e) => `<rect x="${n(e * w / 2 - ps / 2)}" y="${n(-ps / 2)}" width="${n(ps)}" height="${n(ps)}" fill="${INK}"/>`).join('');
-  }
-  const C = { privacy: ['#5E4129', '#2E2016', '#7E5A3A'], picket: ['#FFFFFF', '#8F8B82', '#ECE8E0'], split: ['#6E5038', '#3B2A1A', '#8C6A48'], chain: ['#C9CED1', '#5F666B', '#EEF1F3'], iron: ['#1C1C1C', '#000', '#4A4A4A'] }[st];
-  const round = st === 'split' || st === 'chain', ps = { privacy: 0.7, picket: 0.5, split: 0.7, chain: 0.5, iron: 0.45 }[st];
-  const leaf = () => {
-    let b = '';
-    if (st === 'privacy') b = `<rect x="0" y="-0.17" width="${n(Lf)}" height="0.34" fill="url(#ld-boards)" stroke="#4E3622" stroke-width="0.04"/><rect x="0" y="-0.17" width="${n(Lf)}" height="0.1" fill="#C99C69" fill-opacity="0.55"/><path d="M0.1,0.1L${n(Lf - 0.1)},-0.1" stroke="#4E3622" stroke-width="0.06" stroke-opacity="0.8"/>`;
-    else if (st === 'picket') { b = `<rect x="0" y="-0.06" width="${n(Lf)}" height="0.12" fill="#B8B2A6"/>`; for (let x = 0.12; x < Lf - 0.2; x += 0.45) b += `<rect x="${n(x)}" y="-0.19" width="0.28" height="0.12" fill="#FFFFFF" stroke="#9A958B" stroke-width="0.025"/>`; }
-    else if (st === 'split') b = `<path d="M0,-0.11H${n(Lf)}" stroke="#5E4430" stroke-width="0.22" stroke-linecap="round"/><path d="M0,-0.14H${n(Lf)}" stroke="#A7835B" stroke-width="0.08"/><path d="M0,0.12H${n(Lf)}" stroke="#5E4430" stroke-width="0.2" stroke-linecap="round"/><path d="M0.15,-0.11L${n(Lf - 0.15)},0.12" stroke="#5E4430" stroke-width="0.12"/>`;
-    else if (st === 'chain') b = `<rect x="0" y="-0.15" width="${n(Lf)}" height="0.3" fill="url(#ld-chain)" stroke="#7E868B" stroke-width="0.07"/>`;
-    else { b = `<path d="M0,0H${n(Lf)}" stroke="#151515" stroke-width="0.11"/><path d="M0,-0.03H${n(Lf)}" stroke="#5A5A5A" stroke-width="0.025"/>`; for (let x = 0.2; x < Lf - 0.1; x += 0.4) b += `<path d="M${n(x)},-0.11l0.07,0.11 -0.07,0.11 -0.07,-0.11z" fill="#151515"/>`; }
-    return b + `<rect x="0.12" y="-0.2" width="0.16" height="0.4" rx="0.04" fill="#2B2B2B"/><circle cx="${n(Lf - 0.22)}" cy="0" r="0.1" fill="#2B2B2B"/>`;
-  };
-  let s = `<path d="${arcs}" fill="none" stroke="#141414" stroke-opacity="0.5" stroke-width="0.07" stroke-dasharray="0.4 0.28"/>`;
-  if (!o.icon) s += hinges.map((hs) => `<g transform="translate(-0.3 0.3)">${leafAt(hs, `<rect x="0" y="-0.17" width="${n(Lf)}" height="0.34" fill="#06120A" fill-opacity="0.32"/>`)}</g>`).join('');
-  s += hinges.map((hs) => leafAt(hs, leaf())).join('');
-  for (const e of [-1, 1]) {
-    const x = e * w / 2;
-    s += round ? `<circle cx="${n(x)}" cy="0" r="${n(ps / 2)}" fill="${C[0]}" stroke="${C[1]}" stroke-width="0.05"/><circle cx="${n(x + ps * 0.12)}" cy="${n(-ps * 0.12)}" r="${n(ps * 0.2)}" fill="${C[2]}"/>`
-      : `<rect x="${n(x - ps / 2)}" y="${n(-ps / 2)}" width="${n(ps)}" height="${n(ps)}" rx="${n(ps * 0.12)}" fill="${C[0]}" stroke="${C[1]}" stroke-width="0.05"/><rect x="${n(x - ps * 0.3)}" y="${n(-ps * 0.3)}" width="${n(ps * 0.6)}" height="${n(ps * 0.6)}" fill="${C[2]}"/>`;
-  }
-  return s;
-}
-function fenceDetailed(it, o) { return fenceRuns(it, o).map((run) => fenceRun(Object.assign({}, it, { pts: run }), o)).join(''); }
-function fenceRun(it, o) {
-  const st = it.style || 'privacy', pts = it.pts;
-  const d = ptsD(pts);
-  let s = o.icon ? '' : lineShadow(pts, st === 'privacy' ? 0.7 : 0.4, st === 'privacy' ? 0.6 : 0.35, st === 'chain' || st === 'iron' ? 0.18 : 0.32);
-  const seg = (fn) => { let out = ''; for (let i = 1; i < pts.length; i++) { const [x1, y1] = pts[i - 1], [x2, y2] = pts[i], L = Math.hypot(x2 - x1, y2 - y1); if (L < 0.05) continue; out += `<g transform="translate(${n(x1)} ${n(y1)}) rotate(${n(Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI)})">${fn(L)}</g>`; } return out; };
-  const post = (p, size, fill, stroke, cap) => `<rect x="${n(p[0] - size / 2)}" y="${n(p[1] - size / 2)}" width="${n(size)}" height="${n(size)}" rx="${n(size * 0.12)}" fill="${fill}" stroke="${stroke}" stroke-width="0.05"/>` + (cap ? `<rect x="${n(p[0] - size * 0.3)}" y="${n(p[1] - size * 0.3)}" width="${n(size * 0.6)}" height="${n(size * 0.6)}" fill="${cap}"/>` : '');
-  const rpost = (p, r, fill, stroke, hi) => `<circle cx="${n(p[0])}" cy="${n(p[1])}" r="${n(r)}" fill="${fill}" stroke="${stroke}" stroke-width="0.05"/>` + (hi ? `<circle cx="${n(p[0] + r * 0.25)}" cy="${n(p[1] - r * 0.25)}" r="${n(r * 0.4)}" fill="${hi}"/>` : '');
-  if (st === 'picket') {
-    s += seg((L) => {
-      let b = `<rect x="0" y="-0.07" width="${n(L)}" height="0.14" fill="#B8B2A6"/>`;
-      for (let x = 0.15; x < L - 0.1; x += 0.5) b += `<rect x="${n(x)}" y="-0.2" width="0.3" height="0.12" fill="#FFFFFF" stroke="#9A958B" stroke-width="0.025"/><path d="M${n(x)},-0.08h0.3" stroke="#D8D3C9" stroke-width="0.02"/>`;
-      return b;
-    });
-    return s + fencePosts(pts, 8).map((p) => post(p, 0.42, '#FFFFFF', '#8F8B82', '#ECE8E0')).join('');
-  }
-  if (st === 'split') {
-    s += seg((L) => `<path d="M0,-0.12H${n(L)}" stroke="#5E4430" stroke-width="0.26" stroke-linecap="round"/><path d="M0,-0.16H${n(L)}" stroke="#A7835B" stroke-width="0.1"/><path d="M0,0.14H${n(L)}" stroke="#5E4430" stroke-width="0.24" stroke-linecap="round"/><path d="M0,0.1H${n(L)}" stroke="#9A774F" stroke-width="0.08"/>`);
-    return s + fencePosts(pts, 10).map((p) => rpost(p, 0.32, '#6E5038', '#3B2A1A', '#8C6A48') + `<circle cx="${n(p[0])}" cy="${n(p[1])}" r="0.17" fill="none" stroke="#4E3622" stroke-width="0.03"/>`).join('');
-  }
-  if (st === 'chain') {
-    s += seg((L) => `<rect x="0" y="-0.16" width="${n(L)}" height="0.32" fill="url(#ld-chain)"/><path d="M0,0H${n(L)}" stroke="#7E868B" stroke-width="0.09"/><path d="M0,-0.02H${n(L)}" stroke="#D7DCDF" stroke-width="0.03"/>`);
-    return s + fencePosts(pts, 10).map((p) => rpost(p, 0.22, '#C9CED1', '#5F666B', '#EEF1F3')).join('');
-  }
-  if (st === 'iron') {
-    s += seg((L) => {
-      let b = `<path d="M0,0H${n(L)}" stroke="#151515" stroke-width="0.1"/><path d="M0,-0.03H${n(L)}" stroke="#5A5A5A" stroke-width="0.025"/>`;
-      for (let x = 0.2; x < L - 0.1; x += 0.42) b += `<path d="M${n(x)},-0.11l0.07,0.11 -0.07,0.11 -0.07,-0.11z" fill="#151515"/>`;
-      return b;
-    });
-    return s + fencePosts(pts, 6).map((p) => post(p, 0.36, '#1C1C1C', '#000', '#4A4A4A')).join('');
-  }
-  // wood privacy, board-on-board
-  s += seg((L) => `<rect x="0" y="-0.24" width="${n(L)}" height="0.48" fill="url(#ld-boards)" stroke="#4E3622" stroke-width="0.04"/><rect x="0" y="-0.24" width="${n(L)}" height="0.12" fill="#C99C69" fill-opacity="0.55"/><path d="M0,0.16H${n(L)}" stroke="#5E4129" stroke-width="0.07" stroke-opacity="0.7"/>`);
-  return s + fencePosts(pts, 8).map((p) => post(p, 0.62, '#5E4129', '#2E2016', '#7E5A3A')).join('');
+  const ps = Math.max(0.5, o.u * 4), col = o.color ? '#5B4630' : INK;
+  return `<path d="${arcs}" fill="none" stroke="${col}" stroke-width="${n(o.u * 0.6)}"/>` +
+    hinges.map((hs) => leafAt(hs, `<path d="M0,0H${n(Lf)}" stroke="${col}" stroke-width="${n(o.u * 1.8)}"/>`)).join('') +
+    [-1, 1].map((e) => `<rect x="${n(e * w / 2 - ps / 2)}" y="${n(-ps / 2)}" width="${n(ps)}" height="${n(ps)}" fill="${INK}"/>`).join('');
 }
 
-for (const k of Object.keys(FURN)) { RDRAW[k] = FURN_R[k] || FURN[k]; DDRAW[k] = FURN[k]; }
+for (const k of Object.keys(FURN)) DDRAW[k] = FURN[k];   // rendered: objects.js
 /* ------------------------------------------------------------------ the garden: trellises, teaching and production structures
  * Everything a demonstration, production or pollinator garden needs beyond beds and plants. Trellises are line items
  * (posts, wires and the crop trained on them). The rest are box items registered from GARDEN_T; each draw function
@@ -1644,65 +1216,36 @@ const GHABIT = [['head'], ['mound', 'fruit', 0.1, 5], ['feather'], ['mound'], ['
 const GSP = GCROPS.map(([c, fl], i) => ({ id: 'g' + i, t: 'annual', c, fl, hb: GHABIT[i] }));   // the mixed crops shown in planters and teaching beds
 const POT = [{ id: 'p0', t: 'annual', c: '#4F8139', fl: '#C8508E', hb: ['mound', 'trumpet', 0.15, 8] }, { id: 'p1', t: 'annual', c: '#7FA85A', fl: '#F4EFE6', hb: ['mound', 'star', 0.09, 11] }, { id: 'p2', t: 'annual', c: '#7E9E4E', fl: '', hb: ['strap'] }];
 const GARDEN = {
-  sqfoot(it, o, rng) {
+  sqfoot(it, o) {
     const w = it.w, h = it.h, nx = Math.max(1, Math.round(w)), ny = Math.max(1, Math.round(h)), cw = (w - 0.5) / nx, ch = (h - 0.5) / ny, x0 = -w / 2 + 0.25, y0 = -h / 2 + 0.25;
     let grid = '';
     for (let i = 1; i < nx; i++) grid += `M${n(x0 + i * cw)},${n(y0)}V${n(-y0)}`;
     for (let j = 1; j < ny; j++) grid += `M${n(x0)},${n(y0 + j * ch)}H${n(-x0)}`;
-    if (!o.render) return `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" fill="${GDRAFT(o, '#EAE0CC')}" stroke="${INK}" stroke-width="${n(o.u * 1.6)}"/><path d="${grid}" stroke="${INK}" stroke-width="${n(o.u * 0.6)}"/>`;
-    const fr = RR(-w / 2, -h / 2, w, h, 0.06);
-    let s = DSH(o, fr, 0.7) + P(fr, 'url(#ld-teakv)', '#3B2A1A', 0.06) + `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w - 0.5)}" height="${n(h - 0.5)}" fill="url(#ld-soil)"/>`;
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const cr = GSP[(i * 5 + j * 3 + i * j) % GSP.length], cx = x0 + (i + 0.5) * cw, cy = y0 + (j + 0.5) * ch, k = [1, 4, 4, 9, 1, 4][(i + j * 2) % 6], m = Math.sqrt(k);
-      for (let a = 0; a < m; a++) for (let b = 0; b < m; b++) s += clump(cr, cx + (a - (m - 1) / 2) * cw / m, cy + (b - (m - 1) / 2) * ch / m, rng, o, Math.min(cw, ch) / m * 0.88);
-    }
-    return s + `<path d="${grid}" stroke="#F4F1E6" stroke-opacity="0.85" stroke-width="0.04"/>`;
+    return `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" fill="${GDRAFT(o, '#EAE0CC')}" stroke="${INK}" stroke-width="${n(o.u * 1.6)}"/><path d="${grid}" stroke="${INK}" stroke-width="${n(o.u * 0.6)}"/>`;
   },
-  trough(it, o, rng) {
+  trough(it, o) {
     const w = it.w, h = it.h, tub = RR(-w / 2, -h / 2, w, h, Math.min(w, h) / 2);
-    if (!o.render) return P(tub, GDRAFT(o, '#E1E4E6'), INK, n(o.u * 1.4)) + P(RR(-w / 2 + 0.2, -h / 2 + 0.2, w - 0.4, h - 0.4, Math.min(w, h) / 2 - 0.2), 'none', INK, n(o.u * 0.6));
-    let s = DSH(o, tub, 1.1) + P(tub, 'url(#ld-steel)', '#6B7378', 0.06) + P(RR(-w / 2 + 0.16, -h / 2 + 0.16, w - 0.32, h - 0.32, Math.min(w, h) / 2 - 0.16), 'url(#ld-soil)', '#3B2A1A', 0.04);
-    for (let x = -w / 2 + 0.9; x < w / 2 - 0.6; x += 0.95) { const g = GSP[Math.floor(rng() * GSP.length)]; s += clump(g, x, (rng() - 0.5) * (h - 1.4), rng, o, 0.95); }
-    return s;
+    return P(tub, GDRAFT(o, '#E1E4E6'), INK, n(o.u * 1.4)) + P(RR(-w / 2 + 0.2, -h / 2 + 0.2, w - 0.4, h - 0.4, Math.min(w, h) / 2 - 0.2), 'none', INK, n(o.u * 0.6));
   },
-  herbspiral(it, o, rng) {
+  herbspiral(it, o) {
     const R = Math.min(it.w, it.h) / 2, turns = 2.1;
     const pt = (t) => { const a = t * turns * 2 * Math.PI + 0.6, r = R * (0.16 + 0.8 * (1 - t)); return [r * Math.cos(a), r * Math.sin(a)]; };
     let d = '';
     for (let i = 0; i <= 60; i++) { const p = pt(1 - i / 60); d += `${i ? 'L' : 'M'}${n(p[0])},${n(p[1])}`; }
-    if (!o.render) return `<circle r="${n(R)}" fill="${GDRAFT(o, '#E3DCCF')}" stroke="${INK}" stroke-width="${n(o.u * 1.2)}"/><path d="${d}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 1.6)}"/>`;
-    let s = (o.icon ? '' : `<circle cx="-0.35" cy="0.35" r="${n(R)}" fill="#06120A" fill-opacity="0.34" filter="url(#ld-softw)"/>`) + `<circle r="${n(R)}" fill="url(#ld-soil)" stroke="#3B2A1A" stroke-width="0.05"/>`;
-    const herbs = ['laan', 'saro', 'thvu', 'ocba', 'pecr', 'alsc', 'saof', 'orvu'].map((k) => PLANT_BY_ID[k]);
-    for (let i = 0; i < 22; i++) { const p = pt(i / 22 + 0.02), a = Math.atan2(p[1], p[0]), g = herbs[Math.floor(i / 3) % herbs.length]; s += clump(g, p[0] - Math.cos(a) * R * 0.11, p[1] - Math.sin(a) * R * 0.11, rng, o, R * 0.42); }
-    for (let i = 0; i <= 44; i++) { const p = pt(1 - i / 44); s += boulder(p[0], p[1], R * (0.07 + rng() * 0.03), rng); }
-    return s;
+    return `<circle r="${n(R)}" fill="${GDRAFT(o, '#E3DCCF')}" stroke="${INK}" stroke-width="${n(o.u * 1.2)}"/><path d="${d}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 1.6)}"/>`;
   },
-  keyhole(it, o, rng) {
+  keyhole(it, o) {
     const R = Math.min(it.w, it.h) / 2, a0 = Math.PI / 2 - 0.3, a1 = Math.PI / 2 + 0.3, ri = R * 0.24;
     const ring = `M${n(R * Math.cos(a1))},${n(R * Math.sin(a1))}A${n(R)},${n(R)} 0 1 1 ${n(R * Math.cos(a0))},${n(R * Math.sin(a0))}L${n(ri * Math.cos(a0))},${n(ri * Math.sin(a0))}A${n(ri)},${n(ri)} 0 1 0 ${n(ri * Math.cos(a1))},${n(ri * Math.sin(a1))}Z`;
-    if (!o.render) return P(ring, GDRAFT(o, '#EAE0CC'), INK, n(o.u * 1.4)) + `<circle r="${n(ri * 0.62)}" fill="${GDRAFT(o, '#D9C2A6')}" stroke="${INK}" stroke-width="${n(o.u * 0.7)}"/><path d="M${n(-ri * 0.4)},${n(-ri * 0.4)}L${n(ri * 0.4)},${n(ri * 0.4)}M${n(ri * 0.4)},${n(-ri * 0.4)}L${n(-ri * 0.4)},${n(ri * 0.4)}" stroke="${INK}" stroke-width="${n(o.u * 0.5)}"/>`;
-    let s = DSH(o, ring, 1.2) + P(ring, 'url(#ld-soil)', '#3B2A1A', 0.05);
-    for (let i = 0; i < 26; i++) { const a = a1 + (2 * Math.PI - 0.6) * (i + 0.5) / 26, rr = R * (0.42 + 0.36 * ((i * 7) % 3) / 2), g = GSP[(i * 3) % GSP.length]; s += clump(g, rr * Math.cos(a), rr * Math.sin(a), rng, o, R * 0.26); }
-    for (let i = 0; i < 40; i++) { const a = a1 + (2 * Math.PI - 0.6) * i / 39; s += boulder(R * 0.96 * Math.cos(a), R * 0.96 * Math.sin(a), R * 0.07, rng); }
-    return s + `<circle r="${n(ri * 0.66)}" fill="#3E2A1A" stroke="#8C6A48" stroke-width="0.09" stroke-dasharray="0.16 0.1"/><circle r="${n(ri * 0.46)}" fill="url(#ld-mulch)"/>`;
+    return P(ring, GDRAFT(o, '#EAE0CC'), INK, n(o.u * 1.4)) + `<circle r="${n(ri * 0.62)}" fill="${GDRAFT(o, '#D9C2A6')}" stroke="${INK}" stroke-width="${n(o.u * 0.7)}"/><path d="M${n(-ri * 0.4)},${n(-ri * 0.4)}L${n(ri * 0.4)},${n(ri * 0.4)}M${n(ri * 0.4)},${n(-ri * 0.4)}L${n(-ri * 0.4)},${n(ri * 0.4)}" stroke="${INK}" stroke-width="${n(o.u * 0.5)}"/>`;
   },
-  threesis(it, o, rng) {
+  threesis(it, o) {
     const R = Math.min(it.w, it.h) / 2;
-    if (!o.render) return `<circle r="${n(R)}" fill="${GDRAFT(o, '#EAE0CC')}" stroke="${INK}" stroke-width="${n(o.u * 1.1)}" stroke-dasharray="${n(o.u * 4)} ${n(o.u * 2)}"/>` + [0, 1, 2, 3].map((i) => `<circle cx="${n(R * 0.22 * Math.cos(i * 1.57 + 0.4))}" cy="${n(R * 0.22 * Math.sin(i * 1.57 + 0.4))}" r="${n(R * 0.12)}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 0.7)}"/>`).join('') + [0, 1, 2].map((i) => `<circle cx="${n(R * 0.68 * Math.cos(i * 2.09))}" cy="${n(R * 0.68 * Math.sin(i * 2.09))}" r="${n(R * 0.24)}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 0.7)}"/>`).join('');
-    let s = `<circle r="${n(R)}" fill="url(#ld-soil)" stroke="#2A1C12" stroke-opacity="0.8" stroke-width="0.05"/><circle r="${n(R * 0.5)}" fill="#000" fill-opacity="0.12"/>`;
-    const pl = [];
-    for (let i = 0; i < 6; i++) { const a = i * 1.047; pl.push([R * 0.38 * Math.cos(a), R * 0.38 * Math.sin(a), PLANT_BY_ID.phvu, R * 0.15]); }
-    for (let i = 0; i < 3; i++) { const a = i * 2.09 + 0.3; pl.push([R * 0.66 * Math.cos(a), R * 0.66 * Math.sin(a), PLANT_BY_ID.cupe, R * 0.36]); }
-    for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4; pl.push([R * 0.18 * Math.cos(a), R * 0.18 * Math.sin(a), PLANT_BY_ID.zema, R * 0.27]); }
-    s += drawPlants(pl, rng, Object.assign({}, o, { season: '' }));
-    return s;
+    return `<circle r="${n(R)}" fill="${GDRAFT(o, '#EAE0CC')}" stroke="${INK}" stroke-width="${n(o.u * 1.1)}" stroke-dasharray="${n(o.u * 4)} ${n(o.u * 2)}"/>` + [0, 1, 2, 3].map((i) => `<circle cx="${n(R * 0.22 * Math.cos(i * 1.57 + 0.4))}" cy="${n(R * 0.22 * Math.sin(i * 1.57 + 0.4))}" r="${n(R * 0.12)}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 0.7)}"/>`).join('') + [0, 1, 2].map((i) => `<circle cx="${n(R * 0.68 * Math.cos(i * 2.09))}" cy="${n(R * 0.68 * Math.sin(i * 2.09))}" r="${n(R * 0.24)}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 0.7)}"/>`).join('');
   },
-  container(it, o, rng) {
+  container(it, o) {
     const R = Math.min(it.w, it.h) / 2;
-    if (!o.render) return `<circle r="${n(R)}" fill="${GDRAFT(o, '#E9C9B4')}" stroke="${INK}" stroke-width="${n(o.u * 1.1)}"/><circle r="${n(R * 0.78)}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 0.6)}"/>`;
-    return (o.icon ? '' : `<circle cx="${n(-R * 0.3)}" cy="${n(R * 0.3)}" r="${n(R)}" fill="#06120A" fill-opacity="0.34" filter="url(#ld-softw)"/>`) + `<circle r="${n(R)}" fill="#B8694A" stroke="#7F452E" stroke-width="0.03"/><circle r="${n(R)}" fill="url(#ld-sheen)"/><circle r="${n(R * 0.86)}" fill="#8E4C34"/><circle r="${n(R * 0.83)}" fill="url(#ld-soil)"/>` +
-      // a planted pot: trailing foliage over the rim, a mound of flowers, taller blades in the middle
-      drawPlants([0, 1, 2, 3, 4, 5].map((i) => [R * 0.6 * Math.cos(i * 1.047 + 0.2), R * 0.6 * Math.sin(i * 1.047 + 0.2), POT[i % 2], R * 0.44]).concat([[0, 0, POT[2], R * 0.62]]), rng, Object.assign({}, o, { season: '' }));
+    return `<circle r="${n(R)}" fill="${GDRAFT(o, '#E9C9B4')}" stroke="${INK}" stroke-width="${n(o.u * 1.1)}"/><circle r="${n(R * 0.78)}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 0.6)}"/>`;
   },
   gpumpkin(it, o, rng) {
     const w = it.w, h = it.h, x0 = -w / 2, y0 = -h / 2, sy = y0 + Math.min(2.5, h * 0.08), ey = -y0 - Math.min(2, h * 0.07), ML = ey - sy, half = w / 2 - 1.2;
@@ -1735,131 +1278,72 @@ const GARDEN = {
     }
     return s;
   },
-  arbor(it, o, rng) {
+  arbor(it, o) {
     const w = it.w, h = it.h, x0 = -w / 2, y0 = -h / 2;
     let ribs = '';
     for (let y = y0; y <= -y0 + 0.01; y += h / Math.max(2, Math.round(h / 1.4))) ribs += `M${n(x0)},${n(y)}H${n(-x0)}`;
     for (const f of [-0.25, 0, 0.25]) ribs += `M${n(w * f)},${n(y0)}V${n(-y0)}`;
     const posts = [[x0, y0], [-x0, y0], [x0, -y0], [-x0, -y0], [x0, 0], [-x0, 0]];
-    if (!o.render) return `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" fill="${GDRAFT(o, '#E6F0D8')}" fill-opacity="0.6" stroke="${INK}" stroke-width="${n(o.u * 0.8)}" stroke-dasharray="${n(o.u * 4)} ${n(o.u * 2)}"/><path d="${ribs}" stroke="${INK}" stroke-width="${n(o.u * 0.4)}"/><g fill="${INK}">${posts.map((p) => `<rect x="${n(p[0] - 0.2)}" y="${n(p[1] - 0.2)}" width="0.4" height="0.4"/>`).join('')}</g>`;
-    let s = o.icon ? '' : `<rect x="${n(x0 - 0.8)}" y="${n(y0 + 0.8)}" width="${n(w)}" height="${n(h)}" fill="#06120A" fill-opacity="0.24" filter="url(#ld-softw)"/>`;
-    s += `<path d="${ribs}" stroke="#AEB5B9" stroke-width="0.05"/>`;
-    const spots = [];
-    for (let y = y0 + 0.5; y < -y0; y += 0.85) for (const sgn of [-1, 1]) { spots.push([sgn * (w / 2 - 0.5 - rng() * 0.5), y + (rng() - 0.5) * 0.4, 0.7 + rng() * 0.3]); if (rng() < 0.55) spots.push([sgn * (w * 0.12 + rng() * w * 0.12), y, 0.55 + rng() * 0.25]); }
-    s += leafMass(spots, '#4B8C38', rng, 0.92);
-    for (let i = 0; i < 7; i++) s += squashFruit((rng() - 0.5) * w * 0.7, (rng() - 0.5) * h * 0.85, 0.3 + rng() * 0.08, ['#DDB377', '#D3BC72', '#93AE5C'][i % 3], rng() * TAU, rng, 0.55);
-    return s + posts.map((p) => `<circle cx="${n(p[0])}" cy="${n(p[1])}" r="0.16" fill="#8E969B" stroke="#4E555A" stroke-width="0.04"/>`).join('');
+    return `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" fill="${GDRAFT(o, '#E6F0D8')}" fill-opacity="0.6" stroke="${INK}" stroke-width="${n(o.u * 0.8)}" stroke-dasharray="${n(o.u * 4)} ${n(o.u * 2)}"/><path d="${ribs}" stroke="${INK}" stroke-width="${n(o.u * 0.4)}"/><g fill="${INK}">${posts.map((p) => `<rect x="${n(p[0] - 0.2)}" y="${n(p[1] - 0.2)}" width="0.4" height="0.4"/>`).join('')}</g>`;
   },
-  beehive(it, o, rng) {
+  beehive(it, o) {
     const w = it.w, h = it.h, box = RR(-w / 2, -h / 2, w, h * 0.82, 0.06);
-    if (!o.render) return P(box, GDRAFT(o, '#F4EFD8'), INK, n(o.u * 1.2)) + `<rect x="${n(-w / 2)}" y="${n(h * 0.32)}" width="${n(w)}" height="${n(h * 0.18)}" fill="${GDRAFT(o, '#E2D2A8')}" stroke="${INK}" stroke-width="${n(o.u * 0.7)}"/>` + (o.icon ? '' : `<g transform="translate(0 ${n(-h * 0.1)})">${GTEXT(o, 'HIVE', Math.min(0.6, w * 0.26))}</g>`);
-    let s = DSH(o, box, 0.8) + `<rect x="${n(-w / 2 + 0.1)}" y="${n(h * 0.3)}" width="${n(w - 0.2)}" height="${n(h * 0.2)}" fill="#C9A66B" stroke="#7A5B3C" stroke-width="0.04"/>` + P(box, '#F1EEE4', '#8E8A7E', 0.05) + P(RR(-w / 2 - 0.08, -h / 2 - 0.08, w + 0.16, h * 0.82 + 0.16, 0.08), 'url(#ld-steel)', '#6B7378', 0.04) + SHEEN(box);
-    for (let i = 0; i < 7; i++) s += `<ellipse cx="${n((rng() - 0.5) * w * 1.3)}" cy="${n(h * 0.42 + rng() * h * 0.5)}" rx="0.07" ry="0.045" fill="#3A2A12"/>`;
-    return s;
+    return P(box, GDRAFT(o, '#F4EFD8'), INK, n(o.u * 1.2)) + `<rect x="${n(-w / 2)}" y="${n(h * 0.32)}" width="${n(w)}" height="${n(h * 0.18)}" fill="${GDRAFT(o, '#E2D2A8')}" stroke="${INK}" stroke-width="${n(o.u * 0.7)}"/>` + (o.icon ? '' : `<g transform="translate(0 ${n(-h * 0.1)})">${GTEXT(o, 'HIVE', Math.min(0.6, w * 0.26))}</g>`);
   },
-  beehotel(it, o, rng) {
+  beehotel(it, o) {
     const w = it.w, h = it.h, box = RR(-w / 2, -h / 2, w, h, 0.05);
-    if (!o.render) { let dots = ''; for (let i = 0; i < 8; i++) dots += `<circle cx="${n(-w / 2 + w * (i % 4 + 0.5) / 4)}" cy="${n(-h / 2 + h * (Math.floor(i / 4) + 0.5) / 2)}" r="${n(Math.min(w, h) * 0.08)}"/>`; return P(box, GDRAFT(o, '#E6D3B8'), INK, n(o.u * 1.1)) + `<g fill="${INK}">${dots}</g>`; }
-    // shingled roof over a row of hollow reeds, their open ends facing the sun
-    const x0 = -w / 2, y0 = -h / 2, cut = y0 + h * 0.56;
-    let s = DSH(o, box, 0.6) + P(box, 'url(#ld-teak)', '#3B2A1A', 0.04) + `<rect x="${n(x0 + 0.08)}" y="${n(cut)}" width="${n(w - 0.16)}" height="${n(h * 0.44 - 0.07)}" fill="#3A281A"/>`, reed = '', hole = '';
-    const q = clamp(w * 0.035, 0.045, 0.09);
-    for (let y = cut + q * 1.3, r = 0; y < y0 + h - 0.07 - q * 0.6; y += q * 1.75, r++) for (let x = x0 + 0.09 + q * (r % 2 ? 2 : 1); x < x0 + w - 0.08 - q * 0.8; x += q * 2) { reed += dot(x, y); hole += dot(x + (rng() - 0.5) * q * 0.2, y); }
-    s += lineP(reed, '#C9A673', q * 1.85) + lineP(hole, '#3A2614', q * (0.8 + rng() * 0.2));
-    const roof = RR(x0 - 0.12, y0 - 0.1, w + 0.24, h * 0.62, 0.03);
-    let sh = '';
-    for (let y = y0 + h * 0.08, r = 0; y < cut - 0.02; y += h * 0.16, r++) { sh += `M${n(x0 - 0.12)},${n(y)}H${n(x0 + w + 0.12)}`; for (let x = x0 + (r % 2) * 0.15; x < x0 + w; x += 0.3) sh += `M${n(x)},${n(y)}v${n(Math.min(h * 0.16, cut - y))}`; }
-    return s + P(roof, '#8A6A4A', '#4E3826', 0.035) + lineP(sh, '#5A4230', 0.025, 0.7) + SHEEN(roof);
+    let dots = ''; for (let i = 0; i < 8; i++) dots += `<circle cx="${n(-w / 2 + w * (i % 4 + 0.5) / 4)}" cy="${n(-h / 2 + h * (Math.floor(i / 4) + 0.5) / 2)}" r="${n(Math.min(w, h) * 0.08)}"/>`; return P(box, GDRAFT(o, '#E6D3B8'), INK, n(o.u * 1.1)) + `<g fill="${INK}">${dots}</g>`;
   },
-  puddler(it, o, rng) {
+  puddler(it, o) {
     const R = Math.min(it.w, it.h) / 2;
-    if (!o.render) return `<circle r="${n(R)}" fill="${GDRAFT(o, '#EFE4C2')}" stroke="${INK}" stroke-width="${n(o.u * 1.1)}"/><circle r="${n(R * 0.45)}" fill="url(#dd-water)" stroke="${INK}" stroke-width="${n(o.u * 0.5)}"/>`;
-    let s = (o.icon ? '' : `<circle cx="-0.2" cy="0.2" r="${n(R)}" fill="#06120A" fill-opacity="0.3" filter="url(#ld-softw)"/>`) + `<circle r="${n(R)}" fill="#B8694A" stroke="#7F452E" stroke-width="0.025"/><circle r="${n(R)}" fill="url(#ld-sheen)"/><circle r="${n(R * 0.88)}" fill="#8E4C34"/><circle r="${n(R * 0.85)}" fill="url(#ld-sand)"/>` +
-      `<path d="${leafy(R * 0.08, R * 0.08, R * 0.52, 8, rng, 0, 0.3)}" fill="#A88C56" fill-opacity="0.6"/><path d="${leafy(R * 0.08, R * 0.08, R * 0.42, 8, rng, 0, 0.3)}" fill="#7FA9B4" fill-opacity="0.75"/><path d="${leafy(R * 0.18, -R * 0.02, R * 0.16, 6, rng, 0, 0.4)}" fill="#fff" fill-opacity="0.25"/>`;
-    for (const [x, y] of scatter(13, R * 0.7, R * 0.22, rng, 0.1)) s += boulder(x, y, R * (0.06 + rng() * 0.08), rng);
-    return s;
+    return `<circle r="${n(R)}" fill="${GDRAFT(o, '#EFE4C2')}" stroke="${INK}" stroke-width="${n(o.u * 1.1)}"/><circle r="${n(R * 0.45)}" fill="url(#dd-water)" stroke="${INK}" stroke-width="${n(o.u * 0.5)}"/>`;
   },
   hoophouse(it, o) {
     const w = it.w, h = it.h, x0 = -w / 2, y0 = -h / 2, k = Math.max(3, Math.round(h / 4));
     let ribs = '';
     for (let i = 0; i <= k; i++) ribs += `M${n(x0)},${n(y0 + h * i / k)}H${n(-x0)}`;
-    if (!o.render) return `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" fill="${GDRAFT(o, '#EEF3F2')}" stroke="${INK}" stroke-width="${n(Math.max(0.2, o.u * 1.8))}"/><path d="${ribs}" stroke="${INK}" stroke-width="${n(o.u * 0.5)}" stroke-dasharray="${n(o.u * 4)} ${n(o.u * 2)}"/><path d="M0,${n(y0)}V${n(-y0)}" stroke="${INK}" stroke-width="${n(o.u * 0.5)}"/>` + (o.icon ? '' : GTEXT(o, 'HOOP HOUSE', Math.min(1.3, w * 0.12), INK, GDRAFT(o, '#EEF3F2')));
-    let s = (o.icon ? '' : castShadow(`M${n(x0)},${n(y0)}H${n(-x0)}V${n(-y0)}H${n(x0)}Z`, 1.2, 0.7, 0.3)) + `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" fill="#4A6A44"/>`;
-    for (const f of [-0.28, 0.28]) s += `<rect x="${n(w * f - w * 0.16)}" y="${n(y0 + 1)}" width="${n(w * 0.32)}" height="${n(h - 2)}" fill="url(#ld-soil)"/><path d="M${n(w * f)},${n(y0 + 1.4)}V${n(-y0 - 1.4)}" stroke="#5FA243" stroke-width="${n(w * 0.16)}" stroke-dasharray="0.9 0.5"/>`;
-    s += `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" fill="url(#ld-poly)"/><path d="${ribs}" stroke="#F7F9F8" stroke-opacity="0.9" stroke-width="0.12"/><path d="M0,${n(y0)}V${n(-y0)}" stroke="#fff" stroke-opacity="0.55" stroke-width="${n(w * 0.06)}"/>`;
-    return s + `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" fill="none" stroke="#C9CED1" stroke-width="0.14"/><rect x="-1.5" y="${n(-y0 - 0.12)}" width="3" height="0.24" fill="#7E868B"/>`;
+    return `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" fill="${GDRAFT(o, '#EEF3F2')}" stroke="${INK}" stroke-width="${n(Math.max(0.2, o.u * 1.8))}"/><path d="${ribs}" stroke="${INK}" stroke-width="${n(o.u * 0.5)}" stroke-dasharray="${n(o.u * 4)} ${n(o.u * 2)}"/><path d="M0,${n(y0)}V${n(-y0)}" stroke="${INK}" stroke-width="${n(o.u * 0.5)}"/>` + (o.icon ? '' : GTEXT(o, 'HOOP HOUSE', Math.min(1.3, w * 0.12), INK, GDRAFT(o, '#EEF3F2')));
   },
   coldframe(it, o) {
     const w = it.w, h = it.h, x0 = -w / 2, y0 = -h / 2, k = Math.max(2, Math.round(w / 2));
     let bars = '';
     for (let i = 1; i < k; i++) bars += `M${n(x0 + w * i / k)},${n(y0)}V${n(-y0)}`;
-    if (!o.render) return `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" fill="${GDRAFT(o, '#DCEDEA')}" stroke="${INK}" stroke-width="${n(o.u * 1.3)}"/><path d="${bars}" stroke="${INK}" stroke-width="${n(o.u * 0.5)}"/>`;
-    const fr = RR(x0, y0, w, h, 0.05);
-    return DSH(o, fr, 0.7) + P(fr, 'url(#ld-teak)', '#3B2A1A', 0.06) + `<rect x="${n(x0 + 0.18)}" y="${n(y0 + 0.18)}" width="${n(w - 0.36)}" height="${n(h - 0.36)}" fill="url(#ld-soil)"/>${lineP([0.2, 0.4, 0.6, 0.8].map((f) => `M${n(x0 + 0.5)},${n(y0 + h * f)}H${n(-x0 - 0.4)}`).join(''), '#4F8F3C', h * 0.1).replace('stroke-linecap', 'stroke-dasharray="0.01 0.3 0.01 0.42 0.01 0.26" stroke-linecap')}<rect x="${n(x0 + 0.18)}" y="${n(y0 + 0.18)}" width="${n(w - 0.36)}" height="${n(h - 0.36)}" fill="url(#ld-glass)"/><path d="${bars}" stroke="#F4F7F6" stroke-width="0.1"/><path d="M${n(x0 + 0.5)},${n(y0 + 0.4)}L${n(x0 + w * 0.4)},${n(-y0 - 0.4)}" stroke="#fff" stroke-opacity="0.3" stroke-width="${n(h * 0.12)}"/>`;
+    return `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" fill="${GDRAFT(o, '#DCEDEA')}" stroke="${INK}" stroke-width="${n(o.u * 1.3)}"/><path d="${bars}" stroke="${INK}" stroke-width="${n(o.u * 0.5)}"/>`;
   },
-  potting(it, o, rng) {
+  potting(it, o) {
     const w = it.w, h = it.h, top = RR(-w / 2, -h / 2, w, h, 0.06);
-    if (!o.render) return P(top, GDRAFT(o, '#E6D3B8'), INK, n(o.u * 1.2)) + `<circle cx="${n(-w * 0.25)}" cy="0" r="${n(h * 0.22)}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 0.6)}"/><rect x="${n(w * 0.05)}" y="${n(-h * 0.3)}" width="${n(w * 0.35)}" height="${n(h * 0.6)}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 0.6)}"/>`;
-    let s = DSH(o, top, 0.9) + P(top, 'url(#ld-teak)', '#3B2A1A', 0.06) + SHEEN(top);
-    s += `<rect x="${n(w * 0.05)}" y="${n(-h * 0.32)}" width="${n(w * 0.38)}" height="${n(h * 0.64)}" rx="0.06" fill="#2E2E2E"/><rect x="${n(w * 0.07)}" y="${n(-h * 0.28)}" width="${n(w * 0.34)}" height="${n(h * 0.56)}" fill="url(#ld-soil)"/>`;
-    for (let i = 0; i < 4; i++) { const x = -w * 0.42 + i * w * 0.11, y = (i % 2 ? 0.25 : -0.25) * h; s += lineP(dot(x - 0.06, y + 0.07), '#1E1208', h * 0.32, 0.3) + `<circle cx="${n(x)}" cy="${n(y)}" r="${n(h * 0.16)}" fill="#B8694A" stroke="#7F452E" stroke-width="0.025"/><circle cx="${n(x)}" cy="${n(y)}" r="${n(h * 0.125)}" fill="#4B3828"/>` + (i % 2 ? drawPlants([[x, y, GSP[i], h * 0.19]], rng, o) : ''); }
-    return s;
+    return P(top, GDRAFT(o, '#E6D3B8'), INK, n(o.u * 1.2)) + `<circle cx="${n(-w * 0.25)}" cy="0" r="${n(h * 0.22)}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 0.6)}"/><rect x="${n(w * 0.05)}" y="${n(-h * 0.3)}" width="${n(w * 0.35)}" height="${n(h * 0.6)}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 0.6)}"/>`;
   },
-  compost(it, o, rng) {
+  compost(it, o) {
     const w = it.w, h = it.h, x0 = -w / 2, y0 = -h / 2, bw = w / 3;
-    if (!o.render) return [0, 1, 2].map((i) => `<rect x="${n(x0 + i * bw)}" y="${n(y0)}" width="${n(bw)}" height="${n(h)}" fill="${GDRAFT(o, ['#DDE7C8', '#D9C2A6', '#CDB79A'][i])}" stroke="${INK}" stroke-width="${n(o.u * 1.2)}"/>`).join('') + (o.icon ? '' : GTEXT(o, 'COMPOST', Math.min(0.9, h * 0.26), INK, '#fff'));
-    const fr = RR(x0, y0, w, h, 0.05);
-    let s = DSH(o, fr, 0.9) + P(fr, 'url(#ld-teakv)', '#3B2A1A', 0.06);
-    const fills = ['#6E7A3E', '#5A4630', 'url(#ld-soil)'];
-    for (let i = 0; i < 3; i++) {
-      const bx = x0 + i * bw + 0.22, by = y0 + 0.22, ww = bw - 0.44, hh = h - 0.44;
-      s += `<rect x="${n(bx)}" y="${n(by)}" width="${n(ww)}" height="${n(hh)}" fill="${fills[i]}"/>`;
-      if (i < 2) for (let k = 0; k < 26; k++) s += `<rect x="${n(bx + rng() * (ww - 0.3))}" y="${n(by + rng() * (hh - 0.15))}" width="${n(0.12 + rng() * 0.3)}" height="0.08" transform="rotate(${Math.round(rng() * 180)} ${n(bx + ww / 2)} ${n(by + hh / 2)})" fill="${(i ? ['#7A5B3C', '#4A3626', '#8C6A48'] : ['#8FB04E', '#C9A66B', '#5E8C3A', '#D9C27A'])[k % (i ? 3 : 4)]}" fill-opacity="0.85"/>`;
-      s += `<rect x="${n(bx)}" y="${n(by)}" width="${n(ww)}" height="${n(hh)}" fill="url(#ld-grain)"/>`;
-    }
-    return s;
+    return [0, 1, 2].map((i) => `<rect x="${n(x0 + i * bw)}" y="${n(y0)}" width="${n(bw)}" height="${n(h)}" fill="${GDRAFT(o, ['#DDE7C8', '#D9C2A6', '#CDB79A'][i])}" stroke="${INK}" stroke-width="${n(o.u * 1.2)}"/>`).join('') + (o.icon ? '' : GTEXT(o, 'COMPOST', Math.min(0.9, h * 0.26), INK, '#fff'));
   },
   rainbarrel(it, o) {
     const R = Math.min(it.w, it.h) / 2;
-    if (!o.render) return `<circle r="${n(R)}" fill="${GDRAFT(o, '#D7ECF6')}" stroke="${INK}" stroke-width="${n(o.u * 1.2)}"/>` + (o.icon ? '' : GTEXT(o, 'RB', R * 0.75));
-    return (o.icon ? '' : `<circle cx="${n(-R * 0.45)}" cy="${n(R * 0.45)}" r="${n(R)}" fill="#06120A" fill-opacity="0.38" filter="url(#ld-softw)"/>`) + `<circle r="${n(R)}" fill="#2F5A48" stroke="#16302A" stroke-width="0.06"/><circle r="${n(R * 0.86)}" fill="#3B6E58"/><circle r="${n(R)}" fill="url(#ld-puff)"/><circle r="${n(R * 0.42)}" fill="#1E2A26" stroke="#55786A" stroke-width="0.06"/><circle r="${n(R * 0.32)}" fill="url(#ld-chain)"/><rect x="${n(-R * 0.14)}" y="${n(R * 0.82)}" width="${n(R * 0.28)}" height="${n(R * 0.36)}" fill="#C9A24A"/>`;
+    return `<circle r="${n(R)}" fill="${GDRAFT(o, '#D7ECF6')}" stroke="${INK}" stroke-width="${n(o.u * 1.2)}"/>` + (o.icon ? '' : GTEXT(o, 'RB', R * 0.75));
   },
   spigot(it, o) {
     const R = Math.min(it.w, it.h) / 2;
-    if (!o.render) return `<circle r="${n(R)}" fill="#fff" stroke="${INK}" stroke-width="${n(o.u * 1.1)}"/>` + (o.icon ? '' : GTEXT(o, 'W', R * 1.1));
-    // a yard hydrant on a small concrete splash pad: brass spout, wheel handle
-    const pad = RR(-R, -R, 2 * R, 2 * R, R * 0.12), q = R * 0.36;
-    let wheel = '';
-    for (let i = 0; i < 5; i++) wheel += `M0,0L${n(q * Math.cos(i * TAU / 5))},${n(q * Math.sin(i * TAU / 5))}`;
-    return DSH(o, pad, 0.25) + P(pad, 'url(#ld-concrete)', '#8F8A7E', 0.03) + `<path d="M${n(R * 0.1)},${n(R * 0.45)}Q${n(-R * 0.4)},${n(R * 0.95)} ${n(R * 0.5)},${n(R * 0.8)}Q${n(R * 0.6)},${n(R * 0.5)} ${n(R * 0.1)},${n(R * 0.45)}Z" fill="#5E6A6E" fill-opacity="0.28"/>` + lineP(`M${n(-R * 0.1)},${n(R * 0.12)}V${n(R * 0.62)}`, '#2A2010', R * 0.24, 0.25) + lineP(`M0,0V${n(R * 0.56)}`, '#8C6A2E', R * 0.24) + lineP(`M${n(R * 0.03)},0V${n(R * 0.54)}`, '#D8B45C', R * 0.1) +
-      lineP(dot(0, 0), '#8C6A2E', R * 0.44) + lineP(wheel, '#8E3B2C', R * 0.07) + `<circle r="${n(q)}" fill="none" stroke="#8E3B2C" stroke-width="${n(R * 0.1)}"/><circle r="${n(q)}" fill="none" stroke="#C9604A" stroke-width="${n(R * 0.035)}"/>` + lineP(dot(0, 0), '#E1C878', R * 0.14);
+    return `<circle r="${n(R)}" fill="#fff" stroke="${INK}" stroke-width="${n(o.u * 1.1)}"/>` + (o.icon ? '' : GTEXT(o, 'W', R * 1.1));
   },
-  classroom(it, o, rng) {
+  classroom(it, o) {
     const w = it.w, h = it.h, R = Math.min(w, h * 1.1) / 2, cy = -h / 2 + 2.2;
     const arc = (r, a) => { const x = r * Math.sin(a), y = cy + r * Math.cos(a); return `M${n(-x)},${n(y)}A${n(r)},${n(r)} 0 0 0 ${n(x)},${n(y)}`; };
     const rows = [R * 0.42, R * 0.62, R * 0.82].filter((r) => cy + r < h / 2 - 0.4);
-    if (!o.render) return `<ellipse rx="${n(w / 2)}" ry="${n(h / 2)}" fill="${GDRAFT(o, '#EFE8DA')}" fill-opacity="0.7" stroke="${INK}" stroke-width="${n(o.u * 0.8)}" stroke-dasharray="${n(o.u * 5)} ${n(o.u * 3)}"/>` + rows.map((r) => `<path d="${arc(r, 1.05)}" fill="none" stroke="${INK}" stroke-width="${n(Math.max(0.5, o.u * 5))}"/><path d="${arc(r, 1.05)}" fill="none" stroke="${GDRAFT(o, '#E6D3B8')}" stroke-width="${n(Math.max(0.3, o.u * 3))}"/>`).join('') + `<rect x="-2.5" y="${n(cy - 1)}" width="5" height="2" fill="${GDRAFT(o, '#E6D3B8')}" stroke="${INK}" stroke-width="${n(o.u * 1)}"/>`;
-    let s = `<ellipse rx="${n(w / 2)}" ry="${n(h / 2)}" fill="url(#ld-gravel)" stroke="#8E8676" stroke-width="0.08"/>`;
-    for (const r of rows) s += (o.icon ? '' : `<path d="${arc(r, 1.05)}" transform="translate(-0.3 0.3)" fill="none" stroke="#06120A" stroke-opacity="0.3" stroke-width="1.5" stroke-linecap="round" filter="url(#ld-softw)"/>`) + `<path d="${arc(r, 1.05)}" fill="none" stroke="#5E4129" stroke-width="1.5" stroke-linecap="round"/><path d="${arc(r, 1.05)}" fill="none" stroke="#B07F4F" stroke-width="1.2" stroke-linecap="round"/><path d="${arc(r - 0.25, 1.03)}" fill="none" stroke="#D9B07A" stroke-opacity="0.6" stroke-width="0.2"/><path d="${arc(r, 1.05)}" fill="none" stroke="#5E4129" stroke-opacity="0.5" stroke-width="1.2" stroke-dasharray="0.06 2.2"/>`;
-    const tb = RR(-2.5, cy - 1, 5, 2, 0.1);
-    return s + DSH(o, tb, 0.8) + P(tb, 'url(#ld-teak)', '#3B2A1A', 0.06) + SHEEN(tb) + `<circle cx="-1.3" cy="${n(cy)}" r="0.42" fill="#B5613C" stroke="#7A3A20" stroke-width="0.04"/><circle cx="-1.3" cy="${n(cy)}" r="0.3" fill="#5FA243"/><rect x="0.3" y="${n(cy - 0.55)}" width="1.5" height="1.1" fill="#F4F1E6" stroke="#8E8A7E" stroke-width="0.04"/>`;
+    return `<ellipse rx="${n(w / 2)}" ry="${n(h / 2)}" fill="${GDRAFT(o, '#EFE8DA')}" fill-opacity="0.7" stroke="${INK}" stroke-width="${n(o.u * 0.8)}" stroke-dasharray="${n(o.u * 5)} ${n(o.u * 3)}"/>` + rows.map((r) => `<path d="${arc(r, 1.05)}" fill="none" stroke="${INK}" stroke-width="${n(Math.max(0.5, o.u * 5))}"/><path d="${arc(r, 1.05)}" fill="none" stroke="${GDRAFT(o, '#E6D3B8')}" stroke-width="${n(Math.max(0.3, o.u * 3))}"/>`).join('') + `<rect x="-2.5" y="${n(cy - 1)}" width="5" height="2" fill="${GDRAFT(o, '#E6D3B8')}" stroke="${INK}" stroke-width="${n(o.u * 1)}"/>`;
   },
   sign(it, o) {
     const w = it.w, h = it.h, x0 = -w / 2, y0 = -h / 2;
-    if (!o.render) return `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" fill="${GDRAFT(o, '#F6EFD2')}" stroke="${INK}" stroke-width="${n(o.u * 1.2)}"/>` + (o.icon ? '' : GTEXT(o, 'i', Math.min(h * 0.9, w * 0.4)));
-    const pn = RR(x0, y0, w, h, 0.08);
-    let lines = '';
-    for (let i = 0; i < 3; i++) lines += `M${n(x0 + w * 0.42)},${n(y0 + h * (0.3 + i * 0.2))}H${n(-x0 - w * (0.08 + (i % 2) * 0.12))}`;
-    return [-1, 1].map((e) => `<circle cx="${n(e * (w / 2 - 0.25))}" cy="${n(h / 2 + 0.12)}" r="0.14" fill="#5E4129"/>`).join('') + DSH(o, pn, 0.7) + P(pn, '#1B5633', '#0E3A21', 0.06) + `<rect x="${n(x0 + 0.1)}" y="${n(y0 + 0.1)}" width="${n(w - 0.2)}" height="${n(h - 0.2)}" fill="#F6F5EF"/><rect x="${n(x0 + 0.18)}" y="${n(y0 + 0.18)}" width="${n(w * 0.3)}" height="${n(h - 0.36)}" fill="#7FB05E"/><path d="${lines}" stroke="#4A4A4A" stroke-width="${n(h * 0.07)}"/>` + SHEEN(pn);
+    return `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" fill="${GDRAFT(o, '#F6EFD2')}" stroke="${INK}" stroke-width="${n(o.u * 1.2)}"/>` + (o.icon ? '' : GTEXT(o, 'i', Math.min(h * 0.9, w * 0.4)));
   },
   marker(it, o) {
     const R = Math.min(it.w, it.h) / 2, num = String(it.num || 1).slice(0, 2);
-    const t = o.icon ? '' : GTEXT(o, esc(num), R * (num.length > 1 ? 1.05 : 1.3), o.render ? '#0E3A21' : INK);
-    if (!o.render) return `<circle r="${n(R)}" fill="${GDRAFT(o, '#FFE38A')}" stroke="${INK}" stroke-width="${n(o.u * 1.4)}"/>` + t;
-    return (o.icon ? '' : `<circle cx="-0.2" cy="0.2" r="${n(R)}" fill="#06120A" fill-opacity="0.35" filter="url(#ld-softw)"/>`) + `<circle r="${n(R)}" fill="#0E3A21"/><circle r="${n(R * 0.86)}" fill="#FFCE00"/><circle r="${n(R * 0.86)}" fill="url(#ld-puff)"/>` + t;
+    const t = o.icon ? '' : GTEXT(o, esc(num), R * (num.length > 1 ? 1.05 : 1.3), INK);
+    return `<circle r="${n(R)}" fill="${GDRAFT(o, '#FFE38A')}" stroke="${INK}" stroke-width="${n(o.u * 1.4)}"/>` + t;
   },
 };
-for (const [k, v] of Object.entries(GARDEN_T)) { T[k] = Object.assign({ id: k, kind: 'box', furn: true, garden: true }, v, { d: Object.assign({}, v.d) }); RDRAW[k] = DDRAW[k] = GARDEN[k]; }
+for (const [k, v] of Object.entries(GARDEN_T)) { T[k] = Object.assign({ id: k, kind: 'box', furn: true, garden: true }, v, { d: Object.assign({}, v.d) }); DDRAW[k] = GARDEN[k]; }
+RDRAW.gpumpkin = GARDEN.gpumpkin;   // the rest of the rendered garden pieces: objects.js
 T.trellis = { id: 'trellis', name: 'Trellis', kind: 'line', d: { style: 'grape', width: 3 }, band: 4.4 };
 RDRAW.trellis = DDRAW.trellis = trellisDraw;
 
@@ -1893,172 +1377,79 @@ function wallUnits(it, lenFn) {
   }
   return out;
 }
-const WALL_COL = {
-  block: ['#B9B2A6', '#AFA89B', '#C4BDB1', '#A69F92'],
-  stone: ['#A59C8C', '#8F8676', '#B8AE9B', '#9C9180', '#C2B8A3', '#7F776A', '#AFA28A'],
-  seat: ['#CDBB9C', '#C2AD8C', '#D4C4A8', '#B9A383', '#C8B494'],
-  brick: ['#A8503A', '#9C4632', '#B35E44', '#8E3F2D', '#B8654B', '#A24A36'],
-  timber: ['#7E6146', '#866850', '#755A40'],
-};
-function wallDraw(it, o, rng) {
+function wallDraw(it, o) {   // drafting: a double line with joints across; rendered walls are in objects.js
   const st = WALL_STYLES[it.style] ? it.style : 'seat', t = it.width || WALL_W[st], line = wallLine(it), d = ptsD(line);
-  const U = (fn, lenFn) => wallUnits(it, lenFn).map((u, i) => `<g transform="translate(${n(u.x)} ${n(u.y)}) rotate(${n(u.a)})">${fn(u.len, i)}</g>`).join('');
-  if (!o.render) {   // drafting: double line with joints across
-    const col = o.color ? { block: '#E4E0D8', stone: '#E3DCCF', seat: '#EADFCB', brick: '#EBC9BC', timber: '#E3D2BE' }[st] : '#fff';
-    const step = { block: () => 1.5, stone: (i) => 0.7 + ((i * 7) % 5) * 0.15, seat: () => 2.5, brick: () => 0.75, timber: () => 8 }[st];
-    return `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${n(t)}" stroke-linejoin="miter"/><path d="${d}" fill="none" stroke="${col}" stroke-width="${n(Math.max(0.05, t - o.u * 2.4))}" stroke-linejoin="miter"/>` +
-      `<g stroke="${INK}" stroke-width="${n(o.u * 0.6)}">${wallUnits(it, step).map((u) => { const r = u.a * Math.PI / 180, ex = u.len / 2 * Math.cos(r), ey = u.len / 2 * Math.sin(r), nx = -Math.sin(r) * t / 2, ny = Math.cos(r) * t / 2; return `<path d="M${n(u.x + ex - nx)},${n(u.y + ey - ny)}L${n(u.x + ex + nx)},${n(u.y + ey + ny)}"/>`; }).join('')}</g>`;
-  }
-  const hk = clamp((it.height || WALL_HEIGHT[st]) * 0.2, 0.25, 1.4);
-  let s = o.icon ? '' : lineShadow(line, t + 0.2, hk, 0.4);
-  const C = WALL_COL[st], pick = () => C[Math.floor(rng() * C.length)];
-  const joint = { block: '#6E685E', stone: '#4A443B', seat: '#6B5E4C', brick: '#CFC6B8', timber: '#3E2E1F' }[st];
-  s += `<path d="${d}" fill="none" stroke="${joint}" stroke-width="${n(t)}" stroke-linejoin="round"/>`;
-  if (st === 'block') {
-    s += U((len) => { const w = len - 0.06, h = t - 0.08; return `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" rx="0.04" fill="${pick()}"/><rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h * 0.28)}" fill="#fff" fill-opacity="0.22"/><rect x="${n(-w / 2)}" y="${n(h / 2 - h * 0.2)}" width="${n(w)}" height="${n(h * 0.2)}" fill="#000" fill-opacity="0.13"/>` + specksIn(w, h, rng, 5); }, () => 1.5);
-  } else if (st === 'stone') {
-    s += U((len) => {
-      const two = rng() < 0.55, rows = two ? [[-t / 2, t * (0.42 + rng() * 0.16)], null] : [[-t / 2, t]];
-      if (two) rows[1] = [-t / 2 + rows[0][1], t - rows[0][1]];
-      return rows.map(([y0, h]) => stoneShape(-len / 2 + 0.04, y0 + 0.04, len - 0.08, h - 0.08, pick(), rng)).join('');
-    }, () => 0.55 + rng() * 0.8);
-  } else if (st === 'seat') {
-    s += U((len) => { const w = len - 0.05, h = t - 0.02; return `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" rx="0.06" fill="${pick()}"/><rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" rx="0.06" fill="url(#ld-puff)" fill-opacity="0.5"/><path d="M${n(-w / 2 + 0.06)},${n(-h / 2 + 0.07)}H${n(w / 2 - 0.06)}" stroke="#fff" stroke-opacity="0.45" stroke-width="0.05"/><path d="M${n(-w / 2 + 0.06)},${n(h / 2 - 0.06)}H${n(w / 2 - 0.06)}" stroke="#5E5040" stroke-opacity="0.35" stroke-width="0.05"/>` + specksIn(w, h, rng, 6); }, () => 2 + rng() * 1.2);
-  } else if (st === 'brick') {
-    s += U((len) => { const w = len - 0.035, h = t - 0.06; return `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" fill="${pick()}"/><rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h * 0.25)}" fill="#fff" fill-opacity="0.12"/>`; }, () => 0.24);
-  } else {
-    s += U((len) => { const w = len - 0.04, h = t - 0.04; let g = `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h)}" fill="${pick()}"/>`; for (let k = 0; k < 4; k++) { const y = -h / 2 + h * (k + 0.5) / 4 + (rng() - 0.5) * 0.04; g += `<path d="M${n(-w / 2)},${n(y)}Q0,${n(y + (rng() - 0.5) * 0.08)} ${n(w / 2)},${n(y)}" stroke="#4E3A26" stroke-opacity="0.45" stroke-width="0.02" fill="none"/>`; } return g + `<rect x="${n(-w / 2)}" y="${n(-h / 2)}" width="${n(w)}" height="${n(h * 0.3)}" fill="#fff" fill-opacity="0.15"/><circle cx="${n(-w / 2 + 0.4)}" cy="0" r="0.05" fill="#2B2B2B"/><circle cx="${n(w / 2 - 0.4)}" cy="0" r="0.05" fill="#2B2B2B"/>`; }, () => 8);
-  }
-  return s;
-}
-function specksIn(w, h, rng, k) { let s = ''; for (let i = 0; i < k; i++) s += `<circle cx="${n((rng() - 0.5) * w * 0.9)}" cy="${n((rng() - 0.5) * h * 0.8)}" r="${n(0.02 + rng() * 0.03)}" fill="#000" fill-opacity="0.18"/>`; return s; }
-/* an irregular, softly rounded stone in the box (x,y,w,h) */
-function stoneShape(x, y, w, h, col, rng) {
-  if (w < 0.08 || h < 0.08) return '';
-  const j = () => (rng() - 0.5) * Math.min(w, h) * 0.22;
-  const p = [[x + j() * 0.5 + w * 0.12, y + j() * 0.3], [x + w * 0.55 + j(), y + j() * 0.3], [x + w - j() * 0.4, y + h * 0.3 + j()], [x + w + j() * 0.3, y + h * 0.8], [x + w * 0.6 + j(), y + h - j() * 0.3], [x + w * 0.15 + j(), y + h + j() * 0.3], [x + j() * 0.3, y + h * 0.5 + j()]];
-  const d = p.map((q, i) => { const r = p[(i + 1) % p.length], m = [(q[0] + r[0]) / 2, (q[1] + r[1]) / 2]; return (i ? '' : `M${n((p[p.length - 1][0] + q[0]) / 2)},${n((p[p.length - 1][1] + q[1]) / 2)}`) + `Q${n(q[0])},${n(q[1])} ${n(m[0])},${n(m[1])}`; }).join('') + 'Z';
-  return `<path d="${d}" fill="${col}"/><path d="${d}" fill="url(#ld-puff)"/>`;
+  const col = o.color ? { block: '#E4E0D8', stone: '#E3DCCF', seat: '#EADFCB', brick: '#EBC9BC', timber: '#E3D2BE' }[st] : '#fff';
+  const step = { block: () => 1.5, stone: (i) => 0.7 + ((i * 7) % 5) * 0.15, seat: () => 2.5, brick: () => 0.75, timber: () => 8 }[st];
+  return `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${n(t)}" stroke-linejoin="miter"/><path d="${d}" fill="none" stroke="${col}" stroke-width="${n(Math.max(0.05, t - o.u * 2.4))}" stroke-linejoin="miter"/>` +
+    `<g stroke="${INK}" stroke-width="${n(o.u * 0.6)}">${wallUnits(it, step).map((u) => { const r = u.a * Math.PI / 180, ex = u.len / 2 * Math.cos(r), ey = u.len / 2 * Math.sin(r), nx = -Math.sin(r) * t / 2, ny = Math.cos(r) * t / 2; return `<path d="M${n(u.x + ex - nx)},${n(u.y + ey - ny)}L${n(u.x + ex + nx)},${n(u.y + ey + ny)}"/>`; }).join('')}</g>`;
 }
 
-RDRAW.fence = fenceDetailed;
 { const draftFence = DDRAW.fence; DDRAW.fence = (it, o) => fenceRuns(it, o).map((run) => draftFence(Object.assign({}, it, { pts: run }), o)).join(''); }
-RDRAW.gate = DDRAW.gate = gateDraw;
+DDRAW.gate = gateDraw;
 /* ------------------------------------------------------------------ steps and stairs
  * A box item: w is the width of the steps, h the run. The top is the -y end (turn the item to point it uphill).
  * Treads are about 14 in. deep, the comfortable outdoor step; the riser count gives the rise it climbs. */
 const STAIR_STYLES = { stone: 'Stone steps', concrete: 'Concrete steps', brick: 'Brick steps', wood: 'Wood steps', timber: 'Timber and gravel steps' };
 const stairSteps = (it) => Math.max(2, Math.round(it.h / 1.17));
-function stairsDraw(it, o, rng) {
+function stairsDraw(it, o) {
   const w = it.w, h = it.h, k = stairSteps(it), t = h / k, st = STAIR_STYLES[it.style] ? it.style : 'stone', x0 = -w / 2, y0 = -h / 2;
-  if (!o.render) {
-    const col = o.color ? { stone: '#E3DCCF', concrete: '#E4E2DC', brick: '#EBC9BC', wood: '#E6D3B8', timber: '#E6DFCF' }[st] : '#fff', fs = Math.min(1.1, w * 0.3, t * 0.9);
-    let s = `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" fill="${col}" stroke="${INK}" stroke-width="${n(o.u * 1.2)}"/>`, lines = '';
-    for (let i = 1; i < k; i++) lines += `M${n(x0)},${n(y0 + i * t)}H${n(-x0)}`;
-    s += `<path d="${lines}" stroke="${INK}" stroke-width="${n(o.u * 0.7)}"/>`;
-    // the arrow points up the steps, as on a drafted plan
-    s += `<path d="M0,${n(-y0 - t * 0.5)}V${n(y0 + t * 0.9)}" stroke="${INK}" stroke-width="${n(o.u * 0.9)}"/><path d="M0,${n(y0 + t * 0.35)}l${n(-w * 0.09)},${n(t * 0.6)}h${n(w * 0.18)}z" fill="${INK}"/><circle cx="0" cy="${n(-y0 - t * 0.5)}" r="${n(o.u * 1.4)}" fill="${INK}"/>`;
-    if (!o.icon && fs > 0.45) s += `<text x="${n(w * 0.16)}" y="${n(-y0 - t * 0.5)}" font-family="${FONT}" font-weight="600" font-size="${n(fs)}" fill="${INK}" dominant-baseline="central" paint-order="stroke" stroke="${col}" stroke-width="${n(fs * 0.3)}">UP</text>`;
-    return s;
-  }
-  const P = { stone: ['#CFC4AE', '#C3B79F', '#D8CFBB', '#BBAE95'], concrete: ['#D2CFC7', '#CAC7BE', '#D8D5CE'], brick: ['#A64B32'], wood: ['#B98A5A', '#AC7D4F', '#C29462'], timber: ['#C9BFA8'] }[st];
-  const edge = { stone: '#6F665A', concrete: '#77736A', brick: '#5A2618', wood: '#4E3622', timber: '#4E3622' }[st];
-  let s = o.icon ? '' : `<rect x="${n(x0 - 0.5)}" y="${n(y0 + 0.5)}" width="${n(w)}" height="${n(h)}" fill="#06120A" fill-opacity="0.36" filter="url(#ld-softw)"/>`;
-  s += `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" fill="${edge}"/>`;
-  for (let i = 0; i < k; i++) {
-    const y = y0 + i * t, lift = 0.1 - 0.2 * (i / Math.max(1, k - 1));   // higher treads catch more light
-    const fill = st === 'brick' ? 'url(#ld-brick)' : st === 'timber' ? 'url(#ld-gravel)' : shade(P[Math.floor(rng() * P.length)], lift * 0.6);
-    s += `<rect x="${n(x0 + 0.03)}" y="${n(y + 0.03)}" width="${n(w - 0.06)}" height="${n(t - 0.06)}" fill="${fill}"/>`;
-    if (st === 'brick' || st === 'timber') s += `<rect x="${n(x0 + 0.03)}" y="${n(y + 0.03)}" width="${n(w - 0.06)}" height="${n(t - 0.06)}" fill="${lift > 0 ? '#fff' : '#000'}" fill-opacity="${n(Math.abs(lift) * 0.9)}"/>`;
-    if (st === 'wood') { let b = ''; for (let j = 1; j < 3; j++) b += `M${n(x0)},${n(y + t * j / 3)}H${n(-x0)}`; s += `<path d="${b}" stroke="#5E4129" stroke-opacity="0.55" stroke-width="0.04"/>`; }
-    if (st === 'stone' || st === 'concrete' || st === 'wood') s += `<rect x="${n(x0 + 0.03)}" y="${n(y + 0.03)}" width="${n(w - 0.06)}" height="${n(t - 0.06)}" fill="url(#ld-grain)"/>`;
-    if (st === 'timber') s += `<rect x="${n(x0)}" y="${n(y + t - 0.42)}" width="${n(w)}" height="0.42" fill="url(#ld-teak)" stroke="#3B2A1A" stroke-width="0.04"/>`;
-    // the nosing catches the light, and each step shades the one below it
-    s += `<path d="M${n(x0 + 0.03)},${n(y + t - 0.05)}H${n(-x0 - 0.03)}" stroke="#fff" stroke-opacity="0.5" stroke-width="0.06"/>`;
-    if (i < k - 1) s += `<rect x="${n(x0 + 0.03)}" y="${n(y + t + 0.03)}" width="${n(w - 0.06)}" height="${n(Math.min(0.36, t * 0.34))}" fill="#06120A" fill-opacity="0.42"/>`;
-  }
-  return s + `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" fill="none" stroke="${edge}" stroke-width="${n(o.u * 0.9)}"/>`;
+  const col = o.color ? { stone: '#E3DCCF', concrete: '#E4E2DC', brick: '#EBC9BC', wood: '#E6D3B8', timber: '#E6DFCF' }[st] : '#fff', fs = Math.min(1.1, w * 0.3, t * 0.9);
+  let s = `<rect x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" fill="${col}" stroke="${INK}" stroke-width="${n(o.u * 1.2)}"/>`, lines = '';
+  for (let i = 1; i < k; i++) lines += `M${n(x0)},${n(y0 + i * t)}H${n(-x0)}`;
+  s += `<path d="${lines}" stroke="${INK}" stroke-width="${n(o.u * 0.7)}"/>`;
+  // the arrow points up the steps, as on a drafted plan
+  s += `<path d="M0,${n(-y0 - t * 0.5)}V${n(y0 + t * 0.9)}" stroke="${INK}" stroke-width="${n(o.u * 0.9)}"/><path d="M0,${n(y0 + t * 0.35)}l${n(-w * 0.09)},${n(t * 0.6)}h${n(w * 0.18)}z" fill="${INK}"/><circle cx="0" cy="${n(-y0 - t * 0.5)}" r="${n(o.u * 1.4)}" fill="${INK}"/>`;
+  if (!o.icon && fs > 0.45) s += `<text x="${n(w * 0.16)}" y="${n(-y0 - t * 0.5)}" font-family="${FONT}" font-weight="600" font-size="${n(fs)}" fill="${INK}" dominant-baseline="central" paint-order="stroke" stroke="${col}" stroke-width="${n(fs * 0.3)}">UP</text>`;
+  return s;
 }
-RDRAW.stairs = DDRAW.stairs = stairsDraw;
+DDRAW.stairs = stairsDraw;
 /* ------------------------------------------------------------------ sheds and greenhouses
  * A box item: w x h is the roof seen from above. The ridge runs along the item's length (local y) and the doors
  * are at the +y end, marked by a ramp. Turn the item to face the doors where they are wanted. */
 const SHED_STYLES = { gable: 'Garden shed, gable roof', barn: 'Barn-style shed', lean: 'Lean-to shed', green: 'Greenhouse' };
 const SHED_ROOFS = { shingle: 'Asphalt shingles', cedar: 'Cedar shakes', green: 'Green metal', red: 'Red metal', gray: 'Gray metal' };
-const SHED_ROOF_COL = { shingle: '#8C8072', cedar: '#9A6C42', green: '#3F7355', red: '#93402F', gray: '#9BA1A4' };
 function shedDraw(it, o) {
   const w = it.w, h = it.h, st = SHED_STYLES[it.style] ? it.style : 'gable', x0 = -w / 2, y0 = -h / 2, dw = Math.min(w * 0.6, st === 'green' ? 3 : 5);
   const R = (x, y, ww, hh, fill, extra) => `<rect x="${n(x)}" y="${n(y)}" width="${n(ww)}" height="${n(hh)}" fill="${fill}"${extra || ''}/>`;
-  if (!o.render) {
-    const col = o.color ? (st === 'green' ? '#DCEDEA' : '#EFEEE9') : '#fff', fs = Math.min(1.3, w * 0.16, h * 0.16);
-    let s = R(x0, y0, w, h, col, ` stroke="${INK}" stroke-width="${n(Math.max(0.22, o.u * 2))}"`);
-    if (st === 'green') { let g = ''; for (let y = y0 + 2; y < -y0 - 0.5; y += 2) g += `M${n(x0)},${n(y)}H${n(-x0)}`; s += `<path d="${g}" stroke="${INK}" stroke-width="${n(o.u * 0.5)}"/>`; }
-    if (st !== 'lean') s += `<path d="M0,${n(y0)}V${n(-y0)}" stroke="${INK}" stroke-width="${n(o.u * 0.8)}" stroke-dasharray="${n(o.u * 6)} ${n(o.u * 3)}"/>`;
-    if (st === 'barn') s += `<path d="M${n(-w * 0.27)},${n(y0)}V${n(-y0)}M${n(w * 0.27)},${n(y0)}V${n(-y0)}" stroke="${INK}" stroke-width="${n(o.u * 0.5)}"/>`;
-    s += `<path d="M${n(-dw / 2)},${n(-y0)}v1.2h${n(dw)}v-1.2" fill="${col}" stroke="${INK}" stroke-width="${n(o.u * 0.8)}"/><path d="M${n(-dw / 2)},${n(-y0)}H${n(dw / 2)}" stroke="${col}" stroke-width="${n(Math.max(0.3, o.u * 2.6))}"/>`;
-    if (!o.icon && fs > 0.5) s += `<text y="0" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="${n(fs)}" letter-spacing="0.05em" fill="${INK}" paint-order="stroke" stroke="${col}" stroke-width="${n(fs * 0.3)}">${st === 'green' ? 'GREENHOUSE' : 'SHED'}</text>`;
-    return s;
-  }
-  let s = o.icon ? '' : castShadow(`M${n(x0)},${n(y0)}H${n(-x0)}V${n(-y0)}H${n(x0)}Z`, 1.3, 0.75, 0.36);
-  // the ramp at the doors
-  s += R(-dw / 2, -y0 - 0.2, dw, 1.5, st === 'green' ? 'url(#ld-concrete)' : 'url(#ld-teak)', ' stroke="#4E3622" stroke-opacity="0.7" stroke-width="0.05"');
-  if (st === 'green') {   // glass over a dim interior, white glazing bars
-    s += R(x0, y0, w, h, '#33503F') + R(x0, y0, w / 2, h, '#A9D6D2', ' fill-opacity="0.72"') + R(0, y0, w / 2, h, '#CDEDEA', ' fill-opacity="0.8"');
-    let bars = `M0,${n(y0)}V${n(-y0)}`;
-    for (let y = y0; y <= -y0 + 0.01; y += Math.max(1.5, h / Math.round(h / 2))) bars += `M${n(x0)},${n(y)}H${n(-x0)}`;
-    for (const f of [-0.5, 0.5]) bars += `M${n(w * f * 0.5)},${n(y0)}V${n(-y0)}`;
-    s += `<path d="${bars}" stroke="#F4F7F6" stroke-width="0.12"/><path d="M${n(w * 0.1)},${n(y0 + 0.4)}L${n(w * 0.38)},${n(-y0 - 0.4)}" stroke="#fff" stroke-opacity="0.35" stroke-width="${n(w * 0.06)}"/>`;
-    return s + R(x0, y0, w, h, 'none', ' stroke="#E9EDEC" stroke-width="0.22"');
-  }
-  const roof = SHED_ROOFS[it.roof] ? it.roof : 'shingle', c = SHED_ROOF_COL[roof], metal = roof === 'green' || roof === 'red' || roof === 'gray';
-  // faces from left to right, each with how much sun it gets (sun from the upper right)
-  const faces = st === 'lean' ? [[x0, -x0, 0.06]] : st === 'barn' ? [[x0, -w * 0.27, -0.3], [-w * 0.27, 0, -0.1], [0, w * 0.27, 0.16], [w * 0.27, -x0, 0.02]] : [[x0, 0, -0.24], [0, -x0, 0.14]];
-  for (const [a, b, k] of faces) {
-    s += R(a, y0, b - a, h, shade(c, k));
-    let ln = '';
-    if (metal) for (let y = y0 + 1.3; y < -y0 - 0.2; y += 1.3) ln += `M${n(a)},${n(y)}H${n(b)}`;            // standing seams run down the slope
-    else for (let x = a + 0.7; x < b - 0.2; x += 0.7) ln += `M${n(x)},${n(y0)}V${n(-y0)}`;                    // shingle courses run along the eaves
-    s += `<path d="${ln}" stroke="${metal ? '#fff' : '#000'}" stroke-opacity="${metal ? 0.28 : 0.16}" stroke-width="${metal ? 0.07 : 0.05}"/>`;
-  }
-  s += R(x0, y0, w, h, 'url(#ld-grain)');
-  if (st === 'lean') s += `<path d="M${n(-x0 - 0.12)},${n(y0)}V${n(-y0)}" stroke="${shade(c, 0.35)}" stroke-width="0.24"/>`;   // the high edge
-  else s += `<path d="M0,${n(y0)}V${n(-y0)}" stroke="${shade(c, -0.45)}" stroke-width="0.2"/><path d="M0.07,${n(y0)}V${n(-y0)}" stroke="${shade(c, 0.4)}" stroke-width="0.06"/>` +
-    (st === 'barn' ? `<path d="M${n(-w * 0.27)},${n(y0)}V${n(-y0)}M${n(w * 0.27)},${n(y0)}V${n(-y0)}" stroke="${shade(c, -0.35)}" stroke-width="0.1"/>` : '');
-  return s + R(x0, y0, w, h, 'none', ` stroke="${shade(c, -0.55)}" stroke-width="${n(Math.max(0.12, o.u))}"`);
+  const col = o.color ? (st === 'green' ? '#DCEDEA' : '#EFEEE9') : '#fff', fs = Math.min(1.3, w * 0.16, h * 0.16);
+  let s = R(x0, y0, w, h, col, ` stroke="${INK}" stroke-width="${n(Math.max(0.22, o.u * 2))}"`);
+  if (st === 'green') { let g = ''; for (let y = y0 + 2; y < -y0 - 0.5; y += 2) g += `M${n(x0)},${n(y)}H${n(-x0)}`; s += `<path d="${g}" stroke="${INK}" stroke-width="${n(o.u * 0.5)}"/>`; }
+  if (st !== 'lean') s += `<path d="M0,${n(y0)}V${n(-y0)}" stroke="${INK}" stroke-width="${n(o.u * 0.8)}" stroke-dasharray="${n(o.u * 6)} ${n(o.u * 3)}"/>`;
+  if (st === 'barn') s += `<path d="M${n(-w * 0.27)},${n(y0)}V${n(-y0)}M${n(w * 0.27)},${n(y0)}V${n(-y0)}" stroke="${INK}" stroke-width="${n(o.u * 0.5)}"/>`;
+  s += `<path d="M${n(-dw / 2)},${n(-y0)}v1.2h${n(dw)}v-1.2" fill="${col}" stroke="${INK}" stroke-width="${n(o.u * 0.8)}"/><path d="M${n(-dw / 2)},${n(-y0)}H${n(dw / 2)}" stroke="${col}" stroke-width="${n(Math.max(0.3, o.u * 2.6))}"/>`;
+  if (!o.icon && fs > 0.5) s += `<text y="0" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="${n(fs)}" letter-spacing="0.05em" fill="${INK}" paint-order="stroke" stroke="${col}" stroke-width="${n(fs * 0.3)}">${st === 'green' ? 'GREENHOUSE' : 'SHED'}</text>`;
+  return s;
 }
-RDRAW.shed = DDRAW.shed = shedDraw;
-RDRAW.wall = DDRAW.wall = wallDraw;
+DDRAW.shed = shedDraw;
+DDRAW.wall = wallDraw;
 /* string lights: a wire between anchor points with bulbs along it (bistro = big bulbs every 2 ft, fairy = tiny bulbs every 6 in) */
 const LIGHT_STYLES = { bistro: 'Bistro string lights', fairy: 'Fairy lights' };
 function lightsDraw(it, o) {
   const st = it.style === 'fairy' ? 'fairy' : 'bistro', line = wallLine(it), d = ptsD(line), L = polyLen(line), gap = st === 'fairy' ? 0.5 : 2, bulbs = [];
   for (let x = gap / 2; x < L; x += gap) bulbs.push(pointAlong(line, x));
-  if (!o.render) {
-    return `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 0.6)}" stroke-dasharray="${n(o.u * 4)} ${n(o.u * 2)}"/>` +
-      `<g fill="${o.color ? '#F6D57E' : '#fff'}" stroke="${INK}" stroke-width="${n(o.u * 0.5)}">${bulbs.map((p) => `<circle cx="${n(p[0])}" cy="${n(p[1])}" r="${st === 'fairy' ? 0.1 : 0.25}"/>`).join('')}</g>` +
-      `<g fill="${INK}">${it.pts.map((p) => `<rect x="${n(p[0] - 0.25)}" y="${n(p[1] - 0.25)}" width="0.5" height="0.5"/>`).join('')}</g>`;
-  }
-  const gr = st === 'fairy' ? 0.55 : 1.5;
-  let s = o.icon ? '' : `<g>${bulbs.map((p) => `<circle cx="${n(p[0])}" cy="${n(p[1])}" r="${gr}" fill="url(#ld-bulbglow)"/>`).join('')}</g>`;
-  s += `<path d="${d}" fill="none" stroke="#1E1E1E" stroke-width="${o.icon ? 0.12 : 0.06}" stroke-linejoin="round"/>`;
-  s += st === 'fairy'
-    ? bulbs.map((p) => `<circle cx="${n(p[0])}" cy="${n(p[1])}" r="0.07" fill="#FFF1C2"/>`).join('')
-    : bulbs.map((p) => `<circle cx="${n(p[0])}" cy="${n(p[1])}" r="0.22" fill="#FFE29A" stroke="#B88E3A" stroke-width="0.03"/><circle cx="${n(p[0] + 0.04)}" cy="${n(p[1] - 0.05)}" r="0.09" fill="#FFFBEA"/>`).join('');
-  return s + it.pts.map((p) => `<circle cx="${n(p[0])}" cy="${n(p[1])}" r="0.26" fill="#2E2E2E" stroke="#0A0A0A" stroke-width="0.04"/><circle cx="${n(p[0] + 0.06)}" cy="${n(p[1] - 0.06)}" r="0.09" fill="#6A6A6A"/>`).join('');
+  return `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 0.6)}" stroke-dasharray="${n(o.u * 4)} ${n(o.u * 2)}"/>` +
+    `<g fill="${o.color ? '#F6D57E' : '#fff'}" stroke="${INK}" stroke-width="${n(o.u * 0.5)}">${bulbs.map((p) => `<circle cx="${n(p[0])}" cy="${n(p[1])}" r="${st === 'fairy' ? 0.1 : 0.25}"/>`).join('')}</g>` +
+    `<g fill="${INK}">${it.pts.map((p) => `<rect x="${n(p[0] - 0.25)}" y="${n(p[1] - 0.25)}" width="0.5" height="0.5"/>`).join('')}</g>`;
 }
-RDRAW.lights = DDRAW.lights = lightsDraw;
+DDRAW.lights = lightsDraw;
 /* ------------------------------------------------------------------ natural water: ponds (closed shape) and streams (line with a width) */
 const ROCK = ['#9A9384', '#8A8374', '#ADA595', '#7E776A', '#B5AD9C', '#938A78'];
 function boulder(x, y, r, rng) {
-  const k = 7, pts = [];
-  for (let i = 0; i < k; i++) { const a = 2 * Math.PI * i / k + rng() * 0.4, rr = r * (0.78 + rng() * 0.3); pts.push([x + rr * Math.cos(a), y + rr * Math.sin(a) * (0.8 + rng() * 0.25)]); }
-  const d = shapeD(pts, true), c = ROCK[Math.floor(rng() * ROCK.length)];
-  return `<path d="${d}" transform="translate(${n(-Math.min(0.12, r * 0.28))} ${n(Math.min(0.12, r * 0.28))})" fill="#1E1A14" fill-opacity="0.35"/><path d="${d}" fill="${c}" stroke="${shade(c, -0.35)}" stroke-width="${n(Math.min(0.035, r * 0.08))}"/><path d="${d}" fill="url(#ld-orb)" fill-opacity="0.8"/>`;
+  const k = 7 + Math.floor(rng() * 3), pts = [], turn = rng() * 6.3, flat = 0.72 + rng() * 0.22;
+  for (let i = 0; i < k; i++) { const a = 2 * Math.PI * i / k + rng() * 0.35, rr = r * (0.84 + rng() * 0.28), u = rr * Math.cos(a), v = rr * flat * Math.sin(a); pts.push([u * Math.cos(turn) - v * Math.sin(turn), u * Math.sin(turn) + v * Math.cos(turn)]); }
+  const at = (s, dx, dy) => shapeD(pts.map((p) => [x + p[0] * s + dx * r, y + p[1] * s + dy * r]), true), c = tone(ROCK[Math.floor(rng() * ROCK.length)], (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.08);
+  const F = (d, col, op) => `<path d="${d}" fill="${col}"${op ? ` fill-opacity="${op}"` : ''}/>`;
+  return F(at(1.04, -0.24, 0.2), '#14180F', 0.34) + F(at(1, 0, 0), tone(c, 0.06, -0.2)) + F(at(0.88, 0.07, -0.06), tone(c, 0, -0.03)) + F(at(0.6, 0.17, -0.15), tone(c, 0, 0.09), 0.85) + F(at(0.27, 0.27, -0.23), '#FFF8E8', 0.3);
 }
 function lilyPad(x, y, r, rng) {
-  const a = rng() * 360, f = rng() < 0.35;
-  return `<g transform="translate(${n(x)} ${n(y)}) rotate(${n(a)})"><path d="M0,0L${n(r)},${n(-r * 0.18)}A${n(r)},${n(r)} 0 1,1 ${n(r)},${n(r * 0.18)}Z" fill="${['#4E8B3A', '#5C9944', '#447D33'][Math.floor(rng() * 3)]}" stroke="#2F5E22" stroke-width="0.04"/><path d="M0,0L${n(-r * 0.7)},${n(r * 0.3)}M0,0L${n(-r * 0.5)},${n(-r * 0.55)}M0,0L${n(r * 0.1)},${n(-r * 0.75)}" stroke="#36692A" stroke-width="0.03"/>` +
-    (f ? lilyFlower(-r * 0.15, r * 0.1, r * 0.42, rng() < 0.5 ? '#F0AFC8' : '#FBF6EA', rng) : '') + '</g>';
+  const a = rng() * TAU, c = tone(['#5C8F45', '#6A9A4C', '#4F8240', '#7C9A4A'][Math.floor(rng() * 4)], 0, (rng() - 0.5) * 0.05), at = (t, q) => `${n(x + q * r * Math.cos(a + t))},${n(y + q * r * Math.sin(a + t))}`;
+  const pad = (q) => `M${at(0, 0.08 * q)}L${at(0.17, q)}A${n(r * q)},${n(r * q)} 0 1 1 ${at(-0.17, q)}Z`;
+  let v = '';
+  for (let i = 0; i < 9; i++) { const t = 0.5 + i * (TAU - 1) / 8; v += `M${at(t, 0.1)}L${at(t + (rng() - 0.5) * 0.1, 0.82)}`; }
+  return `<path d="${pad(1)}" transform="translate(${n(-r * 0.12)} ${n(r * 0.1)})" fill="#0B1F1C" fill-opacity="0.4"/><path d="${pad(1)}" fill="${tone(c, 0, -0.07)}"/><path d="${pad(0.93)}" fill="${c}"/>` +
+    `<circle cx="${n(x + r * 0.26)}" cy="${n(y - r * 0.24)}" r="${n(r * 0.5)}" fill="${tone(c, 0, 0.07)}" fill-opacity="0.55"/><path d="${v}" stroke="${tone(c, 0, 0.12)}" stroke-opacity="0.6" stroke-width="0.02" fill="none"/>` +
+    (rng() < 0.22 ? lilyFlower(x - Math.cos(a) * r * 0.25, y - Math.sin(a) * r * 0.25, r * 0.46, rng() < 0.5 ? '#F0B9CD' : '#FBF6EA', rng) : '');
 }
 function lilyFlower(x, y, r, c, rng) {
   let a = '', b = '';
@@ -2086,18 +1477,20 @@ function pondRender(it, o, rng) {
   }
   let s = edgeMask + edge(`<path d="${d}" fill="none" stroke="#7D735F" stroke-width="1.5" stroke-linejoin="round"/>`);
   s += inlets.map((m) => `<circle cx="${n(m.p[0])}" cy="${n(m.p[1])}" r="${n(m.w / 2 + 0.2)}" fill="#3F7468"/>`).join('');
-  s += `<path d="${d}" fill="url(#ld-pond)"/><path d="${d}" fill="#fff" filter="url(#ld-caus)" opacity="0.35"/>`;
+  s += `<path d="${d}" fill="url(#ld-pond)"/><path d="${d}" fill="#fff" filter="url(#ld-shimmer)"/>`;
   s += edge(`<path d="${d}" fill="none" stroke="#14302C" stroke-opacity="0.45" stroke-width="0.9" stroke-linejoin="round"/>`);
   const xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]), bb = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   const area = polyArea(poly);
   if (!o.icon) s += `<ellipse cx="${n(bb[0] + (bb[2] - bb[0]) * 0.38)}" cy="${n(bb[1] + (bb[3] - bb[1]) * 0.35)}" rx="${n((bb[2] - bb[0]) * 0.22)}" ry="${n((bb[3] - bb[1]) * 0.12)}" fill="#fff" fill-opacity="0.1" filter="url(#ld-softw)"/>`;
   // lily pads in loose groups, kept off the edge
-  const pads = clamp(Math.round(area / 30), 2, 40);
-  for (let i = 0, tries = 0; i < pads && tries < 400; tries++) {
-    const p = [bb[0] + rng() * (bb[2] - bb[0]), bb[1] + rng() * (bb[3] - bb[1])];
-    if (!inPoly(p, poly) || poly.some((q) => dist(q, p) < 1.8)) continue;
-    s += lilyPad(p[0], p[1], 0.35 + rng() * 0.45, rng); i++;
+  const pads = clamp(Math.round(area / 22), 3, 46), set = [];
+  for (let tries = 0, hub = null, left = 0; set.length < pads && tries < 500; tries++) {
+    if (!left) { hub = [bb[0] + rng() * (bb[2] - bb[0]), bb[1] + rng() * (bb[3] - bb[1])]; if (!inPoly(hub, poly) || segMin(hub, poly) < 1.4) continue; left = 3 + Math.floor(rng() * 5); }
+    left--;
+    const t = rng() * TAU, q = rng() * 1.7, r = 0.3 + rng() * 0.38, p = [hub[0] + q * Math.cos(t), hub[1] + q * Math.sin(t)];
+    if (inPoly(p, poly) && segMin(p, poly) > 0.9 + r && !set.some((e) => dist(e, p) < (e[2] + r) * 0.82)) set.push([p[0], p[1], r]);
   }
+  s += set.map((p) => lilyPad(p[0], p[1], p[2], rng)).join('');
   // boulder edge with a few clumps of rushes
   let x = 0, k = 0;
   while (x < L) { const r = 0.35 + rng() * 0.45, p = pointAlong(ring, x); if (!atInlet(p)) s += (k % 7 === 3 ? rushes(p[0], p[1], rng) : boulder(p[0], p[1], r, rng)); x += r * 1.5 + rng() * 0.3; k++; }
@@ -2224,19 +1617,25 @@ function streamDraw(it, o, rng) {
     }
     return masked ? `<g mask="url(#${mid})">${g}</g>` + s : g;
   }
-  let g = gap(`<path d="${d}" fill="none" stroke="#8A7F68" stroke-width="${n(w + 1.4)}" stroke-linejoin="round" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#A39880" stroke-width="${n(w + 0.9)}" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="0.3 0.25"/>`);
-  g += `<path d="${d}" fill="none" stroke="#2B6268" stroke-width="${n(w)}" stroke-linejoin="round" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#3F8288" stroke-width="${n(w * 0.7)}" stroke-linejoin="round" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#66A8AA" stroke-opacity="0.75" stroke-width="${n(w * 0.32)}" stroke-linejoin="round" stroke-linecap="round"/>`;
-  // ripples (bowed downstream) and the odd riffle stone
-  for (let dd = 0.8; dd < flowLen - 0.6; dd += 0.9 + rng() * 0.8) {
-    const [p, a] = at(dd), off = (rng() - 0.5) * w * 0.5, cx = p[0] - Math.sin(a) * off, cy = p[1] + Math.cos(a) * off, deg = a * 180 / Math.PI;
-    if (rng() < 0.22 && w > 1.5) g += `<g transform="translate(${n(cx)} ${n(cy)}) rotate(${n(deg)})"><path d="M-0.45,-0.35Q-0.75,0 -0.45,0.35" stroke="#fff" stroke-opacity="0.75" stroke-width="0.06" fill="none"/></g>` + boulder(cx, cy, 0.22 + rng() * 0.15, rng);
-    else g += `<g transform="translate(${n(cx)} ${n(cy)}) rotate(${n(deg)})"><path d="M0,${n(-w * 0.12)}Q0.35,0 0,${n(w * 0.12)}" stroke="#fff" stroke-opacity="0.45" stroke-width="0.05" fill="none"/></g>`;
+  const band = (col, wd, op) => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${n(wd)}" stroke-linejoin="round" stroke-linecap="round"${op ? ` stroke-opacity="${op}"` : ''}/>`;
+  const soft = (body) => (o.icon ? body : `<g filter="url(#ld-softw)"><rect ${box} fill="none"/>${body}</g>`);
+  const off = (dd, y) => { const [p, a] = at(dd); return [p[0] - Math.sin(a) * y, p[1] + Math.cos(a) * y]; };
+  const specks = {}, speck = (p, col, wd) => { const k = `${col} ${wd}`; specks[k] = (specks[k] || '') + dot(p[0], p[1]); };
+  const lay = (bag) => Object.entries(bag).map(([k, e]) => lineP(e, k.split(' ')[0], +k.split(' ')[1])).join('');
+  for (const side of [-1, 1]) for (let dd = 0; dd < L; dd += 0.16 + rng() * 0.12) speck(off(dd, side * (w / 2 + 0.05 + rng() * 0.6)), ['#A79C84', '#7C725C', '#BDB39B', '#8F8570'][Math.floor(rng() * 4)], [0.1, 0.15, 0.21][Math.floor(rng() * 3)]);
+  let g = gap(band('#8C8168', w + 1.35) + lay(specks));
+  g += band('#7F9179', w) + soft(band('#5E8A84', w * 0.8) + band('#3E7274', w * 0.5) + band('#2F6267', w * 0.24)) + band('#1D3C3A', w, 0.08);
+  // glints: broken lines of light that follow the current, and the odd riffle stone with a wake
+  const lanes = ['', '', ''], step = clamp(L / 260, 0.45, 2);
+  for (let dd = 0.4; dd < flowLen - 0.5; dd += step * (0.5 + rng())) {
+    const y = (rng() + rng() - 1) * w * 0.42, len = 0.35 + rng() * 0.9, j = Math.floor(rng() * 3), q = [0, 0.33, 0.66, 1].map((t) => off(Math.min(flowLen, dd + len * t), y + Math.sin(t * 5 + dd) * 0.03));
+    lanes[j] += `M${q.map((p) => `${n(p[0])},${n(p[1])}`).join('L')}`;
   }
-  // current: three lanes of light streaks along the flow
-  if (!o.icon) {
-    [[-0.26, '0.5 1.9'], [0, '0.9 2.4'], [0.24, '0.4 1.5']].forEach(([f, dash], i) => {
-      g += `<path d="${ptsD(offsetLine(line, f * w))}" fill="none" stroke="#fff" stroke-opacity="${[0.3, 0.42, 0.28][i]}" stroke-width="${n(Math.max(0.05, w * 0.035))}" stroke-linecap="round" stroke-dasharray="${dash}" stroke-dashoffset="${n(i * 0.7)}"/>`;
-    });
+  g += lineP(lanes[0], '#FFFFFF', 0.045, 0.5) + lineP(lanes[1], '#E4F4F2', 0.07, 0.3) + lineP(lanes[2], '#12383B', 0.06, 0.22);
+  if (w > 1.5 && !o.icon) for (let dd = 1.5 + rng() * 3; dd < flowLen - 1.5; dd += 4 + rng() * 6) {
+    const y = (rng() - 0.5) * w * 0.55, r = 0.2 + rng() * 0.16, p = off(dd, y), wake = [];
+    for (const e of [-1, 1]) wake.push([off(dd - r * 1.15, y), off(dd - r * 0.5, y + e * r * 1.15), off(dd + r * 1.4, y + e * r * 1.25), off(dd + r * 3.6, y + e * r * 0.9)].map((q) => `${n(q[0])},${n(q[1])}`));
+    g += wake.map((q) => `<path d="M${q[0]}Q${q[1]} ${q[2]}T${q[3]}" fill="none" stroke="#fff" stroke-opacity="0.55" stroke-width="0.05" stroke-linecap="round"/>`).join('') + boulder(p[0], p[1], r, rng);
   }
   s += masked ? `<g mask="url(#${mid})">${g}</g>` : g;
   // rocks along both banks, stopping at the pond edge
@@ -2254,7 +1653,7 @@ function streamDraw(it, o, rng) {
     const cid = `mc-${uid0}`, rc = [p[0] + dir[0] * 0.9, p[1] + dir[1] * 0.9], R = Math.max(2.5, w * 1.2);
     s += `<defs><clipPath id="${cid}"><path d="${c.mouth.pond.d}"/></clipPath></defs><g clip-path="url(#${cid})" fill="none" stroke="#fff">`;
     for (let i = 0; i < 3; i++) {
-      s += `<circle cx="${n(rc[0])}" cy="${n(rc[1])}" r="${n(R * (i + 1) / 3.2)}" stroke-width="0.06" opacity="${n(0.6 - i * 0.18)}"/>`;
+      s += `<circle cx="${n(rc[0])}" cy="${n(rc[1])}" r="${n(R * (i + 1) / 3.2)}" stroke-width="0.05" opacity="${n(0.4 - i * 0.12)}"/>`;
     }
     s += '</g>';
   }
@@ -2263,7 +1662,7 @@ function streamDraw(it, o, rng) {
 RDRAW.stream = DDRAW.stream = streamDraw;
 RDRAW.ground = DDRAW.ground = (it, o, rng) => shapeRender(it, o, rng);
 RDRAW.pondShape = DDRAW.pondShape = (it, o, rng) => shapeRender(it, o, rng);
-RDRAW.poolShape = DDRAW.poolShape = (it, o, rng) => shapeRender(it, o, rng);
+DDRAW.poolShape = (it, o, rng) => shapeRender(it, o, rng);
 
 /* draw one item. o: {u: ink width (ft), render, color, tags, hit, icon, seeTrees} */
 function drawItem(it, o) {

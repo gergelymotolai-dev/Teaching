@@ -890,7 +890,7 @@ function renderOverlay() {
     }
   }
   if (hover && T[tool] && T[tool].kind !== 'line' && T[tool].kind !== 'shape' && !draft) {
-    s += `<g opacity="0.55" pointer-events="none">${drawItem(newItem(tool, hover), drawOpts({ tags: false }))}</g>`;
+    s += `<g opacity="0.55" pointer-events="none">${drawItem(Object.assign(newItem(tool, hover), { id: 'ghost' }), drawOpts({ tags: false }))}</g>`;
   }
   if (hover && !draft && tool === 'building' && toolPreset.building && toolPreset.building.plan) {
     const pl = housePlan(toolPreset.building.plan), at = view.snap ? hover.map((v) => Math.round(v * 2) / 2) : hover;
@@ -1704,6 +1704,7 @@ function cancelDraft() { draft = null; snapMark = null; snapGuide = []; $('hint'
 /* ------------------------------------------------------------------ pointer input */
 const pointers = new Map();
 let drag = null, pinch = null, spaceDown = false;
+madeBusy = () => !!(drag || pinch);   // objects.js sharpens its pictures between gestures
 /* If a step ever throws, don't leave the plan stuck mid-drag: drop the gesture, redraw, and say so (a few times at most). */
 let crashes = 0;
 function recover(err) {
@@ -2609,7 +2610,7 @@ function sheetSVG() {
   const cap = viewCaption();
   if (cap) s += `<text x="52" y="98" font-family="${FONT}" font-weight="600" font-size="12" letter-spacing="0.1em" fill="${view.night && view.style === 'render' ? '#fff' : GREEN}"${view.night && view.style === 'render' ? '' : ' paint-order="stroke" stroke="#fff" stroke-width="3" stroke-linejoin="round"'}>${esc(cap.toUpperCase())}</text>`;
   s += sheetSchedule(1312) + titleBlock(1476, fr.scale);
-  return s + '</svg>';
+  return withMade(s + '</svg>');
 }
 function sheetSchedule(KY) {
   const { plants, mats } = view.design ? takeoff() : { plants: [], mats: [] };

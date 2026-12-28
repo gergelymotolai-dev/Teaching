@@ -100,7 +100,11 @@ const FILE = 'file://' + path.resolve(__dirname, '../dist/verdant-studio.html');
   await p.click('[data-el="gate-walk"]'); await click(15.4, 21.6); await p.keyboard.press('Escape');
   let gate = (await items()).find((i) => i.type === 'gate');
   ok(gate && gate.y === 20 && Math.abs(gate.x - 15.4) < 0.3 && (gate.rot || 0) === 0 && gate.style === 'picket' && gate.w === 4, `a gate dropped near the fence sets into its line and takes its style (${gate && [gate.x, gate.y, gate.style]})`);
-  ok(await p.evaluate((id) => document.querySelectorAll(`#gDesign [data-id="${id}"] rect[fill="#FFFFFF"][stroke="#8F8B82"]`).length >= 4, fenceId), 'the fence opens for the gate, with a post on each side');
+  const fenceAt = await p.evaluate(([id, xs]) => {   // is there any fence drawn at these places along it? (its shadow and the wide click line don't count)
+    const P = [...document.querySelectorAll(`#gDesign [data-id="${id}"] path`)].filter((e) => !e.closest('[filter]') && e.getAttribute('stroke') !== 'transparent');
+    return xs.map((x) => P.some((e) => [-0.1, 0, 0.1].some((d) => { const q = new DOMPoint(x, 20 + d); return (e.getAttribute('fill') !== 'none' && e.isPointInFill(q)) || (e.getAttribute('stroke') && e.isPointInStroke(q)); })));
+  }, [fenceId, [8, gate.x - 2.1, gate.x - 1.7, gate.x, gate.x + 1.7, gate.x + 2.1]]);
+  ok(fenceAt.join() === 'true,true,false,false,false,true', 'the fence opens for the gate, with a post on each side');
   await p.click('[data-pane="pSched"]'); await p.waitForTimeout(200);
   let sch = await p.textContent('#sched');
   ok(/22 lin ft/.test(sch.replace(/\s+/g, ' ')) && /4 ft single gate, white picket/.test(sch), 'the takeoff counts the gate and 22 ft of fence (26 ft less the 4 ft opening)');

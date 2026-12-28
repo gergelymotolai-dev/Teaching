@@ -573,7 +573,7 @@ function proposalPages() {
       s += `<line x1="48" y1="${y}" x2="360" y2="${y}" stroke="#1A1A1A"/><line x1="${W - 360}" y1="${y}" x2="${W - 48}" y2="${y}" stroke="#1A1A1A"/>` + hd(48, y + 14, 'ACCEPTED BY (CLIENT) · DATE', 9, 'fill="#5A5F55" letter-spacing="0.1em"') + hd(W - 360, y + 14, 'PREPARED BY · DATE', 9, 'fill="#5A5F55" letter-spacing="0.1em"');
     }
     s += tx(W / 2, H - 28, `Page ${pi + 1} of ${pages.length}`, 9.5, 'fill="#8A8F84" text-anchor="middle"');
-    return s + '</svg>';
+    return withMade(s + '</svg>');
   });
 }
 async function svgToCanvas(svgText, w, h, scale) {
