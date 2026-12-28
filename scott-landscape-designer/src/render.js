@@ -94,9 +94,17 @@ function pointAlong(pts, d) {
 }
 function ftIn(v) { const tot = Math.round(v * 12); return `${Math.floor(tot / 12)}'-${tot % 12}"`; }
 const ptsD = (pts) => 'M' + pts.map((p) => `${n(p[0])},${n(p[1])}`).join('L');
+/* `smooth: 'corners'`: a curve through the points that stays sharp wherever the outline turns by more than about 48 degrees,
+ * for beds that sweep across a lawn and meet a wall or a walk squarely. One entry per side: [from, handle, handle, to, straight] */
+function cornerCurve(pts) {
+  const N = pts.length, U = pts.map((p, i) => { const q = pts[(i + 1) % N], L = dist(p, q) || 1e-6; return [(q[0] - p[0]) / L, (q[1] - p[1]) / L, L]; });
+  const dir = pts.map((p, i) => { const a = U[(i - 1 + N) % N], b = U[i]; if (a[0] * b[0] + a[1] * b[1] < 0.67) return null; const x = a[0] * a[2] + b[0] * b[2], y = a[1] * a[2] + b[1] * b[2], L = Math.hypot(x, y) || 1; return [x / L, y / L]; });
+  return pts.map((p, i) => { const j = (i + 1) % N, q = pts[j], h = U[i][2] / 3, s = dir[i] || U[i], e = dir[j] || U[i]; return [p, [p[0] + s[0] * h, p[1] + s[1] * h], [q[0] - e[0] * h, q[1] - e[1] * h], q, !dir[i] && !dir[j]]; });
+}
 /* closed outline: straight polygon or smooth Catmull-Rom curve through the points */
 function shapeD(pts, smooth) {
   if (!smooth || pts.length < 3) return ptsD(pts) + 'Z';
+  if (smooth === 'corners') return `M${n(pts[0][0])},${n(pts[0][1])}` + cornerCurve(pts).map(([, a, b, q, line]) => (line ? `L${n(q[0])},${n(q[1])}` : `C${n(a[0])},${n(a[1])} ${n(b[0])},${n(b[1])} ${n(q[0])},${n(q[1])}`)).join('') + 'Z';
   const N = pts.length, P = (i) => pts[(i + N) % N];
   let d = `M${n(pts[0][0])},${n(pts[0][1])}`;
   for (let i = 0; i < N; i++) {
@@ -108,6 +116,7 @@ function shapeD(pts, smooth) {
 /* the shape flattened to a polygon (for hit tests, areas and checks) */
 function shapePoly(pts, smooth) {
   if (!smooth || pts.length < 3) return pts.map((p) => p.slice());
+  if (smooth === 'corners') return cornerCurve(pts).flatMap(([p, a, b, q, line]) => (line ? [p.slice()] : [0, 1, 2, 3, 4, 5, 6, 7].map((s) => { const t = s / 8, u = 1 - t; return [0, 1].map((k) => u * u * u * p[k] + 3 * u * u * t * a[k] + 3 * u * t * t * b[k] + t * t * t * q[k]); })));
   const N = pts.length, P = (i) => pts[(i + N) % N], out = [];
   for (let i = 0; i < N; i++) {
     const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
@@ -778,10 +787,11 @@ function edgeOver(d, edge, o, ring, seed, smooth) {
 }
 /* a planted bed of any outline d (local coords; `ring` is the same outline as points), with an optional raised edge */
 function plantedBed(d, insideF, bb, mix, o, rng, it, ring) {
-  const type = it.type, edge = it.edge, rows = bedRowsOn(it);
-  return edgeUnder(ring, edge, o) + (rows && mix.length ? bedRowsDraw(d, insideF, bb, mix, o, rng) : plantedBedInner(d, insideF, bb, mix, o, rng, type)) + edgeOver(d, edge, o, ring, it.id, it.smooth);
+  const edge = it.edge, rows = bedRowsOn(it);
+  return edgeUnder(ring, edge, o) + (rows && mix.length ? bedRowsDraw(d, insideF, bb, mix, o, rng) : plantedBedInner(d, insideF, bb, mix, o, rng, it.drift && mix.length > 0)) + edgeOver(d, edge, o, ring, it.id, it.smooth);
 }
-function plantedBedInner(d, insideF, bb, mix, o, rng, type) {
+/* drift: plants only, in the mulch of the bed they stand in */
+function plantedBedInner(d, insideF, bb, mix, o, rng, drift) {
   const carpet = mix.length === 1 && mix[0].sp.t === 'groundcover';
   if (!o.render) {
     const tint = o.color ? (mix.length ? T[mix[0].sp.t].tint : T.bedShape.tint) : '#fff';
@@ -794,7 +804,7 @@ function plantedBedInner(d, insideF, bb, mix, o, rng, type) {
       : `<circle cx="${n(x)}" cy="${n(y)}" r="${n((sp.spc || spc) * 0.32)}" fill="none" stroke="${INK}" stroke-width="${n(o.u * 0.6)}"/>`)).join('');
   }
   if (carpet) { const sp = bedPlantNow(mix[0].sp, o) || mix[0].sp; return groundMat(d, insideF, bb, sp, o, rng); }
-  let s = `<path d="${d}" fill="none" stroke="#1A120A" stroke-opacity="0.22" stroke-width="0.4" stroke-linejoin="round"/><path d="${d}" fill="url(#ld-mulch)" stroke="#2A1C12" stroke-opacity="0.8" stroke-width="${n(o.u * 0.7)}"/>` + unrepeat('mulch', d, bb, o, 'm' + seedOf(d));
+  const s = drift ? `<path d="${d}" fill="#000" fill-opacity="0"/>` : `<path d="${d}" fill="none" stroke="#1A120A" stroke-opacity="0.22" stroke-width="0.4" stroke-linejoin="round"/><path d="${d}" fill="url(#ld-mulch)" stroke="#2A1C12" stroke-opacity="0.8" stroke-width="${n(o.u * 0.7)}"/>` + unrepeat('mulch', d, bb, o, 'm' + seedOf(d));
   if (!mix.length) return s;
   const { spc, pts } = bedSpots(mix, insideF, bb, rng);
   return s + drawPlants(pts.map(([x, y, sp]) => [x, y, sp, bedR(sp, sp.spc || spc)]), rng, o);
@@ -824,6 +834,12 @@ function bedRowPlan(mix, insideF, bb) {
     a0 += band;
   }
   return { rows, at };
+}
+/* how many plants of each kind stand in a bed planted in rows: every row that is drawn, at the crop's own spacing */
+function rowCounts(it) {
+  const G = bedGround(it), out = new Map();
+  for (const r of bedRowPlan(bedMix(it), G.insideF, G.bb).rows) for (const [t0, t1] of r.runs) out.set(r.sp.id, (out.get(r.sp.id) || 0) + Math.max(1, Math.round((t1 - t0) / (r.sp.spc || 1.5))));
+  return out;
 }
 function bedRowsDraw(d, insideF, bb, mix, o, rng) {
   const { rows, at } = bedRowPlan(mix, insideF, bb);
@@ -893,10 +909,20 @@ function bedRing(it) {
   [[rx - r, -ry + r, -q], [rx - r, ry - r, 0], [-rx + r, ry - r, q], [-rx + r, -ry + r, 2 * q]].forEach(([x, y, a]) => arc(x, y, a, a + q + 0.001, r, r, 7));
   return out;
 }
-function bedRender(it, o, rng) {
+/* the ground of a bed, box or drawn: whether a spot lies at least `pad` inside it, and its bounds */
+function bedGround(it) {
+  if (it.pts) { const P = shapePoly(it.pts, it.smooth); return { insideF: (pad) => (x, y) => inPoly([x, y], P) && segMin([x, y], P) > pad, bb: bbOf(P) }; }
   const rx = it.w / 2, ry = it.h / 2, oval = bedForm(it) === 'oval';
-  const insideF = (pad) => (oval ? (x, y) => (x / Math.max(0.1, rx - pad)) ** 2 + (y / Math.max(0.1, ry - pad)) ** 2 < 1 : (x, y) => Math.abs(x) < rx - pad && Math.abs(y) < ry - pad);
-  return plantedBed(bedPathD(it), insideF, [-rx, -ry, rx, ry], bedMix(it), o, rng, it, bedRing(it));
+  return { insideF: (pad) => (oval ? (x, y) => (x / Math.max(0.1, rx - pad)) ** 2 + (y / Math.max(0.1, ry - pad)) ** 2 < 1 : (x, y) => Math.abs(x) < rx - pad && Math.abs(y) < ry - pad), bb: [-rx, -ry, rx, ry] };
+}
+function bedRender(it, o, rng) {
+  const G = bedGround(it);
+  return plantedBed(bedPathD(it), G.insideF, G.bb, bedMix(it), o, rng, it, bedRing(it));
+}
+/* square feet of a box bed in its own form */
+function bedArea(it) {
+  const f = bedForm(it), r = Math.min(1.5, it.w / 4, it.h / 4);
+  return f === 'oval' ? Math.PI * it.w * it.h / 4 : it.w * it.h - (f === 'rect' ? 0 : (4 - Math.PI) * r * r);
 }
 function shapeRender(it, o, rng) {
   const d = shapeD(it.pts, it.smooth);
@@ -919,10 +945,8 @@ function shapeRender(it, o, rng) {
     return `<path d="${d}" fill="${finishFill(f, o)}" stroke="#5F574C" stroke-width="${n(o.u * 1.2)}"/>` + unrepeat(f, d, bbOf(shapePoly(it.pts, it.smooth)), o, it.id);
   }
   // planting bed
-  const poly = shapePoly(it.pts, it.smooth);
-  const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
-  const bb = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-  return plantedBed(d, (pad) => (x, y) => inPoly([x, y], poly) && segMin([x, y], poly) > pad, bb, bedMix(it), o, rng, it, poly);
+  const G = bedGround(it);
+  return plantedBed(d, G.insideF, G.bb, bedMix(it), o, rng, it, shapePoly(it.pts, it.smooth));
 }
 const bbOf = (q) => { const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
 const rectD = (w, h, r) => (r ? RR(-w / 2, -h / 2, w, h, r) : `M${n(-w / 2)},${n(-h / 2)}h${n(w)}v${n(h)}h${n(-w)}Z`);
@@ -1663,7 +1687,7 @@ DDRAW.poolShape = (it, o, rng) => shapeRender(it, o, rng);
 function drawItem(it, o) {
   const t = T[it.type], rng = rngFor(it.id);
   const fn = (o.render && RDRAW[it.type]) || DDRAW[it.type];
-  const gf = o.grow && !o.icon ? growF(it.type, o.grow) : 1;
+  const gf = o.grow && !o.icon && !it.ex ? growF(it.type, o.grow) : 1;   // what is there already is as big as it is
   let inner = fn(gf < 1 ? Object.assign({}, it, { r: it.r * gf }) : it, o, rng);
   if (gf < 1) inner = `<circle r="${n(it.r)}" fill="none" stroke="${o.render ? '#fff' : INK}" stroke-opacity="${o.render ? 0.75 : 0.5}" stroke-width="${n(o.u * 0.7)}" stroke-dasharray="${n(o.u * 3)} ${n(o.u * 3)}"/>` + inner;
   let g;

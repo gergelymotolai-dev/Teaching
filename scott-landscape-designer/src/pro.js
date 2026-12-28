@@ -280,6 +280,7 @@ function proCleanState(st, raw) {
   const e = raw.est && typeof raw.est === 'object' ? raw.est : {};
   const num = (v, d, max) => (typeof v === 'number' && v >= 0 && v <= max ? v : d);
   st.est = { labor: num(e.labor, 50, 500), tax: num(e.tax, 9, 30), fee: num(e.fee, 0, 1e6) };
+  if (e.ba === true) st.est.ba = true;
 }
 const lightLoad = () => state.items.filter((i) => !i.hidden && LIGHT_T[i.type]).reduce((s, i) => s + LIGHT_T[i.type].watts, 0);
 
@@ -362,6 +363,7 @@ function renderViewModes() {
   const pick = (id, opts, cur) => `<select id="${id}">${Object.entries(opts).map(([k, l]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const chk = (id, on, label) => `<label class="check"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}> <span>${label}</span></label>`;
   let h = `<div class="fieldlabel">Presentation</div><div class="row2">${fld('Season', pick('vmSeason', SEASON_NAMES, view.season || ''))}${fld('Plant size', pick('vmGrow', { '': 'Mature', y5: 'At 5 years', p: 'At planting' }, view.grow || ''))}</div>` +
+    '<div class="btnrow" style="margin:0 0 6px"><button type="button" class="btn" id="vmBa">Before and after…</button></div>' +
     chk('vmNight', view.night, 'Night view: see the landscape lighting') + chk('vmSun', view.sun, 'Sun and shade study');
   if (view.sun) {
     h += `<div class="sunbox">${fld('Day', pick('vmDay', Object.fromEntries(Object.entries(SUN_DAYS).map(([k, v]) => [k, v[0]])), view.sunDay))}${view.sunMap ? '' : `<div class="field"><label for="vmHr">Time of day: <b id="vmHrText">${hrText(view.sunHr)}</b></label><input type="range" id="vmHr" min="6" max="20" step="0.5" value="${view.sunHr}"></div><p class="muted" id="vmSunNote">${sunNote()}</p>`}` +
@@ -397,7 +399,7 @@ function sunObstacles() {
     const t = T[it.type], sp = spOf(it);
     if (t.plant && t.kind === 'circle' && sp) {
       if (view.season === 'wi' && view.style === 'render' && (sp.t === 'dtree' || sp.t === 'dshrub') && !sp.g) continue;   // bare branches cast little shade
-      const f = growF(it.type, view.grow), h = (sp.h || it.r * 1.5) * f;
+      const f = it.ex ? 1 : growF(it.type, view.grow), h = (sp.h || it.r * 1.5) * f;
       if (h >= 2.5) obs.push({ c: [it.x, it.y], r: it.r * f, h });
     } else if (it.type === 'shed' || it.type === 'hoophouse') addPoly(itemPoly(it), 9);
     else if (it.type === 'fence' || it.type === 'wall') {
@@ -407,10 +409,10 @@ function sunObstacles() {
   }
   return obs;
 }
-let sunMapKey = '', sunMapVal = null;
+let sunMapKey = '', sunMapOf = null, sunMapVal = null;
 function sunMapCached() {
   const key = [stateRev, view.sunDay, northDeg(), view.grow, view.season, view.style].join('|');
-  if (key !== sunMapKey) { sunMapKey = key; sunMapVal = sunHoursMap(view.sunDay, northDeg(), sunObstacles(), lot().poly, buildingPolys().map((b) => b.poly)); }
+  if (key !== sunMapKey || sunMapOf !== state) { sunMapKey = key; sunMapOf = state; sunMapVal = sunHoursMap(view.sunDay, northDeg(), sunObstacles(), lot().poly, buildingPolys().map((b) => b.poly)); }
   return sunMapVal;
 }
 function proOverlays() {
@@ -475,6 +477,7 @@ function renderCost() {
   h += `<tr class="grp"><td colspan="4">Totals</td></tr><tr><td colspan="3">Plants and materials</td><td class="n">${money(e.sub)}</td></tr>` + pct('labor', 'Installation labor, % of the above', e.labor) + pct('tax', 'Sales tax, %', e.tax) + pct('fee', 'Design fee, $', e.fee) +
     `<tr class="tot"><td colspan="3">Estimated total</td><td class="n">${money(e.total)}</td></tr></tbody></table>` +
     `<div class="btnrow" style="margin-top:8px"><button type="button" class="btn gold" data-cost="pdf">Proposal (PDF)</button><button type="button" class="btn" data-cost="csv">Spreadsheet (CSV)</button></div>` +
+    `<label class="check" style="margin:0 0 8px"><input type="checkbox" id="estBa"${e.E.ba ? ' checked' : ''}> Add a before and after page to the proposal</label>` +
     `<div class="btnrow"><button type="button" class="btn" data-cost="reset"${Object.keys(state.prices || {}).length ? '' : ' disabled'}>Reset to the starting prices</button></div>` +
     '<p class="muted" style="margin-top:8px">The starting prices are round planning numbers, not quotes. Type your own supplier\'s prices in the Each $ column; they are saved with the design.</p>';
   el.innerHTML = h;
@@ -486,6 +489,10 @@ function costEvent(e) {
     const v = parseFloat(t.value);
     if (Number.isFinite(v) && v >= 0) state.prices[t.dataset.price] = Math.round(v * 100) / 100; else delete state.prices[t.dataset.price];
     commit('Change a price'); renderCost(); return;
+  }
+  if (e.type === 'change' && t.id === 'estBa') {
+    state.est = Object.assign({ labor: 50, tax: 9, fee: 0 }, state.est || {}); if (t.checked) state.est.ba = true; else delete state.est.ba;
+    commit('Change the proposal'); return;
   }
   if (e.type === 'change' && t.dataset.est) {
     const v = parseFloat(t.value);
@@ -530,6 +537,7 @@ function proposalPages() {
     first = false;
   }
   if (pages[pages.length - 1].rows.length > (pages[pages.length - 1].first ? 18 : 39)) pages.push({ first: false, rows: [] });   // room for the totals and signatures
+  const total = pages.length + (e.E.ba ? 1 : 0);
   return pages.map((pg, pi) => {
     let s = `<svg xmlns="${NS}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><style>${fontCss}</style>${DEFS}<defs><filter id="gray"><feColorMatrix type="saturate" values="0"/></filter>${turfClipDefs()}</defs><rect width="${W}" height="${H}" fill="#fff"/>`;
     let y;
@@ -568,13 +576,12 @@ function proposalPages() {
       y = Math.max(y + 70, H - 120);
       s += `<line x1="48" y1="${y}" x2="360" y2="${y}" stroke="#1A1A1A"/><line x1="${W - 360}" y1="${y}" x2="${W - 48}" y2="${y}" stroke="#1A1A1A"/>` + hd(48, y + 14, 'ACCEPTED BY (CLIENT) · DATE', 9, 'fill="#5A5F55" letter-spacing="0.1em"') + hd(W - 360, y + 14, 'PREPARED BY · DATE', 9, 'fill="#5A5F55" letter-spacing="0.1em"');
     }
-    s += tx(W / 2, H - 28, `Page ${pi + 1} of ${pages.length}`, 9.5, 'fill="#8A8F84" text-anchor="middle"');
+    s += tx(W / 2, H - 28, `Page ${pi + 1} of ${total}`, 9.5, 'fill="#8A8F84" text-anchor="middle"');
     return withMade(s + '</svg>');
-  });
+  }).concat(e.E.ba ? [comparePages(false, total, total)] : []);
 }
 async function svgToCanvas(svgText, w, h, scale) {
-  const img = new Image();
-  await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('The page could not be drawn.')); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText); });
+  const img = await svgImage(svgText, 'The page could not be drawn.');
   const c = document.createElement('canvas');
   c.width = w * scale; c.height = h * scale;
   const g = c.getContext('2d');
@@ -649,6 +656,8 @@ const withGroups = (ids) => { const gs = new Set(ids.map((id) => (byId(id) || {}
 /* ------------------------------------------------------------------ Help: where the professional tools are */
 function showProGuide() {
   const rows = [
+    ...(isScott() ? [] : [['Starter layouts', 'Arrange menu, or the top of Library → Garden: a front yard, patio garden, kitchen garden, pollinator garden or privacy planting, fitted to the yard. New projects offer them on the last step.']]),
+    ['Before and after', 'View menu, the Show tab or Export: the yard as it is today beside the finished design, with a slider or side by side. Saves a picture or an 11×17 PDF, and the Cost tab can add the page to the proposal.'],
     ['Dimensions and callout notes', 'Library → Build → Dimensions and notes. A dimension is two clicks and reads its own length; a callout names the plant or feature its arrow points at.'],
     ['Irrigation', 'Library → Build → Irrigation: spray and rotor heads with their coverage, pipe, valves, drip zones. The design check counts gallons a minute against the zone valves.'],
     ['Landscape lighting', 'Library → Outdoor → Landscape lighting: path lights, spotlights, well lights, a transformer and cable. The check adds up the watts.'],

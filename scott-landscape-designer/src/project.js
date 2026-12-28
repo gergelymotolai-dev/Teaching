@@ -110,6 +110,8 @@ function lotRuns(site, P) {
 /* paving may cross the strip between the property line and the curb: that is how a drive or a walk reaches the street */
 function reachesStreet(q) {
   if (isScott()) return false;
+  const c = state.site.cul, D = c ? dist(q, [c.x, c.y]) : 0;
+  if (c && D <= c.r + 0.3 && D >= c.r - CURB(state.site) - 1.2) return true;   // the strip around the circle of a cul-de-sac
   const P = lotPoly(), on = streetSides(state.site, P);
   let best = Infinity, at = -1;
   P.forEach((a, i) => { const d = segDist(q, a, P[(i + 1) % P.length]) - (on[i] ? 1e-6 : 0); if (d < best) { best = d; at = i; } });
@@ -202,9 +204,9 @@ function mainWall(P, front) {
   }
   return best;
 }
-/* the choices → a new design state. `fixed` gives the parts steady ids, so the preview can reuse what it has drawn. */
+/* the choices → a new design state. The parts get the ids of the setup screen (f.ids), so the plan looks just like its preview; `fixed` gives steady ones without it. */
 function buildProject(f, fixed) {
-  const id = (k) => (fixed ? 'pv-' + k : uid()), lp = lotPlan(f.lot), G = LOTS[lp.k].make(lp), W = G.w, H = G.h;
+  const id = (k) => (f.ids ? f.ids + k : fixed ? 'pv-' + k : uid()), lp = lotPlan(f.lot), G = LOTS[lp.k].make(lp), W = G.w, H = G.h;
   const turn = (TURN[f.street] || TURN.bottom)(W, H), sideways = f.street === 'left' || f.street === 'right', R1 = (p) => [r1(p[0]), r1(p[1])], page = (P) => P.map((p) => R1(turn(p)));
   const LP = G.pts || [[0, 0], [W, 0], [W, H], [0, H]];
   const site = { kind: 'custom', name: (f.name || '').trim().slice(0, 60) || (f.own ? 'My yard' : f.client.trim() ? f.client.trim().slice(0, 50) + ' project' : 'New project'), client: (f.client || '').trim().slice(0, 60), w: r1(sideways ? H : W), h: r1(sideways ? W : H), street: f.street, north: toNorthDeg(f.north), streetName: (f.streetName || '').trim().slice(0, 40), lotk: lp };
@@ -353,7 +355,7 @@ function readMe() { try { const m = JSON.parse(localStorage.getItem(ME_KEY) || '
 function writeMe(m) { try { localStorage.setItem(ME_KEY, JSON.stringify(m)); } catch (e) { /* fine without */ } }
 let pj = null;                     // the choices on the setup screen while it is open
 let jobs = [];                     // what is left to draw by hand in a new project: 'lot', 'house'
-const PJ_STEPS = [['project', 'Project'], ['lot', 'Lot'], ['house', 'House'], ['finish', 'Finish']];
+const PJ_STEPS = [['project', 'Project'], ['lot', 'Lot'], ['house', 'House'], ['yard', 'Yard']];
 function shapeTile(P, extra) {
   const xs = P.map((q) => q[0]), ys = P.map((q) => q[1]), x1 = Math.min(...xs), y1 = Math.min(...ys), w = Math.max(...xs) - x1, h = Math.max(...ys) - y1, k = 34 / Math.max(w, h * 1.1);
   return `<svg viewBox="0 0 48 40" aria-hidden="true"><path d="${ptsD(P.map((q) => [24 + (q[0] - x1 - w / 2) * k, 19 + (q[1] - y1 - h / 2) * k]))}Z"/>${extra || ''}</svg>`;
@@ -395,11 +397,16 @@ function pjPane(step) {
       <p class="muted">Leave the first two blank and the house is centered where the lot is wide enough. You can also drag it on the plan.</p>`);
   }
   const has = HOUSES[f.hk] && f.lot.k !== 'own', gar = has && f.garage !== 'none';
-  return `${fld('Yard background', bgPicker('data-pj="bg"', '', f.bg))}
+  return `<div class="fieldlabel" style="margin-bottom:6px">Starter layout</div>${pjHand() ? '<p class="muted" style="margin-bottom:10px">Draw the lot or the house first. Then add one from Arrange → Starter layout.</p>' : starterPicks(pjLayouts(), f.pick.style, pjNo(), [])}
+    <div class="pjh"></div>${fld('Yard background', bgPicker('data-pj="bg"', '', f.bg))}
     ${gar ? `<label class="check"><input type="checkbox" data-pj="drive" ${f.drive ? 'checked' : ''}> Driveway from the garage to the street</label>` : ''}
     <div class="row2" style="margin-top:6px">${has ? fld('Front walk', pjSel('fwalk', Object.assign(gar && f.drive ? { drive: 'To the driveway' } : {}, { street: 'To the street', '': 'None' }), f.fwalk === 'drive' && !(gar && f.drive) ? 'street' : f.fwalk)) : ''}${fld('Fence', pjSel('fence', Object.assign({ '': 'None' }, has ? { back: 'Around the back yard' } : {}, { all: 'All sides but the street' }), f.fence))}${f.fence ? fld('Fence style', pjSel('fstyle', Object.fromEntries(Object.entries(FENCE_STYLES).map(([k, z]) => [k, z.replace(' fence', '')])), f.fstyle)) : ''}</div>
     <div class="fieldlabel pjh">Photo or survey to trace</div><div class="field"><input id="pjFile" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Photo or survey to trace" style="height:auto;padding:5px">${f.file ? `<span class="muted">${esc(f.file.name)} is ready to use.</span>` : ''}</div><p class="muted">Optional: a map screenshot or a scan of the property survey, laid under the plan. You set its scale right after the project opens.</p>`;
 }
+/* starter layouts on the last step: not while the lot or the house is still to be drawn by hand; two of them need a house */
+const pjHand = () => pj.lot.k === 'own' || pj.hk === 'own';
+const pjNo = () => (HOUSES[pj.hk] ? [] : ['front', 'patio']);
+const pjLayouts = () => (pjHand() ? [] : pj.pick.on.filter((k) => !pjNo().includes(k)));
 /* opt: { own } the same setup for a yard of your own; { edit } change the lot of the open design */
 function showProject(opt) {
   const o = opt || {}, me = readMe(), s0 = o.edit ? state.site : null, turf = PLANT_BY_ID[curSp.lawnShape] ? curSp.lawnShape : T.lawnShape.d.sp;
@@ -407,7 +414,7 @@ function showProject(opt) {
   const known = s0 && s0.lotk && s0.lotk.k !== 'own' && lotFits(s0) ? lotPlan(s0.lotk) : null, side = s0 && (s0.street === 'left' || s0.street === 'right');
   pj = Object.assign({ own: !!o.own, edit: !!o.edit, step: o.edit ? 1 : 0, kind: 'home', name: '', client: '', address: '', company: me.company, contact: me.contact, designer: state.meta.name || me.designer,
     lot: known || lotPlan(s0 ? { k: 'rect', w: side ? s0.h : s0.w, d: side ? s0.w : s0.h } : null), street: s0 ? s0.street : 'bottom', streetName: s0 ? s0.streetName || '' : '', streetName2: s0 ? s0.streetName2 || '' : '', walk: s0 ? !!s0.walk : true, north: s0 ? s0.north : 0,
-    hk: s0 ? 'none' : 'rect', house: housePlan(null), roof: 'hip', rcol: 'tan', floors: 1, garage: 'right', cars: 2, gw: 24, gd: 24, drive: true, fwalk: 'drive', setback: null, side: null, rot: 0, bg: s0 ? '' : 'sp:' + turf, fence: '', fstyle: 'privacy', file: null, typed: { lot: {}, house: {} } }, o.fields || {});
+    hk: s0 ? 'none' : 'rect', house: housePlan(null), roof: 'hip', rcol: 'tan', floors: 1, garage: 'right', cars: 2, gw: 24, gd: 24, drive: true, fwalk: 'drive', setback: null, side: null, rot: 0, bg: s0 ? '' : 'sp:' + turf, fence: '', fstyle: 'privacy', pick: { on: [], style: 'classic' }, ids: uid() + '-', file: null, typed: { lot: {}, house: {} } }, o.fields || {});
   if (o.fields && o.fields.lot) pj.typed.lot = { w: pj.lot.w, d: pj.lot.d };
   const steps = PJ_STEPS.map(([, l], i) => `<button type="button" role="tab" data-step="${i}" aria-selected="false">${i + 1}<span> ${l}</span></button>`).join('');
   openDialog(`<div class="proj"><div class="projmain"><h3 id="pjTitle">${o.edit ? 'Lot shape and size' : o.own ? 'New yard or garden' : 'New professional project'}</h3>
@@ -423,7 +430,7 @@ function showProject(opt) {
   const pane = $('pjPane');
   pane.addEventListener('click', (e) => {
     const b = e.target.closest('[data-tile]');
-    if (!b) return;
+    if (!b) { if (starterPicked(e, pj.pick)) pjDraw(); return; }
     const k = b.dataset.tile;
     if (pj.step === 1) { if (k !== pj.lot.k) pj.lot = lotPlan(Object.assign({ k }, pj.typed.lot)); awayFromCorner(); } else { if (k !== pj.house.k && HOUSES[k]) pj.house = housePlan(Object.assign({ k }, pj.typed.house)); pj.hk = k; }
     pj.setback = null; pj.side = null;
@@ -459,6 +466,7 @@ function pjStep(i, focus) {
 }
 let pjTimer = 0;
 function pjInput(e) {
+  if (e.target.dataset.starter) { if (starterPicked(e, pj.pick)) { clearTimeout(pjTimer); pjTimer = setTimeout(pjDraw, 0); } return; }
   const el = e.target, k = el.dataset.pj, v = el.type === 'checkbox' ? el.checked : el.value;
   if (el.dataset.lot !== undefined || el.dataset.house !== undefined) {
     const lotSide = el.dataset.lot !== undefined, key = el.dataset.lot || el.dataset.house, was = lotSide ? pj.lot : pj.house;
@@ -476,22 +484,20 @@ function pjInput(e) {
       pjStep(pj.step, `[data-pj="${k}"]`); return;
     }
   } else return;
-  clearTimeout(pjTimer); pjTimer = setTimeout(pjDraw, el.type === 'number' || el.type === 'text' ? 90 : 0);
+  clearTimeout(pjTimer); pjTimer = setTimeout(pjDraw, el.type === 'number' || el.type === 'text' ? (pjLayouts().length ? 250 : 90) : 0);
 }
 /* the preview is the real plan, drawn small, with its sizes written on it */
 function pjDraw() {
   clearTimeout(pjTimer);
   const box = $('pjSheet');
   if (!box || !pj) return;
-  const B = buildProject(pj, true), keep = state;
-  let s = '', F, L, sides = [];
+  const B = buildProject(pj, true), keep = state, on = pjLayouts(), added = on.length ? applyStarters(B.st, on, { style: pj.pick.style, ids: pj.ids + 's' }) : { items: [], notes: [] }, { F, svg: s } = planSmall(B.st);
+  let sides = [];
   state = B.st;
   try {
-    F = fitRect(); L = lot(); sides = lotSides(L.poly);
-    const on = streetSides(state.site, L.poly);
-    for (const e of sides) e.st = on[L.poly.findIndex((q) => dist(q, e.a) < 0.01)];
-    const o = { u: 0.125, render: true, color: true, water: [], gates: [], season: '', grow: '' };
-    s = baseMarkup(o) + B.st.items.map((it) => drawItem(it, o)).join('');
+    const P = lotPoly(), st = streetSides(state.site, P);
+    sides = lotSides(P);
+    for (const e of sides) e.st = st[P.findIndex((q) => dist(q, e.a) < 0.01)];
   } finally { state = keep; }
   const W = box.clientWidth || 400, H = box.clientHeight || 400, k = Math.min((W - 34) / F.w, (H - 34) / F.h), fs = 11.5 / k, vw = W / k, vh = H / k, own = LOTS[pj.lot.k] === LOTS.own;
   const tag = (x, y, t, ang, col) => { let a = ang * 180 / Math.PI; if (a > 90.5) a -= 180; if (a < -89.5) a += 180; return `<text x="${n(x)}" y="${n(y)}" transform="rotate(${n(a)} ${n(x)} ${n(y)})" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-weight="600" font-size="${n(fs)}" fill="${col}" paint-order="stroke" stroke="#fff" stroke-width="${n(fs * 0.34)}" stroke-linejoin="round">${t}</text>`; };
@@ -504,7 +510,7 @@ function pjDraw() {
     return at([0.5, 0.35, 0.65, 0.22, 0.78].find((t) => { const q = at(t); return inWay.every(([p, r]) => segDist(q, p, r) * k > 24) && !(drive && (inPoly(q, drive.pts) || polyDist(q, drive.pts) * k < 18)); }) || 0.5);
   };
   if (!own) for (const e of sides) if (e.len * k > 30) d += tag(...(e.st ? spot(e) : [e.mid[0] + e.out[0] * fs * 0.85, e.mid[1] + e.out[1] * fs * 0.85]), e.r ? `R ${Math.round(e.r)}′` : ft(e.len), e.ang, '#1B2A20');
-  for (const m of B.dims) {
+  if (!added.items.length || pj.step === 1 || pj.step === 2) for (const m of B.dims) {   // the distances would run across the beds
     const len = dist(m.a, m.b), ux = (m.b[0] - m.a[0]) / len, uy = (m.b[1] - m.a[1]) / len, t = 4 / k;
     d += `<path d="M${n(m.a[0])},${n(m.a[1])}L${n(m.b[0])},${n(m.b[1])}M${n(m.a[0] - uy * t)},${n(m.a[1] + ux * t)}L${n(m.a[0] + uy * t)},${n(m.a[1] - ux * t)}M${n(m.b[0] - uy * t)},${n(m.b[1] + ux * t)}L${n(m.b[0] + uy * t)},${n(m.b[1] - ux * t)}" stroke="#14406E" stroke-width="${n(1.3 / k)}" fill="none"/>`;
     if (len * k > 15) d += tag((m.a[0] + m.b[0]) / 2, (m.a[1] + m.b[1]) / 2, ft(len), len * k > 34 ? Math.atan2(uy, ux) : 0, '#14406E');
@@ -513,10 +519,11 @@ function pjDraw() {
   const A = B.facts, big = A.lot >= 4000 ? ` (${(A.lot / 43560).toFixed(2)} acre)` : '', num = (v) => Math.round(v).toLocaleString('en-US');
   $('pjFacts').innerHTML = own ? `About ${num(pj.lot.w)} × ${num(pj.lot.d)} ft to start with` : `Lot ${num(A.lot)} sq ft${big}` + (A.house ? ` · House ${num(A.house)} sq ft${A.garage ? ` · Garage ${num(A.garage)}` : ''} · Covers ${Math.round((A.house + A.garage) / A.lot * 100)}% of the lot` : '');
   if (B.place) for (const [key, v] of [['setback', B.place.set], ['side', B.place.side]]) { const el = $('pjPane').querySelector(`[data-pj="${key}"]`); if (el) el.placeholder = `${n(v)} (auto)`; }
-  $('pjNotes').innerHTML = B.notes.map((t) => `<li>${esc(t)}</li>`).join('');
+  $('pjNotes').innerHTML = B.notes.concat(added.notes.map((q) => q.t)).map((t) => `<li>${esc(t)}</li>`).join('');
+  if ($('stNote')) $('stNote').textContent = (on.length ? 'Real plants, beds and paving, fitted to this yard. You can change all of it later.' : 'Optional. Pick one or more, or start with an empty yard.') + (pjNo().length ? ' Front yard and patio garden need a house: pick one in step 3.' : '');
 }
 function pjCreate() {
-  const f = pj;
+  const f = pj, on = pjLayouts();
   const { st, jobs: todo } = buildProject(f);
   st.meta = Object.assign({}, state.meta);
   if (f.designer.trim() && !f.own) st.meta.name = f.designer.trim();
@@ -525,8 +532,12 @@ function pjCreate() {
   st.customPlants = clone(state.customPlants || []);
   jobs = todo;
   closeDialog(); switchTo(st, `New project: ${st.site.name}`);
+  /* the layout is a step of its own in the history: undo leaves the empty yard */
+  const added = on.length ? applyStarters(state, on, { style: f.pick.style, ids: f.ids + 's' }) : null;
+  if (added && added.items.length) { renderPlan(); renderProps(); commit('Starter layout: ' + starterNames(added.done)); }
   if (f.file) loadImageFile(f.file); else nextJob();
-  if (!todo.length && !f.file && st.items.some((i) => i.type === 'building')) toast('Ready to design. Drag the house to move it, or select it to change its size, roof and doors.');
+  if (added && added.items.length && !f.file) toast('Layout added. Click anything to change it.');
+  else if (!todo.length && !f.file && st.items.some((i) => i.type === 'building')) toast('Ready to design. Drag the house to move it, or select it to change its size, roof and doors.');
 }
 function pjSaveLot() {
   const { st } = buildProject(Object.assign({}, pj, { hk: 'none', bg: '', fence: '' })), was = state.site, now = st.site;

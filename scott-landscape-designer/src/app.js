@@ -316,7 +316,7 @@ function cleanState(raw) {
         it.pts = r.pts.map((p) => { if (!Array.isArray(p)) throw 0; return [numOr(p[0], -FAR, 2 * FAR), numOr(p[1], -FAR, 2 * FAR)]; });
         if (r.type === 'path') it.width = numOr(r.width, 1, 30, 4);
         if (r.type === 'stream') { it.width = numOr(r.width, 1, 20, 3); it.smooth = r.smooth === undefined ? true : !!r.smooth; }
-        if (t.kind === 'shape') it.smooth = r.smooth === undefined ? !!t.d.smooth : !!r.smooth;
+        if (t.kind === 'shape') it.smooth = r.smooth === undefined ? !!t.d.smooth : r.smooth === 'corners' ? 'corners' : !!r.smooth;
       } else {
         it.x = numOr(r.x, -FAR, 2 * FAR); it.y = numOr(r.y, -FAR, 2 * FAR);
         if (t.kind === 'circle') it.r = numOr(r.r, 0.25, 60, t.d.r);
@@ -328,7 +328,9 @@ function cleanState(raw) {
     if (r.type === 'bubble') it.zone = ZONES[r.zone] ? r.zone : 'private';
     if (r.type === 'building') cleanBuilding(it, r);
     if (typeof r.nm === 'string' && r.nm) it.nm = r.nm.slice(0, 40);
-    if (r.ex === true) it.ex = true;
+    if (r.ex === true || (r.ex === false && r.type === 'building')) it.ex = r.ex;
+    if (r.drift === true && r.type === 'bedShape') it.drift = true;
+    if (typeof r.sl === 'string' && STARTERS[r.sl]) it.sl = r.sl;
     if (r.type === 'patio' || r.type === 'paveShape') it.finish = FINISHES[r.finish] ? r.finish : t.d.finish;
     if (r.type === 'ground') it.finish = GROUNDS[r.finish] ? r.finish : 'mulch';
     if (r.bg === true && (r.type === 'ground' || r.type === 'lawnShape') && !st.items.some((i) => i.bg)) it.bg = true;
@@ -358,10 +360,12 @@ function cleanState(raw) {
     if (Number.isFinite(+r.op) && +r.op >= 0.1 && +r.op < 1) it.op = Math.round(+r.op * 100) / 100;
     if (r.locked) it.locked = true;
     if (r.hidden) it.hidden = true;
+    if (r.gone === true && r.hidden && isOld(it)) it.gone = true;
     proClean(it, r);
     st.items.push(it);
   });
   if (!(raw.version >= 3)) st.items = st.items.map((it, i) => [it, i]).sort((a, b) => (T[a[0].type].band - T[b[0].type].band) || (a[1] - b[1])).map(([it]) => it);
+  if (BEFORE_GROUND[raw.before]) st.before = raw.before;
   proCleanState(st, raw);
   return st;
 }
@@ -386,7 +390,7 @@ css.textContent = `
 .dlg .btnrow{margin-top:12px}
 .dlg .warn{background:#3A3320;border:1px solid #8A7428;color:#F5E3A3;padding:8px 10px;border-radius:3px}
 .dlg .err{background:#3D2320;border:1px solid #8E4338;color:#F6C2B9;padding:8px 10px;border-radius:3px}
-.dlg .fmt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.dlg .fmt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
 .dlg .fmt .btn{flex-direction:column;justify-content:center;min-height:60px;text-align:center;font-size:13px}
 .dlg .fmt .btn small{font-weight:400;color:var(--muted);font-size:12px}
 .dlg .fmt .btn.gold small{color:#3D3300}
@@ -416,7 +420,7 @@ css.textContent = `
 .dlg .exgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 .dlg .exgrid .preview img{max-height:48vh}
 .dlg [aria-invalid="true"]{border-color:#E0705F !important;box-shadow:0 0 0 1px #E0705F}
-@media (max-width:640px){.dlg .exgrid{grid-template-columns:1fr}}
+@media (max-width:640px){.dlg .exgrid{grid-template-columns:1fr}.dlg .fmt{grid-template-columns:1fr 1fr}}
 .shapeseg button{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;white-space:nowrap}
 .shapeseg svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #optCtx{display:flex;align-items:center;gap:8px;flex:none}
@@ -943,13 +947,14 @@ function nameOf(it) {
   if (it.label && it.type === 'building') return it.label === it.label.toUpperCase() ? it.label[0] + it.label.slice(1).toLowerCase() : it.label;
   if (it.label) return `${base} “${it.label}”`;
   if (it.type === 'marker' || it.nm) return base;
+  if (it.drift && it.type === 'bedShape' && sp) { const names = bedMix(it).map((m) => m.sp.cn); return names.slice(0, 2).join(', ') + (names.length > 2 ? '…' : ''); }   // a drift goes by its plants
   const same = state.items.filter((i) => i.type === it.type && (i.sp || '') === (it.sp || ''));
   return same.length > 1 ? `${base} ${same.indexOf(it) + 1}` : base;
 }
 function areaOf(it) {
   const t = T[it.type];
   if (t.kind === 'shape') return polyArea(shapePoly(it.pts, it.smooth));
-  if (t.kind === 'box') return it.type === 'perennial' || it.type === 'annual' || it.type === 'bubble' ? Math.PI * it.w * it.h / 4 : it.w * it.h;
+  if (t.kind === 'box') return isBedType(it.type) ? bedArea(it) : it.type === 'bubble' ? Math.PI * it.w * it.h / 4 : it.w * it.h;
   if (it.type === 'path') return polyLen(it.pts) * it.width;
   if (it.type === 'stream') return polyLen(it.smooth ? wallLine(it) : it.pts) * it.width;
   return 0;
@@ -1271,14 +1276,15 @@ function renderProps() {
   const P = $('props'), items = selItems();
   if (!items.length) {
     P.innerHTML = `<p class="muted">Pick a tool on the left, or a plant in the library, and click the plan to place it.</p>
-      <p class="muted" style="margin-top:8px">Click anything you placed to move, resize or change it. Drag across empty space to select several. Right-click for more.</p>` + imageCard();
+      <p class="muted" style="margin-top:8px">Click anything you placed to move, resize or change it. Drag across empty space to select several. Right-click for more.</p>` + starterCard() + imageCard();
     return;
   }
   if (items.length > 1) {
     P.innerHTML = `<p class="props-h">${items.length} items selected</p>
       <div class="fieldlabel" style="margin-bottom:4px">Align &amp; distribute</div>
       <div class="alignbar">${Object.entries(ALIGN_ICO).map(([k, ico]) => `<button type="button" data-align="${k}" title="${ALIGN_NAMES[k]}" aria-label="${ALIGN_NAMES[k]}"><svg viewBox="0 0 24 24">${ico}</svg></button>`).join('')}</div>
-      <div class="btnrow"><button type="button" class="btn" data-act="dup">Duplicate</button><button type="button" class="btn" data-act="lock">${items.every((i) => i.locked) ? 'Unlock' : 'Lock'}</button><button type="button" class="btn danger" data-act="del">Delete</button></div>`;
+      <div class="btnrow"><button type="button" class="btn" data-act="dup">Duplicate</button><button type="button" class="btn" data-act="lock">${items.every((i) => i.locked) ? 'Unlock' : 'Lock'}</button><button type="button" class="btn danger" data-act="del">Delete</button></div>` + oldBoxes(items);
+    P.querySelectorAll('[data-some]').forEach((b) => { b.indeterminate = true; });
     return;
   }
   const it = items[0], t = T[it.type], sp = spOf(it), dis = it.locked ? ' disabled' : '';
@@ -1290,12 +1296,13 @@ function renderProps() {
     const opts = (sel0) => plantOptions(cats, sel0), inRows = bedRowsOn(it);
     h += `<div class="fieldlabel" style="margin-bottom:4px">Plants in this bed</div>`;
     h += mix.map((m, i) => `<div class="mixrow"><span class="chip">${plantThumb(m.sp)}</span><select data-mix="${i}" aria-label="Plant ${i + 1}"${dis}>${opts(m.sp.id)}</select>${mix.length > 1 ? `<input type="number" data-mixw="${i}" value="${Math.round(m.w * 100)}" min="1" max="100" aria-label="Share of the bed in percent"${dis}><span class="muted">%</span>` : ''}<button type="button" class="iconbtn" data-mixdel="${i}" aria-label="Remove ${esc(m.sp.cn)} from the bed"${dis || (mix.length === 1 && it.type !== 'bedShape') ? ' disabled style="visibility:hidden"' : ''}><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`).join('');
+    if (it.drift) h += '<p class="muted" style="margin-bottom:6px">A drift: plants only, in the mulch of the bed under them.</p>';
     if (!mix.length) h += '<p class="muted" style="margin-bottom:6px">Mulch only. Add plants, or place trees and shrubs on top of it.</p>';
     h += `<div class="btnrow" style="margin-bottom:6px"><button type="button" class="btn" data-act="mixadd"${dis}>+ Add a plant to this bed</button></div>`;
-    h += `<label class="check" style="margin-bottom:6px"><input type="checkbox" data-f="rows" ${inRows ? 'checked' : ''}${dis}> Plant in rows (vegetable garden)</label>`;
+    if (!it.drift) h += `<label class="check" style="margin-bottom:6px"><input type="checkbox" data-f="rows" ${inRows ? 'checked' : ''}${dis}> Plant in rows (vegetable garden)</label>`;
     h += `<p class="muted" style="margin-bottom:10px">${inRows ? 'Rows run the long way of the bed, each crop at its own row spacing. ' : mix.length > 1 ? 'Plants are set out in natural drifts by their share. ' : ''}Tip: drag a plant from the library onto this bed to add it.</p>`;
     if (mix.length === 1) h += speciesCard(mix[0].sp);
-    h += fld('Edge', `<select data-f="edge" aria-label="Bed edge"${dis}><option value="">None (flat bed)</option>${Object.entries(EDGES).map(([k, l]) => `<option value="${k}" ${it.edge === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`);
+    if (!it.drift) h += fld('Edge', `<select data-f="edge" aria-label="Bed edge"${dis}><option value="">None (flat bed)</option>${Object.entries(EDGES).map(([k, l]) => `<option value="${k}" ${it.edge === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`);
     if (it.type !== 'bedShape') h += fld('Bed shape', `<select data-f="form" aria-label="Bed shape"${dis}>${[['oval', 'Oval'], ['rect', 'Rectangle (square corners)'], ['round', 'Rounded rectangle']].map(([k, l]) => `<option value="${k}" ${bedForm(it) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`);
   } else if (cats.length) {
     if (sp) h += speciesCard(sp);
@@ -1310,7 +1317,7 @@ function renderProps() {
   }
   if (FREEFORM[it.type]) h += `<div class="btnrow" style="margin-bottom:10px"><button type="button" class="btn" data-act="freeform"${dis}>Make freeform (drag corners to any shape)</button></div>`;
   if (it.type === 'building' && !it.smooth) h += buildingProps(it, dis);
-  if (t.kind === 'shape' && !it.bg) h += `<label class="check" style="margin-bottom:8px"><input type="checkbox" data-f="smooth" ${it.smooth ? 'checked' : ''}${dis}> Smooth curved edge</label><p class="muted" style="margin-bottom:8px">${Math.round(areaOf(it))} sq ft · ${polyLen(shapePoly(it.pts, it.smooth), true).toFixed(0)} ft of edging. Drag the white dots to reshape; drag a blue dot to add a point; Alt-click a point to remove it.</p>`;
+  if (t.kind === 'shape' && !it.bg) h += `<label class="check" style="margin-bottom:8px"><input type="checkbox" data-f="smooth" ${it.smooth ? 'checked' : ''}${dis}> Smooth curved edge</label><p class="muted" style="margin-bottom:8px">${Math.round(areaOf(it))} sq ft${it.drift ? '' : ` · ${polyLen(shapePoly(it.pts, it.smooth), true).toFixed(0)} ft of edging`}. Drag the white dots to reshape; drag a blue dot to add a point; Alt-click a point to remove it.</p>`;
   if (it.type === 'bubble') h += fld('Zone', `<select data-f="zone" aria-label="Zone"${dis}>${Object.entries(ZONES).map(([k, z]) => `<option value="${k}" ${it.zone === k ? 'selected' : ''}>${z.name}</option>`).join('')}</select>`);
   if (it.type === 'patio' || it.type === 'paveShape') h += fld('Surface', `<select data-f="finish" aria-label="Surface"${dis}>${Object.entries(FINISHES).map(([k, z]) => `<option value="${k}" ${(it.finish || t.d.finish) === k ? 'selected' : ''}>${z}</option>`).join('')}</select>`);
   if (it.type === 'path') h += `<div class="row2">${fld('Width ft', numIn('width', it.width || 4, 1, 30, 0.5, 'Path width in feet'))}${fld('Surface', `<select data-f="finish" aria-label="Surface"${dis}>${Object.entries(PATH_FINISHES).map(([k, z]) => `<option value="${k}" ${(it.finish || 'concrete') === k ? 'selected' : ''}>${z}</option>`).join('')}</select>`)}</div>`;
@@ -1356,7 +1363,7 @@ function renderProps() {
   if (t.kind === 'text') { h += fld('Text', `<input type="text" data-f="text" value="${esc(it.text || '')}" maxlength="200" aria-label="Label text"${dis}>`); h += fld('Text size ft', numIn('size', it.size, 0.5, 20, 0.25, 'Text size')); }
   else if (!t.note) h += fld(it.type === 'bubble' ? 'Label (blank shows the zone)' : 'Label', `<input type="text" data-f="label" value="${esc(it.label || '')}" placeholder="${t.tree ? 'e.g. Shade for patio' : 'Optional'}" maxlength="120" aria-label="Label"${dis}>`);
   h += `<div class="field"><label>Opacity ${Math.round((it.op ?? 1) * 100)}%${T[it.type].tree ? ' · lower it to see what is under the canopy' : ''}</label><input type="range" data-f="op" min="10" max="100" step="5" value="${Math.round((it.op ?? 1) * 100)}" aria-label="Opacity"${dis} style="height:auto;padding:0"></div>`;
-  if (layerOf(it) === 'design' && !t.note && t.kind !== 'text') h += `<label class="check" style="margin:2px 0 0"><input type="checkbox" data-f="exist" ${it.ex ? 'checked' : ''}${dis}> Already on the site (leave it out of the schedule and the cost)</label>`;
+  h += oldBoxes([it]);
   h += `<label class="check" style="margin:2px 0 10px"><input type="checkbox" data-f="locked" ${it.locked ? 'checked' : ''}> Lock (can't be moved or changed)</label>`;
   h += `<div class="btnrow"><button type="button" class="btn" data-act="dup">Duplicate</button><button type="button" class="btn" data-act="fwd" title="Bring forward (Ctrl+])">Forward</button><button type="button" class="btn" data-act="bwd" title="Send backward (Ctrl+[)">Backward</button><button type="button" class="btn" data-act="front" title="Bring to front (Ctrl+Shift+])">To front</button><button type="button" class="btn" data-act="back" title="Send to back (Ctrl+Shift+[)">To back</button><button type="button" class="btn danger" data-act="del"${dis}>Delete</button></div>`;
   P.innerHTML = h;
@@ -1402,9 +1409,9 @@ $('props').addEventListener('change', (e) => {
     setMix(it0, mix); renderItems([it0.id]); renderProps(); commit('Change bed plants'); return;
   }
   const f = e.target.dataset.f, it = single();
+  if (f === 'exist' || f === 'gone') { oldChange(f, e.target.checked); return; }
   if (!f || !it) return;
   const v = e.target.value;
-  if (f === 'exist') { if (e.target.checked) it.ex = true; else delete it.ex; renderProps(); commit(it.ex ? 'Mark as already on the site' : 'Mark as new'); return; }
   if (f === 'locked') { if (e.target.checked) it.locked = true; else delete it.locked; renderProps(); renderPlan(); commit(it.locked ? 'Lock' : 'Unlock'); return; }
   if (it.locked) return;
   if (f === 'bgpick') { pickBackground(e.target.value); return; }
@@ -1469,7 +1476,7 @@ function moveItem(it, dx, dy) {
   if (it.pts) it.pts = it.pts.map((p) => [r1(p[0] + dx), r1(p[1] + dy)]);
   else { it.x = r1(it.x + dx); it.y = r1(it.y + dy); }
 }
-function cloneItems(items, dx, dy) { const gmap = {}; return items.map((it) => { const c = clone(it); c.id = uid(); delete c.locked; delete c.bg; if (c.grp) c.grp = gmap[c.grp] = gmap[c.grp] || uid(); moveItem(c, dx, dy); return c; }); }
+function cloneItems(items, dx, dy) { const gmap = {}; return items.map((it) => { const c = clone(it); c.id = uid(); delete c.locked; delete c.bg; delete c.sl; if (c.grp) c.grp = gmap[c.grp] = gmap[c.grp] || uid(); moveItem(c, dx, dy); return c; }); }
 function duplicate() {
   const items = selItems();
   if (!items.length) return;
@@ -1877,7 +1884,7 @@ function endPointer(e, cancelled) {
   svg.classList.remove('panning');
   if (d && d.mode === 'pan') settleView();
   if (!d) return;
-  if ((d.mode === 'move' || d.mode === 'handle') && (d.moved || d.copied)) { snapMark = null; snapGuide = []; renderPlan(); commit(d.label); renderProps(); }
+  if ((d.mode === 'move' || d.mode === 'handle') && (d.moved || d.copied)) { snapMark = null; snapGuide = []; renderPlan(); commit(d.label); renderProps(); if (d.moved && !d.copied) starterStays(selItems()); }
   if (d.mode === 'marquee') { const m = marquee, still = m && !cancelled && dist(m.a, m.b) * view.k < 4; marquee = null; setSel(still ? (d.bg ? [d.bg] : d.base) : sel); }
   if (d.mode === 'lot' && d.moved) { syncLotSize(); commit('Edit property line'); }
   if (d.mode === 'measure' && tool === 'imgscale' && !cancelled) askScale();
@@ -1923,13 +1930,13 @@ const MENUS = [
   ['View', [mi('zin', 'Zoom in', () => zoomCenter(1.3), { k: 'Ctrl +' }), mi('zout', 'Zoom out', () => zoomCenter(1 / 1.3), { k: 'Ctrl −' }), mi('zfit', 'Fit plan', fit, { k: 'Ctrl+0' }), mi('z100', 'Actual print size', zoomActual, { k: 'Ctrl+1' }), '-',
     mi('srender', 'Rendered plan', () => setStyle('render'), { ck: () => view.style === 'render' }), mi('scolor', 'Color line drafting', () => setStyle('color'), { ck: () => view.style === 'color' }), mi('sbw', 'Black & white drafting', () => setStyle('bw'), { ck: () => view.style === 'bw' }), '-',
     mi('vgrid', '10 ft grid', () => toggleView('tGrid'), { ck: () => view.grid }), mi('vsite', 'Notes & labels', () => toggleView('tSite'), { ck: () => view.site }), mi('vutil', 'Utility lines', () => toggleView('tUtil'), { ck: () => view.util, en: isScott }), mi('vtags', 'Plant tags', () => toggleView('tTypes'), { ck: () => view.tags }), mi('vdiag', 'Functional diagram', () => toggleView('tDiagram'), { ck: () => view.diagram }),
-    mi('vnight', 'Night view (landscape lighting)', () => setViewMode('night', !view.night), { ck: () => view.night }), mi('vsun', 'Sun and shade study', () => { setViewMode('sun', !view.sun); if (view.sun) showTab('pLayers'); }, { ck: () => view.sun }), mi('vseason', 'Seasons and plant growth…', () => showTab('pLayers')),
+    mi('vnight', 'Night view (landscape lighting)', () => setViewMode('night', !view.night), { ck: () => view.night }), mi('vsun', 'Sun and shade study', () => { setViewMode('sun', !view.sun); if (view.sun) showTab('pLayers'); }, { ck: () => view.sun }), mi('vseason', 'Seasons and plant growth…', () => showTab('pLayers')), mi('vba', 'Before and after…', () => showCompare()),
     mi('vfloor', 'House floor plan detail', () => toggleView('tFloor'), { ck: () => view.floor, en: isScott }),
     mi('vsnap', 'Snap', () => { $('optSnap').checked = !view.snap; $('optSnap').dispatchEvent(new Event('change')); }, { ck: () => view.snap }), mi('vlib', 'Plant library', () => toggleLib(), { ck: () => view.lib })]],
   ['Arrange', [mi('front', 'Bring to front', () => reorder(2), { k: 'Ctrl+Shift+]', en: hasSel }), mi('fwd', 'Bring forward', () => reorder(1), { k: 'Ctrl+]', en: hasSel }),
     mi('bwd', 'Send backward', () => reorder(-1), { k: 'Ctrl+[', en: hasSel }), mi('back', 'Send to back', () => reorder(-2), { k: 'Ctrl+Shift+[', en: hasSel }), '-',
     ...Object.keys(ALIGN_NAMES).map((k) => mi('al-' + k, ALIGN_NAMES[k], () => align(k), { en: () => editable().length > (k.startsWith('dist') ? 2 : 1) })), '-',
-    mi('fencelot', 'Fence the property line', () => fenceLot(), {}), mi('filllawn', 'Fill the yard with lawn', () => fillLawn(), {}), mi('yardbg', 'Yard background: grass, flower bed…', () => { toggleLib(true); setLibTab('build'); $('libList').scrollTop = 0; }, {}), '-',
+    mi('starter', 'Starter layout…', () => showStarters(), { en: () => !isScott() }), mi('fencelot', 'Fence the property line', () => fenceLot(), {}), mi('filllawn', 'Fill the yard with lawn', () => fillLawn(), {}), mi('yardbg', 'Yard background: grass, flower bed…', () => { toggleLib(true); setLibTab('build'); $('libList').scrollTop = 0; }, {}), '-',
     mi('repeat', 'Repeat in a row or grid…', () => repeatDialog(), { en: hasSel }), mi('fliph', 'Flip left to right', () => flipSel('h'), { en: hasSel }), mi('flipv', 'Flip top to bottom', () => flipSel('v'), { en: hasSel }),
     mi('group', 'Group', () => groupSel(true), { k: 'Ctrl+G', en: () => sel.length > 1 }), mi('ungroup', 'Ungroup', () => groupSel(false), { k: 'Ctrl+Shift+G', en: () => selItems().some((i) => i.grp) }), '-',
     mi('rot90', 'Rotate 90°', rotate90, { en: hasSel }), mi('lock', 'Lock / unlock', toggleLock, { k: 'Ctrl+L', en: hasSel })]],
@@ -1992,7 +1999,7 @@ svg.addEventListener('contextmenu', (e) => {
 document.addEventListener('keydown', (e) => {
   const tag = (e.target.tagName || '').toLowerCase();
   const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable;
-  if ($('dlg').open) return;
+  if (document.querySelector('dialog[open]')) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (e.key === 'Escape') {
     if (document.querySelector('.menu.open') || ctx.classList.contains('open')) { closeMenus(); return; }
@@ -2030,7 +2037,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     const s = e.shiftKey ? 5 : (e.altKey ? 0.1 : 1), items = editable();
     items.forEach((it) => moveItem(it, arrows[e.key][0] * s, arrows[e.key][1] * s));
-    renderItems(items.map((i) => i.id)); syncPropsValues(); commitSoon('Nudge');
+    renderItems(items.map((i) => i.id)); syncPropsValues(); commitSoon('Nudge'); starterStays(items);
     return;
   }
   if (e.key === '?') { showKeys(); return; }
@@ -2043,6 +2050,21 @@ document.addEventListener('keyup', (e) => { if (e.key === ' ') { spaceDown = fal
 window.addEventListener('blur', () => { spaceDown = false; svg.classList.remove('space'); });
 
 /* ------------------------------------------------------------------ design check */
+/* a spot well inside an item: its center, or for a bed that bends around a corner the middle of its widest part */
+function heartOf(it) {
+  const c = itemCenter(it);
+  if (T[it.type].kind !== 'shape') return c;
+  const P = itemPoly(it), b = bbOf(P);
+  if (inPoly(c, P)) return c;
+  let best = c, wide = 0;
+  for (let k = 1; k < 16; k++) {
+    const y = b[1] + (b[3] - b[1]) * k / 16, xs = [];
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y)) xs.push(P[i][0] + (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]));
+    xs.sort((p, q) => p - q);
+    for (let i = 1; i < xs.length; i += 2) if (xs[i] - xs[i - 1] > wide) { wide = xs[i] - xs[i - 1]; best = [(xs[i] + xs[i - 1]) / 2, y]; }
+  }
+  return best;
+}
 function runCheck() {
   checkRun = true;
   const issues = [];
@@ -2063,9 +2085,9 @@ function runCheck() {
     if (layerOf(it) !== 'design' || t.kind === 'text' || t.note) continue;
     const fp = t.kind === 'line' ? it.pts : t.sys && t.kind === 'circle' ? [[it.x, it.y]] : itemPoly(it);   // a sprinkler's throw may cross the line; the head may not
     const paving = it.type === 'paveShape' || it.type === 'path';
-    if (fp.some((q) => polyDist(q, L.poly) > 0.05 && !(paving && reachesStreet(q)))) issues.push({ id: it.id, msg: `${nameOf(it)} goes outside the property line.` });
+    if (fp.some((q) => polyDist(q, L.poly) > 0.1 && !(paving && reachesStreet(q)))) issues.push({ id: it.id, msg: `${nameOf(it)} goes outside the property line.` });
     if (t.kind !== 'line' && !t.sys && it.type !== 'building' && it.type !== 'lawn' && it.type !== 'lawnShape' && it.type !== 'ground') {
-      const [cx, cy] = itemCenter(it);
+      const [cx, cy] = heartOf(it);
       if (scott && cx > DRIVE.x1 && cx < DRIVE.x2 && cy > DRIVE.y1 && cy < DRIVE.y2) issues.push({ id: it.id, msg: `${nameOf(it)} sits on the driveway.` });
       else if (!t.tree) { const b = bldg.find((q) => q.id !== it.id && inPoly([cx, cy], q.poly)); if (b) issues.push({ id: it.id, msg: `${nameOf(it)} sits on top of the ${b.name}.` }); }
     }
@@ -2197,9 +2219,10 @@ function takeoff() {
     if (layerOf(it) !== 'design' || it.hidden || it.ex || T[it.type].note) continue;
     const t = T[it.type], sp = spOf(it), a = it.type === 'lawn' || it.type === 'lawnShape' || it.type === 'ground' ? lawnNet(it) : areaOf(it);
     if (isBedType(it.type)) {
+      const inRows = bedRowsOn(it) ? rowCounts(it) : null;
       for (const m of bedMix(it)) {
         const row = plants[m.sp.id] = plants[m.sp.id] || { sp: m.sp, qty: 0, area: 0, approx: true };
-        row.area += a * m.w; row.qty += Math.max(1, Math.round(bedRowsOn(it) ? a * m.w / (Math.max(0.5, m.sp.row || m.sp.spc || 1.5) * (m.sp.spc || 1.5)) : a * m.w / ((m.sp.spc || 1.5) ** 2 * 0.866)));
+        row.area += a * m.w; row.qty += Math.max(1, inRows ? inRows.get(m.sp.id) || 0 : Math.round(a * m.w / ((m.sp.spc || 1.5) ** 2 * 0.866)));
       }
     } else if (sp) {
       const row = plants[sp.id] = plants[sp.id] || { sp, qty: 0, area: 0, approx: false };
@@ -2207,7 +2230,7 @@ function takeoff() {
       else { row.area += a; if (sp.t !== 'turf') { row.qty += Math.max(1, Math.round(a / ((sp.spc || 1.5) ** 2 * 0.866))); row.approx = true; } }
     }
     if (isBedType(it.type) && EDGES[it.edge]) addM('edge-' + it.edge, EDGES[it.edge].replace('Raised: ', 'Raised bed wall, ').replace(' (flat)', ''), 'bedShape', bedPerimeter(it), 'lin ft');
-    if (isBedType(it.type) && !bedRowsOn(it) && !(bedMix(it).length === 1 && bedMix(it)[0].sp.t === 'groundcover')) addM('mulch', 'Hardwood mulch, 3 in. deep', 'bedShape', a, 'sq ft', a * 0.25 / 27);
+    if (isBedType(it.type) && !(it.drift && bedMix(it).length) && !bedRowsOn(it) && !(bedMix(it).length === 1 && bedMix(it)[0].sp.t === 'groundcover')) addM('mulch', 'Hardwood mulch, 3 in. deep', 'bedShape', a, 'sq ft', a * 0.25 / 27);
     if (it.type === 'patio' || it.type === 'paveShape') addM('pave-' + it.finish, `${FINISHES[it.finish] || 'Paving'} paving`, 'paveShape', a, 'sq ft');
     if (it.type === 'ground') {
       const g = GROUNDS[it.finish] || GROUNDS.mulch;
@@ -2275,7 +2298,7 @@ function renderObjects() {
   if (!tabOpen('pObjects')) return;
   const rowHtml = (it) => `<div class="obj" data-obj="${esc(it.id)}" aria-selected="${sel.includes(it.id)}" role="option" tabindex="0" title="Drag up or down to restack. Alt+arrow keys also move it.">
     <span class="grip" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></svg></span>
-    <span class="chip">${iconSVG(it.type, view.style, it.sp)}</span><span class="on">${esc(nameOf(it))}</span>
+    <span class="chip">${iconSVG(it.type, view.style, it.sp)}</span><span class="on">${esc(nameOf(it))}${it.gone ? ' <small>before only</small>' : ''}</span>
     <button type="button" class="ob${it.locked ? ' on1' : ''}" data-olock="${esc(it.id)}" aria-label="${it.locked ? 'Unlock' : 'Lock'}">${it.locked ? LOCK : UNLOCK}</button>
     <button type="button" class="ob" data-ohide="${esc(it.id)}" aria-label="${it.hidden ? 'Show' : 'Hide'}">${it.hidden ? EYE_OFF : EYE}</button></div>`;
   const dia = sortedItems('diagram').reverse(), des = sortedItems('design').reverse();
@@ -2328,7 +2351,7 @@ $('objList').addEventListener('click', (e) => {
   if (objNoClick) return;
   const lk = e.target.closest('[data-olock]'), hd = e.target.closest('[data-ohide]'), row = e.target.closest('[data-obj]');
   if (lk) { const it = byId(lk.dataset.olock); if (it.locked) delete it.locked; else it.locked = true; renderPlan(); renderObjects(); renderProps(); commit(it.locked ? 'Lock' : 'Unlock'); return; }
-  if (hd) { const it = byId(hd.dataset.ohide); if (it.hidden) delete it.hidden; else it.hidden = true; renderPlan(); renderObjects(); commit(it.hidden ? 'Hide' : 'Show'); return; }
+  if (hd) { const it = byId(hd.dataset.ohide); if (it.gone) setGone([it], false); else if (it.hidden) delete it.hidden; else it.hidden = true; renderPlan(); renderObjects(); commit(it.hidden ? 'Hide' : 'Show'); return; }
   if (row) {
     const id = row.dataset.obj;
     if (e.shiftKey) setSel(sel.includes(id) ? sel.filter((x) => x !== id) : sel.concat(id)); else select(id);
@@ -2463,10 +2486,14 @@ function openDialog(html) {
 function closeDialog() { try { dlg.close(); } catch (e) { dlg.removeAttribute('open'); } }
 dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-close]')) closeDialog(); });
 let toastTimer;
+/* a message has to be inside a window that covers the app, or the window covers the message */
+const toastBox = $('toast').parentElement;
+function toastHome() { toastBox.appendChild($('toast')); }
 function toast(msg) {
   const t = $('toast');
+  if (baOpen()) baEl.appendChild(t); else if (t.parentElement !== toastBox) toastHome();
   t.textContent = msg; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), Math.max(2200, String(msg).length * 60));   // long enough to read
 }
 function showKeys() {
   const rows = [['Select / move', 'V'], ['Hand (pan)', 'H or hold Space'], ['Text label', 'T'], ['Measure', 'M'], ['Trees and shrubs', '1 2 3 4'], ['Beds', '5 6 7, B to draw'],
@@ -2719,11 +2746,15 @@ function titleBlock(TY, scale) {
   return s;
 }
 const SHEET_SCALE = 3;  // 3168 x 4896 px (~288 dpi); stays under the iOS canvas pixel limit
+/* a drawing as an image; some browsers refuse a very long data address, so a second way is tried before giving up */
+async function svgImage(text, sorry) {
+  const load = (src) => new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = () => rej(new Error(sorry)); img.src = src; });
+  try { return await load('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(text)); } catch (e) { /* the second way */ }
+  const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
+  try { return await load(url); } finally { URL.revokeObjectURL(url); }
+}
 async function sheetCanvas() {
-  const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sheetSVG());
-  const img = new Image();
-  await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('The sheet could not be drawn.')); img.src = src; });
-  const c = document.createElement('canvas');
+  const img = await svgImage(sheetSVG(), 'The sheet could not be drawn.'), c = document.createElement('canvas');
   c.width = 1056 * SHEET_SCALE; c.height = 1632 * SHEET_SCALE;
   const g = c.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
@@ -2745,9 +2776,9 @@ function loadJsPDF() {
   }
   return jspdfP;
 }
-function pngFallback(dataUrl, note) {
-  openDialog(`<h3>Save your sheet</h3><p>${esc(note || "This page isn't allowed to save files here.")} Right-click the sheet and choose <b>Save image as</b> (on a phone or tablet, press and hold it).</p>
-    <img src="${dataUrl}" alt="Your design plan sheet"><div class="btnrow"><button type="button" class="btn" id="bJsonFb">Copy design file instead</button><button type="button" class="btn" data-close>Close</button></div>`);
+function pngFallback(dataUrl, note, what = 'sheet') {
+  openDialog(`<h3>Save your ${what}</h3><p>${esc(note || "This page isn't allowed to save files here.")} Right-click the ${what} and choose <b>Save image as</b> (on a phone or tablet, press and hold it).</p>
+    <img src="${dataUrl}" alt="Your ${what === 'sheet' ? 'design plan sheet' : what}"><div class="btnrow"><button type="button" class="btn" id="bJsonFb">Copy design file instead</button><button type="button" class="btn" data-close>Close</button></div>`);
   $('bJsonFb').addEventListener('click', () => jsonFallback());
 }
 async function doExport(fmt, btn) {
@@ -2806,6 +2837,7 @@ function exportDialog(err) {
     </div></div>
     <div class="fmt"><button type="button" class="btn gold" data-fmt="pdf" autofocus>PDF<small>11×17 sheet</small></button>
       <button type="button" class="btn" data-fmt="png">PNG image<small>3168×4896 px</small></button>
+      <button type="button" class="btn" id="exBa">Before and after<small>picture or 11×17 PDF</small></button>
       <button type="button" class="btn" data-fmt="json">Design file<small>.json to reopen later</small></button></div>
     <div class="btnrow"><button type="button" class="btn" data-close>Close</button></div>`);
   const refresh = () => { $('exPreview').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sheetSVG()); };
@@ -2833,6 +2865,7 @@ function exportDialog(err) {
   if ($('titleReset')) $('titleReset').addEventListener('click', () => { if (state.title) for (const k of ['project', 'client', 'company']) delete state.title[k]; commit('Reset title block'); exportDialog(); });
   const first = err && $('dlgBody').querySelector('[aria-invalid="true"]');
   if (first) first.focus(); else if (own && missing.length) $('dlgBody').querySelector(`[data-title="${missing[0]}"]`).focus();
+  $('exBa').addEventListener('click', () => showCompare());
   $('dlgBody').querySelectorAll('[data-fmt]').forEach((b) => b.addEventListener('click', () => {
     const need = own ? TITLE_FIELDS.filter(([k, , , req]) => req && !String(titleInfo()[k]).trim()).map(([, l]) => l.toLowerCase()) : [];
     if (need.length && b.dataset.fmt !== 'json') { exportDialog(`Fill in the ${need.join(', ').replace(/, ([^,]*)$/, ' and $1')} for the title block first.`); return; }
@@ -2848,6 +2881,7 @@ function renderAll() {
   $('hint').textContent = hintFor(tool);
 }
 for (const ev of ['change', 'input']) $('viewModes').addEventListener(ev, viewModeEvent);
+$('viewModes').addEventListener('click', (e) => { if (e.target.closest('#vmBa')) showCompare(); });
 for (const ev of ['change', 'click']) $('cost').addEventListener(ev, costEvent);
 
 
@@ -2895,7 +2929,7 @@ function showNew(err) {
       <button type="button" class="btn" data-new="pro">Professional project<small>For a client: any lot shape, any house shape</small></button>
       <button type="button" class="btn" data-new="custom">My own yard or garden<small>A home lot, a teaching or production garden</small></button></div>
     <div id="newForm" hidden>${fld('What are you designing?', `<select id="nfKind">${Object.entries(BRIEFS).map(([k, b]) => `<option value="${k}">${b.name}</option>`).join('')}</select>`)}<p class="muted" id="nfKindNote" style="margin:-4px 0 8px">${BRIEFS.home.note}</p>${siteFields()}
-      <p class="muted" style="margin:0 0 8px">Is the lot or the house not a plain rectangle? <button type="button" class="btn" id="nfShapes">Pick other shapes…</button></p>
+      <p class="muted" style="margin:0 0 8px">Want other lot and house shapes, or a ready-made layout to start from? <button type="button" class="btn" id="nfShapes">Open the full setup…</button></p>
       <label class="check" style="margin:2px 0 8px"><input type="checkbox" id="nfHouse" checked> Start with a house outline (you can reshape it, or draw more buildings with the Building tool)</label>
       <div class="row2" id="nfHouseBox">${fld('House width along the street (ft)', '<input id="nfHW" type="number" min="5" max="500" value="40">')}${fld('House depth (ft)', '<input id="nfHD" type="number" min="5" max="500" value="30">')}
         ${fld('Setback from the street (ft)', '<input id="nfHS" type="number" min="0" max="1000" value="25">')}${fld('From the side lot line (ft)', '<input id="nfHX" type="number" min="0" max="1000" value="15">')}</div>
@@ -3047,6 +3081,7 @@ $('props').addEventListener('click', (e) => {
   const b = e.target.closest('[data-img-act]');
   if (!b) return;
   const act = b.dataset.imgAct;
+  if (act === 'starter') showStarters();
   if (act === 'add' || act === 'replace') pickImage();
   if (act === 'scale') setTool('imgscale');
   if (act === 'remove') { delete state.site.img; baseKey = ''; renderPlan(); renderProps(); commit('Remove trace image'); }
@@ -3237,7 +3272,7 @@ function renderOptCtx() {
   } else if (one && !one.locked && FREEFORM[one.type] && tool === 'select') {
     h = `<span class="optlabel">Shape</span><div class="seg shapeseg">${segBtn('free', 'Make freeform', false, 'data-freeform')}</div>`;
   } else if (one && !one.locked && T[one.type].kind === 'shape' && tool === 'select') {
-    h = (one.type === 'bedShape' ? edgePick(one) : '') + `<span class="optlabel">Edges</span><div class="seg shapeseg">${segBtn('curved', 'Curved', !!one.smooth, 'data-setsmooth')}${segBtn('straight', 'Straight', !one.smooth, 'data-setsmooth')}</div><span class="optnote">Drag the white dots to reshape · blue dots add a corner</span>`;
+    h = (one.type === 'bedShape' && !one.drift ? edgePick(one) : '') + `<span class="optlabel">Edges</span><div class="seg shapeseg">${segBtn('curved', 'Curved', !!one.smooth, 'data-setsmooth')}${segBtn('straight', 'Straight', !one.smooth, 'data-setsmooth')}</div><span class="optnote">Drag the white dots to reshape · blue dots add a corner</span>`;
   } else if (['perennial', 'annual', 'groundcover'].includes(tool)) {
     h = `<span class="optlabel">Bed shape</span><div class="seg shapeseg">${['oval', 'rect', 'round'].map((k) => segBtn(k, { oval: 'Oval', rect: 'Rectangle', round: 'Rounded' }[k], bedFormPref[tool] === k, 'data-prefform')).join('')}${segBtn('draw', 'Draw any shape', false, 'data-drawbed')}</div>`;
   } else if (drawSmooth[tool] !== undefined) {
@@ -3336,6 +3371,7 @@ function bedPerimeter(it) {
 
 /* ------------------------------------------------------------------ library: Build and Outdoor living catalogs */
 const FENCE_ENTRIES = Object.keys(FENCE_STYLES).map((k) => ({ id: 'fence-' + k, name: FENCE_STYLES[k], tool: 'fence', preset: { style: k, height: FENCE_HEIGHT[k] }, icon: 'fence', note: 'Click each corner, double-click to finish' }));
+const STARTER_GROUP = 'Starter layouts';   // not offered in the Scott lab
 const CATALOG = {
   build: [
     ['Yard background', [{ id: 'bg-grass', name: 'Grass', action: () => pickBackground('sp:' + (PLANT_BY_ID[curSp.lawnShape] ? curSp.lawnShape : T.lawnShape.d.sp)), icon: 'lawn', note: 'One click, under everything. Pick the kind of grass in the top bar' },
@@ -3366,6 +3402,7 @@ const CATALOG = {
     const gt = (g) => Object.entries(GARDEN_T).filter(([, v]) => v.group === g).map(([k, v]) => ({ id: k, name: v.name, tool: k, icon: k, note: `${v.d.w} × ${v.d.h} ft` }));
     const M = (...a) => a.map(([sp, w]) => ({ sp, w }));
     return [
+      [STARTER_GROUP, Object.keys(STARTERS).map((k) => ({ id: 'starter-' + k, name: STARTERS[k].name + (/garden|yard/.test(STARTERS[k].name) ? ' layout' : ''), action: () => showStarters([k]), art: k, note: 'A whole layout, fitted to this yard' }))],
       ['Vegetable beds and plots', [
         { id: 'crops', name: 'Browse all 43 crops', action: () => { libCat = 'veg'; libPol = false; setLibTab('plants'); }, icon: 'annual', iconPreset: { sp: 'soly', form: 'rect', rows: true }, note: 'Vegetables, herbs and fruit: pick one, then click the plan' },
         bed('bed-raised', 'Raised bed, 4 × 8 ft', 'annual', { w: 8, h: 4, form: 'rect', edge: 'wood', rows: true, mix: M(['soly', 40], ['caan', 30], ['ocba', 30]) }, 'Timber frame · tomatoes, peppers and basil to start'),
@@ -3400,13 +3437,14 @@ const ENTRY = {};
 for (const groups of Object.values(CATALOG)) for (const [, list] of groups) for (const e of list) ENTRY[e.id] = e;
 let libTab = 'plants';
 function entryThumb(e) {
+  if (e.art) return starterArt(e.art);
   const spec = ICON[e.icon] || {};
   if (e.iconPreset) { const saved = Object.assign({}, spec); Object.assign(ICON[e.icon], e.iconPreset); const out = iconSVG(e.icon, 'render'); ICON[e.icon] = saved; return out; }
   if (['fence', 'wall', 'lights', 'trellis'].includes(e.icon) && e.preset) { const it = Object.assign({ id: 'icon-' + e.id, type: e.icon }, clone(ICON[e.icon]), e.preset, e.smooth ? { smooth: true } : {}); delete it.vb; return `<svg viewBox="${ICON[e.icon].vb.join(' ')}" aria-hidden="true">${drawItem(it, { u: 0.28, render: true, color: true, icon: true })}</svg>`; }
   return iconSVG(e.icon, 'render');
 }
 function renderCatalog() {
-  const groups = CATALOG[libTab];
+  const groups = CATALOG[libTab].filter(([g]) => g !== STARTER_GROUP || !isScott());
   $('libList').innerHTML = `<p class="libhow">${libTab === 'build' ? 'Click an item, then click the plan. Fences, walks and any-shape patios: click each corner.' : libTab === 'garden' ? 'Click an item, then click the plan. Beds come planted: change the crops and their shares under Properties. Trellises: click each end, double-click to finish.' : 'Click an item, then click the plan, or drag it onto the plan. Drag its corner dot to resize; turn it with the yellow dot.'}</p>` +
     groups.map(([g, list]) => `<div class="libcat">${esc(g)}</div>` + list.map((e) => `<button type="button" class="plant" data-el="${e.id}" aria-pressed="${tool === e.tool && (e.smooth === undefined || !!drawSmooth[e.tool] === e.smooth) && (!e.preset || !toolPreset[e.tool] || JSON.stringify(e.preset) === JSON.stringify(e.tool === 'fence' ? { style: lastFence.style, height: lastFence.height } : toolPreset[e.tool]))}"><span class="thumb">${entryThumb(e)}</span><span class="pn"><b>${esc(e.name)}</b>${e.note ? `<i>${esc(e.note)}</i>` : ''}</span></button>`).join('')).join('');
 }

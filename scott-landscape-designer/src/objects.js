@@ -1024,10 +1024,10 @@ function madeTidy() {
   let k = madeCache.size, size = 0;
   for (const v of madeCache.values()) size += v.href.length;
   if (k <= MADE_KEEP && size <= MADE_BYTES) return;
-  const t = performance.now();
+  const t = performance.now(), used = new Set([...document.querySelectorAll('use[href^="#md-"]')].map((u) => +u.getAttribute('href').slice(4)));
   for (const [key, v] of madeCache) {
     if (k <= MADE_KEEP * 0.8 && size <= MADE_BYTES * 0.8) break;
-    if (t - v.at < 4000 || madeUsed(v)) continue;                      // just made (its markup may not be on the page yet), or in the plan
+    if (t - v.at < 4000 || used.has(v.id)) continue;                      // just made (its markup may not be on the page yet), or in the plan
     k--; size -= v.href.length; madeForget(key);
   }
 }
@@ -1044,7 +1044,7 @@ function madeSharpen(ids) {
     Object.assign(v, madeDraw(job.it, job.f, job.o), { fine: true }); madeShow(v);
     if (!ids) break;
   }
-  if (madeQueue.size) madeSoon(busy ? 400 : 60); else madeTidy();
+  if (madeQueue.size) madeSoon(busy ? 400 : 60); else if (ids) madeSoon(5000); else madeTidy();   // an export still needs what it just had sharpened
 }
 let madeBusy = () => false;                         // app.js: true while something is being dragged
 function madeSoon(ms) {
@@ -1061,7 +1061,7 @@ function made(it, o) {
     if (!o.icon) { madeQueue.set(key, { it: clone(it), f, o: {} }); madeSoon(); }
   }
   v.at = performance.now(); madeCache.set(key, v);
-  if (madeCache.size > MADE_KEEP * 1.5) madeTidy();
+  if (madeCache.size > MADE_KEEP * 1.5 && !madeTimer) madeSoon(1000);     // never while a plan is being drawn: its pictures are not on the page yet
   const at = it.pts ? ` x="${n(f.x)}" y="${n(f.y)}"` : '', D = MADE[it.type];
   const hit = !o.hit ? '' : it.pts ? `<path d="${shapeD(it.pts, it.smooth)}" fill="#000" stroke="#000" stroke-width="2.5" opacity="0"/>` : D.round ? `<ellipse rx="${n(f.w / 2)}" ry="${n(f.h / 2)}" fill="#000" opacity="0"/>` : `<rect x="${n(-f.w / 2)}" y="${n(-f.h / 2)}" width="${n(f.w)}" height="${n(f.h)}" fill="#000" opacity="0"/>`;
   return hit + `<use href="#md-${v.id}"${at}${o.hit ? ' pointer-events="none"' : ''}/>`;
