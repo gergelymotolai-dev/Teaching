@@ -9611,7 +9611,12 @@ function showAbout() {
 }
 
 /* ------------------------------------------------------------------ files */
-function slug() { const s = (state.meta.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); return 'scott-design' + (s ? '-' + s : ''); }
+/* the name of a saved file: a client project goes by its project name; the Scott lab and a student's own yard end with the student's name */
+function slug() {
+  const cut = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f'’]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-|-$/g, ''), who = cut(state.meta.name);
+  if (isScott()) return 'scott-design' + (who ? '-' + who : '');
+  return (cut(titleInfo().project) || 'landscape-design') + (who && !state.site.pro ? '-' + who : '');
+}
 let dlCap;
 async function downloadsCap() {
   if (dlCap !== undefined) return dlCap;
@@ -10464,7 +10469,7 @@ const CATALOG = {
     ['Lawn', [{ id: 'lawnfill', name: 'Lawn over the whole yard', action: () => fillLawn(), icon: 'lawnShape', note: 'One click. Beds, patios and walks sit on top of it' }, { id: 'lawndraw', name: 'Lawn, draw any shape', tool: 'lawnShape', icon: 'lawnShape', note: 'Click around the edge; points snap to the house, walks and beds' }, { id: 'lawnrect', name: 'Lawn, rectangle', tool: 'lawn', icon: 'lawn' }]],
     ['Sheds and greenhouses', [{ id: 'shed-8', name: 'Garden shed, 8 × 10 ft', tool: 'shed', preset: { w: 8, h: 10, style: 'gable', roof: 'shingle' }, icon: 'shed', note: 'Gable roof · doors at the ramp end' }, { id: 'shed-10', name: 'Garden shed, 10 × 12 ft', tool: 'shed', preset: { w: 10, h: 12, style: 'gable', roof: 'green' }, icon: 'shed', iconPreset: { roof: 'green' }, note: 'Green metal roof' }, { id: 'shed-barn', name: 'Barn-style shed, 12 × 16 ft', tool: 'shed', preset: { w: 12, h: 16, style: 'barn', roof: 'red' }, icon: 'shed', iconPreset: { style: 'barn', roof: 'red' }, note: 'Gambrel roof, for a mower and tools' }, { id: 'shed-lean', name: 'Lean-to shed, 4 × 8 ft', tool: 'shed', preset: { w: 4, h: 8, style: 'lean', roof: 'cedar' }, icon: 'shed', iconPreset: { style: 'lean', roof: 'cedar', w: 5 }, note: 'Fits against a fence or wall' }, { id: 'shed-green', name: 'Greenhouse, 8 × 12 ft', tool: 'shed', preset: { w: 8, h: 12, style: 'green' }, icon: 'shed', iconPreset: { style: 'green' }, note: 'Glass house for starting plants' }]],
     ['Deck', [{ id: 'deck', name: 'Wood deck', tool: 'deck', icon: 'deck' }]],
-    ['Houses and garages', [...Object.entries(HOUSES).map(([k, H]) => { const p = housePlan({ k }); return { id: 'house-' + k, name: `House, ${H.name[0].toLowerCase() + H.name.slice(1)}`, tool: 'building', preset: { plan: { k }, more: { label: 'HOUSE' } }, icon: 'building', iconPreset: houseIcon(p), note: `${p.w} × ${p.d} ft to start; change it under Properties` }; }),
+    ['Houses and garages', [...Object.entries(HOUSES).map(([k, H]) => { const p = housePlan({ k }); return { id: 'house-' + k, name: `House, ${H.name.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`, tool: 'building', preset: { plan: { k }, more: { label: 'HOUSE' } }, icon: 'building', iconPreset: houseIcon(p), note: `${p.w} × ${p.d} ft to start; change it under Properties` }; }),
       ...Object.entries(CARS).map(([k, c]) => { const p = housePlan({ k: 'rect', w: c[0], d: c[1] }), doors = [{ k: 'garage', e: 2, t: 0.5, w: c[2] }]; return { id: 'garage-' + k, name: `Garage, ${{ 1: 'one car', 2: 'two cars', 3: 'three cars' }[k]}`, tool: 'building', preset: { plan: p, more: { label: 'GARAGE', doors } }, icon: 'building', iconPreset: houseIcon(p), note: `${c[0]} × ${c[1]} ft, ${c[2]} ft door` }; }),
       { id: 'building', name: 'House, garage or shed (draw)', tool: 'building', icon: 'building', note: 'Click each corner, any shape' }]],
     ['Garden', [{ id: 'veg', name: 'Raised vegetable garden', tool: 'veg', icon: 'veg' }, { id: 'wood', name: 'Firewood stockpile', tool: 'wood', icon: 'wood' }, { id: 'birdbath', name: 'Bird bath / feeder', tool: 'birdbath', icon: 'birdbath' }]],

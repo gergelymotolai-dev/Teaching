@@ -94,6 +94,9 @@ async function planPart(b) {
   ok(s.items[0].bg && get('HOUSE') && get('GARAGE') && s.items.some((i) => i.nm === 'Driveway') && s.items.some((i) => i.nm === 'Front walk') && kind('fence').length === 1 && kind('gate').length === 1, 'it starts with a lawn, house, garage, driveway, front walk, and a fenced back yard with a gate');
   ok(/ELM STREET/.test(await p.innerHTML('#gBase')) && /OAK AVENUE/.test(await p.innerHTML('#gBase')), 'both streets are named on the plan');
   ok(await p.textContent('#bExport .bl') === 'Export plan' && !(await p.isVisible('#fSection')), 'a client project has no lab section, and its button says “Export plan”');
+  const fileName = async () => { const [d] = await Promise.all([p.waitForEvent('download'), p.click('#bSave')]); return d.suggestedFilename(); };
+  const mine = await fileName(); await p.fill('#fName', 'Zoë O’Neil'); const still = await fileName(); await p.fill('#fName', s.meta.name || '');
+  ok(mine === 'garcia-front-yard.json' && still === mine, `its files go by the project name (${mine}, ${still})`);
   await p.click('[data-pane="pCheck"]'); await p.click('#bCheck'); await p.waitForTimeout(100);
   ok(!/property line/.test(await p.textContent('#issues')), 'the design check lets the driveway and walk cross to the street');
   await p.click('[data-pane="pSched"]');

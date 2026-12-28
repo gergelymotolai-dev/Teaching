@@ -162,6 +162,7 @@ async function run(w, h, tag) {
   await page.fill('#fName', 'Pat Student'); await page.fill('#fSection', '02');
   await page.waitForTimeout(600);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#bSave')]);
+  ok(/^scott-design-[a-z0-9-]+\.json$/.test(dl.suggestedFilename()), 'the lab file carries the student\'s name: ' + dl.suggestedFilename());
   const jp = `${OUT}/${tag}.json`; await dl.saveAs(jp);
   const saved = JSON.parse(fs.readFileSync(jp, 'utf8'));
   ok(saved.items.length === 2 && saved.meta.name === 'Pat Student', 'json saved');
