@@ -1,7 +1,7 @@
 /* End-to-end check of the yard background: one grass, flower bed or other surface under the whole yard, picked in the
  * top bar, the Build library or Properties. It stays at the bottom, follows the lot and never gets in the way.
  *   node scripts/e2e_backgrounds.js [output-dir] */
-const { chromium } = require('playwright');
+const { chromium } = require('./launch');
 const path = require('path'), fs = require('fs');
 const D = (process.argv[2] || path.resolve(__dirname, '../test-output')) + '/';
 fs.mkdirSync(D, { recursive: true });

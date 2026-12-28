@@ -2,7 +2,7 @@
  * night view, seasons and growth stages, the sun and shade study, the cost estimate with proposal PDF and CSV,
  * and repeat / flip / group.
  *   node scripts/e2e_studio.js [output-dir] */
-const { chromium } = require('playwright');
+const { chromium } = require('./launch');
 const path = require('path'), fs = require('fs');
 const D = (process.argv[2] || path.resolve(__dirname, '../test-output')) + '/';
 fs.mkdirSync(D, { recursive: true });

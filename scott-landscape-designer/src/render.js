@@ -622,8 +622,6 @@ function makeDefs() {
     d += pat('ld-deck', 12, 1.5, body + grain(12, 1.5));
   }
   d += pat('ld-asphalt', 4, 4, grain(4, 4));
-  d += pat('ld-shingle2', 4, 4, grain(4, 4) + '<path d="M0,0.4H4M0,1.2H4M0,2H4M0,2.8H4M0,3.6H4" stroke="#000" stroke-opacity="0.09" stroke-width="0.05"/>');
-  d += pat('ld-roof', 3, 3, '<rect width="3" height="3" fill="#C9C3B8"/>' + grain(3, 3) + '<path d="M0,0.72H3M0,1.47H3M0,2.22H3M0,2.97H3M0.4,0V0.72M1.9,0V0.72M1.15,0.72V1.47M2.65,0.72V1.47M0.4,1.47V2.22M1.9,1.47V2.22M1.15,2.22V2.97M2.65,2.22V2.97" stroke="#A8A195" stroke-width="0.045"/>');
   d += TX ? pat('ld-sand', TEX_FT.sand, TEX_FT.sand, '<use href="#tx-sand"/>') : pat('ld-sand', 1.5, 1.5, '<rect width="1.5" height="1.5" fill="#E8D7A8"/>' + specks(1.5, 1.5, 24, ['#D6C28E', '#F2E6C4', '#CBB57D'], 0.03, 0.07));
   d += pat('dd-water', 3, 1.5, `<path d="M0,0.75q0.75,-0.35 1.5,0t1.5,0" stroke="${INK}" stroke-width="0.05" fill="none"/>`);
   // drafting hatches (black ink)

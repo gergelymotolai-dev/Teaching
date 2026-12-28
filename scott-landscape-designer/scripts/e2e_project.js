@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { chromium } = require('./launch');
 /* End-to-end check of the professional project setup: lot and house shapes, streets, the live preview, roofs and doors
  * under Properties, changing the lot later, drawing a lot and a house by hand, phone and small-screen fit, reopening.
  *   node scripts/e2e_project.js [output-dir] */

@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { chromium } = require('./launch');
 /* End-to-end check of the own-yard flow: new design, house, trace image and scale, wishes, export, My designs.
  *   node scripts/e2e_custom.js [output-dir] */
 const path = require('path'), fs = require('fs');

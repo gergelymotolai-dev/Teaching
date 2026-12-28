@@ -1,7 +1,7 @@
 /* End-to-end check of the toolbar fit, Build and Outdoor living libraries, surfaces, fence styles,
  * tree opacity, property-line shape and drawing scale.
  *   node scripts/e2e_living.js [output-dir] */
-const { chromium } = require('playwright');
+const { chromium } = require('./launch');
 const path = require('path'), fs = require('fs');
 const D = (process.argv[2] || path.resolve(__dirname, '../test-output')) + '/';
 fs.mkdirSync(D, { recursive: true });

@@ -1,6 +1,6 @@
 /* End-to-end check of the editable client checklist.
  *   node scripts/e2e_client.js [output-dir] */
-const { chromium } = require('playwright');
+const { chromium } = require('./launch');
 const path = require('path'), fs = require('fs');
 const D = (process.argv[2] || path.resolve(__dirname, '../test-output')) + '/';
 fs.mkdirSync(D, { recursive: true });
@@ -39,7 +39,7 @@ fs.mkdirSync(D, { recursive: true });
   ok(/Apple trees for the husband/.test(txt) && !/Wide sidewalk/.test(txt) && !/Recreation area/.test(txt), 'design check follows the edited list');
   ok(/\d\/7/.test(await p.textContent('#wantsBadge')), 'badge counts the edited list: ' + await p.textContent('#wantsBadge'));
   // undo brings a removed wish back
-  await p.keyboard.press('Escape'); await p.click('#plan', { position: { x: 5, y: 5 } }).catch(() => {});
+  await p.keyboard.press('Escape'); await p.click('.canvas', { position: { x: 5, y: 5 } });
   await p.click('#bUndo'); await p.click('#bUndo');
   ok((await wants()).some((x) => x.t === 'Recreation area'), 'undo restores a removed wish');
   // reset to the brief's list, keeping what was checked

@@ -1105,6 +1105,13 @@ function renderLib() {
   $('libInfo').innerHTML = sp ? speciesInfo(sp) : '';
 }
 function toggleLib(force) { view.lib = force === undefined ? !view.lib : force; renderLib(); saveView(); requestAnimationFrame(applyView); }
+/* on small screens the library lies between the toolbar and the plan: once something is picked it closes, so the plan is there to tap */
+function closeDrawer() {
+  if (innerWidth > 1000 || !view.lib) return;
+  toggleLib(false);
+  const rail = $('rail');
+  if (rail.getBoundingClientRect().top < 0) rail.scrollIntoView({ block: 'start' });
+}
 /* clicking a plant always starts planting it; dragging drops it on the plan (or into the bed under the pointer) */
 function bedTypeFor(sp, drop) {
   if (sp.t === 'turf') return !drop && tool === 'lawnShape' ? 'lawnShape' : 'lawn';
@@ -1118,7 +1125,7 @@ function pickPlant(id) {
   const type = bedTypeFor(sp, false);
   curSp[type] = id;
   if (sel.length) select(null);
-  renderLib(); renderRail(); setTool(type);
+  renderLib(); renderRail(); setTool(type); closeDrawer();
   toast(T[type].kind === 'shape' ? `Click around the plan to draw a bed of ${sp.cn}` : `Click the plan to plant ${sp.cn}${T[type].stay ? '. Keep clicking for more; Esc when done.' : '.'}`);
 }
 function addToBed(bed, sp) {
@@ -1924,7 +1931,7 @@ const MENUS = [
     mi('repeat', 'Repeat in a row or grid…', () => repeatDialog(), { en: hasSel }), mi('fliph', 'Flip left to right', () => flipSel('h'), { en: hasSel }), mi('flipv', 'Flip top to bottom', () => flipSel('v'), { en: hasSel }),
     mi('group', 'Group', () => groupSel(true), { k: 'Ctrl+G', en: () => sel.length > 1 }), mi('ungroup', 'Ungroup', () => groupSel(false), { k: 'Ctrl+Shift+G', en: () => selItems().some((i) => i.grp) }), '-',
     mi('rot90', 'Rotate 90°', rotate90, { en: hasSel }), mi('lock', 'Lock / unlock', toggleLock, { k: 'Ctrl+L', en: hasSel })]],
-  ['Help', [mi('keys', 'Keyboard shortcuts', showKeys, { k: '?' }), mi('brief', 'Project brief', showBrief), mi('proguide', 'Professional tools: where to find them', () => showProGuide()), mi('about', 'About this tool', showAbout)]],
+  ['Help', [mi('tour', 'Tutorial', () => startTour()), mi('keys', 'Keyboard shortcuts', showKeys, { k: '?' }), mi('brief', 'Project brief', showBrief), mi('proguide', 'Professional tools: where to find them', () => showProGuide()), mi('about', 'About this tool', showAbout)]],
 ];
 function renderMenubar() {
   $('menubar').innerHTML = MENUS.map(([name], i) => `<div><button type="button" aria-haspopup="menu" aria-expanded="false" data-menu="${i}">${name}</button><div class="menu" role="menu" id="menu${i}"></div></div>`).join('');
@@ -2169,6 +2176,7 @@ function bgPicker(attr, dis, pick) {
 }
 function pickBackground(v) {
   const it = setBackground(v);
+  closeDrawer();
   if (it) toast(`${bgName(it)} under the whole yard. Everything else sits on top of it.`);
 }
 function fillLawn() {
@@ -3395,7 +3403,7 @@ function useEntry(id) {
   if (e.smooth !== undefined) drawSmooth[e.tool] = e.smooth;
   if (sel.length) select(null);
   if (e.tool === 'building' && !e.preset) delete toolPreset.building;
-  setTool(e.tool, true); renderCatalog();
+  setTool(e.tool, true); renderCatalog(); closeDrawer();
   const k = T[e.tool].kind;
   toast(e.tool === 'building' && e.preset ? `Click the plan to place the ${e.name.split(',')[0].toLowerCase()}` : T[e.tool].note ? (e.tool === 'dim' ? 'Click the two ends of what you want to dimension' : 'Click what the note points at, then where the text should sit') : k === 'line' ? `Click each corner of the ${e.name.toLowerCase()}; double-click to finish` : k === 'shape' ? 'Click around the edge; click the first dot to close' : `Click the plan to place the ${e.name.toLowerCase()}`);
 }
@@ -3484,4 +3492,5 @@ function markLibButtons() { document.querySelectorAll('[data-openlib]').forEach(
   if (restored) toast(`Your last design was restored: ${projName()}`);
   if (unreadable) toast('The design saved in this browser could not be read, so a new plan was opened. Use Open if you saved a design file.');
   autosave(snapshot(), true);
+  if (!tourSeen()) startTour();   // the first start in this browser
 })();

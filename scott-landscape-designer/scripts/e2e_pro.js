@@ -2,7 +2,7 @@
  * redraw, keyed plan updates, the schematic navigator, Fill the yard with lawn, edge and alignment snapping,
  * and the stability guards (photo kept once in undo, unreadable saved data, export).
  *   node scripts/e2e_pro.js [output-dir] */
-const { chromium } = require('playwright');
+const { chromium } = require('./launch');
 const path = require('path'), fs = require('fs');
 const D = (process.argv[2] || path.resolve(__dirname, '../test-output')) + '/';
 fs.mkdirSync(D, { recursive: true });

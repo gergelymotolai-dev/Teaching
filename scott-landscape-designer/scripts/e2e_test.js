@@ -1,7 +1,7 @@
 /* End-to-end check of dist/verdant-studio.html at desktop and phone sizes.
  *   node scripts/e2e_test.js [output-dir]
  * Needs Playwright with Chromium. Writes screenshots, a saved design and the exported sheet. */
-const { chromium } = require('playwright');
+const { chromium } = require('./launch');
 const path = require('path');
 const fs = require('fs');
 const FILE = 'file://' + path.resolve(__dirname, '../dist/verdant-studio.html');
@@ -29,7 +29,7 @@ async function run(w, h, tag) {
   /* vegetable garden, firewood and bird bath live in the Build library tab */
   const tool = async (t) => {
     if (['veg', 'wood', 'birdbath', 'deck'].includes(t)) {
-      if (w < 1000) { await page.click('[data-openlib="build"]'); await page.click(`[data-el="${t}"]`); await page.click('[data-openlib="build"]'); }
+      if (w < 1000) { await page.click('[data-openlib="build"]'); await page.click(`[data-el="${t}"]`); }   // the library closes itself on a small screen
       else { await page.click('[data-libtab="build"]'); await page.click(`[data-el="${t}"]`); }
       return;
     }

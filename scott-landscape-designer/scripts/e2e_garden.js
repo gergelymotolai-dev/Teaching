@@ -2,7 +2,7 @@
  * calendar, the Garden library tab (ready-made plots, giant pumpkin patch, trellises, structures, teaching items)
  * and garden briefs for new designs.
  *   node scripts/e2e_garden.js [output-dir] */
-const { chromium } = require('playwright');
+const { chromium } = require('./launch');
 const path = require('path'), fs = require('fs');
 const D = (process.argv[2] || path.resolve(__dirname, '../test-output')) + '/';
 fs.mkdirSync(D, { recursive: true });
