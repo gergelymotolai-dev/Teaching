@@ -1,0 +1,65 @@
+/* ------------------------------------------------------------------
+   THE STAGE
+   Renderer, light, camera and hand tools. The app tells it what to show.
+------------------------------------------------------------------- */
+const LENS = 26, TAN = Math.tan(LENS / 2 * Math.PI / 180);
+
+function buildTools() {
+  const steel = new THREE.MeshStandardMaterial({ color: '#dfe4e8', metalness: 0.95, roughness: 0.22 }), grip = new THREE.MeshPhysicalMaterial({ color: '#17402a', roughness: 0.48, clearcoat: 0.25, envMapIntensity: 0.6 }), brass = new THREE.MeshStandardMaterial({ color: '#d9b24a', metalness: 0.9, roughness: 0.3 }), wood = new THREE.MeshStandardMaterial({ color: '#b98a55', roughness: 0.6 }), red = new THREE.MeshPhysicalMaterial({ color: '#b8332a', roughness: 0.4, clearcoat: 0.4 });
+  const cast = g => { g.traverse(o => { if (o.isMesh) o.castShadow = true; }); g.visible = false; return g; };
+  const shape = P => { const s = new THREE.Shape(); P.forEach((p, i) => p.length === 2 ? (i ? s.lineTo(p[0], p[1]) : s.moveTo(p[0], p[1])) : s.quadraticCurveTo(p[0], p[1], p[2], p[3])); return s; };
+  const slab = (P, d, m, b = 0.02) => { const g = new THREE.Mesh(new THREE.ExtrudeGeometry(shape(P), { depth: d, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 2, curveSegments: 10 }), m); g.position.z = -d / 2; return g; };
+  /* knife: x runs handle to tip, the edge is at y = 0, and it touches the work at (2.6, 0, 0) */
+  const knife = new THREE.Group(), k = new THREE.Group(); k.add(slab([[0, 0], [3.5, 0], [4.6, 0.10, 5.1, 0.72], [4.2, 0.92], [0, 0.95]], 0.05, steel, 0.012), slab([[-0.3, 0.02], [-1.2, -0.10, -3.6, -0.06], [-6.2, 0.02, -6.9, 0.30], [-7.1, 0.70, -6.6, 1.02], [-3.4, 1.16, -0.3, 1.0]], 0.62, grip, 0.14)); for (const x of [-1.5, -5.4]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.0, 16), brass); p.rotation.x = Math.PI / 2; p.position.set(x, 0.5, 0); k.add(p); } k.scale.setScalar(0.86); k.position.x = -2.2; knife.add(k);
+  /* brush: bristles end at the origin, handle goes up y */
+  const brush = new THREE.Group(), hair = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.10, 1.25, 18, 4), new THREE.MeshStandardMaterial({ color: '#4a3524', roughness: 1 })), fer = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.27, 0.9, 18), steel), han = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.20, 7.5, 14), red); hair.position.y = 0.62; fer.position.y = 1.65; han.position.y = 5.8; brush.add(hair, fer, han);
+  /* hand pruners: the blades close at the origin */
+  const pruner = new THREE.Group(), armA = new THREE.Group(), armB = new THREE.Group(); armA.add(slab([[-0.2, 0.25], [1.2, 1.15, 3.6, 0.35], [2.4, -0.25, 0.2, -0.45]], 0.12, steel, 0.02), slab([[-0.2, 0.15], [-2.5, 0.2, -4.6, -1.5], [-7.2, -3.0, -8.6, -2.9], [-8.9, -2.3, -8.4, -2.0], [-6.0, -1.9, -4.2, -0.6], [-2.2, 1.0, -0.2, 0.9]], 0.5, red, 0.12)); armB.add(slab([[-0.2, -0.3], [1.2, -1.25, 3.0, -0.95], [3.0, -0.55, 2.4, -0.50], [1.2, -0.45, 0.2, 0.35]], 0.16, steel, 0.02), slab([[-0.2, -0.15], [-2.5, -0.2, -4.6, 1.5], [-7.2, 3.0, -8.6, 2.9], [-8.9, 2.3, -8.4, 2.0], [-6.0, 1.9, -4.2, 0.6], [-2.2, -1.0, -0.2, -0.9]], 0.5, red, 0.12)); armB.position.z = 0.16; const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.7, 20), steel); pin.rotation.x = Math.PI / 2; const head = new THREE.Group(); head.add(armA, armB, pin); head.position.x = -1.5; pruner.add(head); pruner.userData.close = t => { armA.rotation.z = 0.42 * (1 - t); armB.rotation.z = -0.42 * (1 - t); };
+  /* syringe: needle tip at the origin, body along +x */
+  const syringe = new THREE.Group(), glass = new THREE.MeshPhysicalMaterial({ color: '#f4fbff', transparent: true, opacity: 0.35, roughness: 0.08, side: THREE.DoubleSide }), water = new THREE.Mesh(new THREE.CylinderGeometry(0.50, 0.50, 1, 20), new THREE.MeshPhysicalMaterial({ color: '#4aa3e8', roughness: 0.1, transparent: true, opacity: 0.8 })), part = (r0, r1, h, x, m) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, 20), m); c.rotation.z = -Math.PI / 2; c.position.x = x; syringe.add(c); return c; }; part(0.045, 0.045, 2.2, 1.1, steel); part(0.56, 0.56, 4.6, 4.6, glass); part(0.9, 0.9, 0.16, 6.95, glass); water.rotation.z = -Math.PI / 2; syringe.add(water); const rod = part(0.18, 0.18, 3.6, 7.0, new THREE.MeshStandardMaterial({ color: '#f2f2ee', roughness: 0.5 })), thumb = part(0.75, 0.75, 0.16, 8.8, new THREE.MeshStandardMaterial({ color: '#f2f2ee', roughness: 0.5 })); syringe.userData.fill = f => { const L = 0.05 + 4.0 * f; water.scale.y = L; water.position.x = 2.4 + L / 2; rod.position.x = 2.4 + L + 1.8; thumb.position.x = 2.4 + L + 3.6; };
+  return { knife: cast(knife), brush: cast(brush), pruner: cast(pruner), syringe: cast(syringe) };
+}
+
+function buildStage(canvas, small) {
+  const rd = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); rd.toneMapping = THREE.ACESFilmicToneMapping; rd.toneMappingExposure = 1.02; rd.shadowMap.enabled = true; rd.shadowMap.type = THREE.PCFSoftShadowMap; rd.localClippingEnabled = true; rd.setClearColor('#dfe8e4', 1);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(LENS, 1, 0.5, 900), back = makeCanvas(2, 2); paintBackdrop(back); const backTex = new THREE.CanvasTexture(back); backTex.colorSpace = THREE.SRGBColorSpace; scene.background = backTex;
+  scene.environment = greenhouseLight(rd); scene.environmentIntensity = 0.60;
+  const sun = new THREE.DirectionalLight('#fff3dc', 3.2); sun.castShadow = true; sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048); sun.shadow.bias = -0.0006; sun.shadow.radius = 2.2; scene.add(sun, sun.target);
+  const T = makeTextures(), plane = new THREE.Plane(V3(0, 0, -1), 50), clip = [plane], plant = buildPlant(T, clip), layer = buildLayer(T, clip, plant), inside = buildInside(T, small ? 84 : 108), tools = buildTools(); scene.add(plant.root, inside.group); for (const k in tools) scene.add(tools[k]); inside.group.visible = false;
+
+  /* gold guide lines that show where to work */
+  const gold = new THREE.MeshBasicMaterial({ color: '#ffce00', toneMapped: false, transparent: true }), guide = {}, dash = (r, y, t = 0.065) => { const g = new THREE.Group(), n = 22; for (let i = 0; i < n; i++) { const a = i / n * 6.28318, m = new THREE.Mesh(new THREE.BoxGeometry(6.28318 * r / n * 0.62, t, t * 0.5), gold); m.position.set(Math.sin(a) * r, 0, Math.cos(a) * r); m.rotation.y = a; g.add(m); } g.position.y = y; g.visible = false; scene.add(g); return g; };
+  guide.top = dash(R_BARK + 0.035, RING); guide.low = dash(R_BARK + 0.035, -RING); guide.tieTop = dash(mossRadius(4.1) + 0.32, TIE_Y, 0.2); guide.tieLow = dash(mossRadius(4.1) + 0.32, -TIE_Y, 0.2); guide.slit = new THREE.Group(); for (let i = 0; i < 7; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.065, 2 * RING / 7 * 0.6, 0.03), gold); m.position.y = (i - 3) * 2 * RING / 7; guide.slit.add(m); } guide.slit.position.set(Math.sin(layer.SLIT) * (R_BARK + 0.035), 0, Math.cos(layer.SLIT) * (R_BARK + 0.035)); guide.slit.rotation.y = layer.SLIT; guide.slit.visible = false; scene.add(guide.slit);
+
+  /* dripping water */
+  const dripGeo = new THREE.SphereGeometry(0.11, 10, 8), drips = new THREE.InstancedMesh(dripGeo, new THREE.MeshPhysicalMaterial({ color: '#bfe2f5', roughness: 0.05, transparent: true, opacity: 0.85, clearcoat: 1 }), 36), drip = Array.from({ length: 36 }, () => ({ y: 99, v: 0, x: 0, z: 0 })); drips.frustumCulled = false; scene.add(drips); let dripRate = 0;
+
+  /* after the cut: the stub that stays on the new plant, and what is left of the parent */
+  const CUT_Y = -7.7, stub = new THREE.Mesh(stemPiece(CUT_Y, -RING, 40), plant.bark), stump = new THREE.Mesh(stemPiece(SOIL_Y - 1, CUT_Y, 200), plant.bark), capM = new THREE.MeshStandardMaterial({ map: T.wood, roughness: 0.7 }), cap = y => { const m = new THREE.Mesh(new THREE.CircleGeometry(stemRadius(CUT_Y), 32), capM); m.position.y = y; return m; }; stub.castShadow = stump.castShadow = stub.receiveShadow = stump.receiveShadow = true; const capA = cap(CUT_Y), capB = cap(CUT_Y); capA.rotation.x = Math.PI / 2; capB.rotation.x = -Math.PI / 2; plant.top.add(stub, capA); plant.low.add(stump, capB); const severed = on => { stub.visible = stump.visible = capA.visible = capB.visible = on; plant.lower.visible = !on; (on ? plant.top : plant.low).add(layer.faceLow, ...plant.midScars); }; severed(false);
+  const pot2 = plant.makePot(); pot2.visible = false; pot2.scale.setScalar(0.92); scene.add(pot2);
+
+  let roots = null, flat = null; function newRoots(seed) { if (roots) { plant.top.remove(roots.mesh); roots.mesh.geometry.dispose(); inside.group.remove(flat.mesh); flat.mesh.geometry.dispose(); } roots = buildRoots(seed, false, clip); flat = buildRoots(seed, true, []); plant.top.add(roots.mesh); inside.group.add(flat.mesh); } newRoots(3);
+
+  /* camera: az and el in radians, h and w are the centimeters that must fit */
+  const at0 = { x: 0, y: -17, z: 0, h: 118, w: 62, az: 0.0, el: 0.05 }, now = Object.assign({}, at0), goal = Object.assign({}, at0); let speed = 3.2, W = 2, H = 2, zoom = 1, cramped = false;
+  const go = (o, snap) => { Object.assign(goal, o); zoom = 1; if (snap) Object.assign(now, goal); };
+  function place(c, aspect, room = 1) { const d = Math.max(c.h * room, c.w / aspect) / 2 / TAN / zoom; cam.aspect = aspect; cam.position.set(c.x + Math.sin(c.az) * Math.cos(c.el) * d, c.y + Math.sin(c.el) * d, c.z + Math.cos(c.az) * Math.cos(c.el) * d); cam.lookAt(c.x, c.y, c.z); cam.near = Math.max(0.5, d * 0.1); cam.far = d * 4 + 300; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); return d; }
+  function light(c) { const s = clamp(c.h * 0.62, 9, 74), k = sun.shadow.camera; sun.target.position.set(c.x, c.y, c.z); sun.position.set(c.x - 40, c.y + 62, c.z + 50); if (Math.abs(k.right - s) > s * 0.04) { k.left = k.bottom = -s; k.right = k.top = s; k.near = 1; k.far = 230; k.updateProjectionMatrix(); sun.shadow.normalBias = 0.0011 * s; } }
+  function backdrop(aspect) { const ia = back.width / back.height, k = 0.86; let rx = k, ry = k; if (aspect > ia) ry = k * ia / aspect; else rx = k * aspect / ia; backTex.repeat.set(rx, ry); backTex.offset.set(clamp((1 - rx) / 2 + Math.sin(now.az) * 0.10 + 0.02, 0, 1 - rx), clamp((1 - ry) / 2 + now.el * 0.25, 0, 1 - ry)); }
+  function resize(w, h, dpr) { W = w; H = h; rd.setPixelRatio(dpr); rd.setSize(w, h, false); }
+
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), one = V3(1, 1, 1);
+  function step(dt) { const k = 1 - Math.exp(-dt * speed); for (const i in goal) now[i] += (goal[i] - now[i]) * k;
+    drip.forEach((d, i) => { if (d.y > 50 && Math.random() < dripRate * dt * 1.6) { const a = Math.random() * 6.28, r = Math.random() * 1.9; d.x = plant.top.position.x + layer.mossGroup.position.x + Math.sin(a) * r; d.z = Math.cos(a) * r + 0.4; d.y = layer.mossGroup.position.y - 3.9 + Math.random() * 0.6; d.v = 0; } if (d.y < 50) { d.v += 60 * dt; d.y -= d.v * dt; if (d.y < -24) d.y = 99; } M.compose(V3(d.x, d.y, d.z), Q, d.y > 50 ? V3(0, 0, 0) : V3(0.8, 1.1 + d.v * 0.03, 0.8)); drips.setMatrixAt(i, M); }); drips.instanceMatrix.needsUpdate = true; }
+  function render(sway) { if (sway !== undefined) plant.leaves.forEach(l => { l.hinge.rotation.x = Math.sin(sway * 0.9 + l.phase) * 0.012; }); place(now, W / H, cramped && H < 320 ? 0.685 / (1 - 100 / H) : 1); light(now);      // on a short screen the buttons cover more of the picture, so step back
+     backdrop(W / H); rd.setScissorTest(false); rd.setViewport(0, 0, W, H); rd.render(scene, cam); }
+
+  /* helpers for hands and labels */
+  const ray = new THREE.Raycaster(), P2 = new THREE.Vector2();
+  function aim(px, py) { P2.set(px / W * 2 - 1, 1 - py / H * 2); ray.setFromCamera(P2, cam); return ray.ray; }
+  function hitStem(px, py, R) { const { origin: o, direction: d } = aim(px, py), a = d.x * d.x + d.z * d.z, b = 2 * (o.x * d.x + o.z * d.z), c = o.x * o.x + o.z * o.z - R * R, q = b * b - 4 * a * c; if (q < 0) return null; const t = (-b - Math.sqrt(q)) / 2 / a, x = o.x + d.x * t, z = o.z + d.z * t; return { a: Math.atan2(x, z), y: o.y + d.y * t }; }
+  const v3 = V3(0, 0, 0); function toScreen(x, y, z) { v3.set(x, y, z).project(cam); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H]; }
+  const bx = V3(0, 0, 0), by = V3(0, 0, 0), bz = V3(0, 0, 0);
+  function pose(tool, pos, X, Y) { bx.copy(X).normalize(); by.copy(Y).addScaledVector(bx, -Y.dot(bx)).normalize(); bz.crossVectors(bx, by); M.makeBasis(bx, by, bz); tool.quaternion.setFromRotationMatrix(M); tool.position.copy(pos); tool.visible = true; }
+  return { rd, scene, cam, plant, layer, inside, tools, guide, gold, severed, pot2, T, plane, now, goal, go, step, render, resize, newRoots, toScreen, hitStem, pose, place, light, sun, get roots() { return roots; }, get flat() { return flat; }, get size() { return [W, H]; }, set speed(x) { speed = x; }, set zoom(z) { zoom = z; }, get zoom() { return zoom; }, set drip(x) { dripRate = x; }, set cramped(x) { cramped = x; }, CUT_Y };
+}
