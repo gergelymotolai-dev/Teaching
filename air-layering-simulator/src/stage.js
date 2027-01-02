@@ -41,7 +41,7 @@ function buildStage(canvas, small) {
   let roots = null, flat = null; function newRoots(seed) { if (roots) { plant.top.remove(roots.mesh); roots.mesh.geometry.dispose(); inside.group.remove(flat.mesh); flat.mesh.geometry.dispose(); } roots = buildRoots(seed, false, clip); flat = buildRoots(seed, true, []); plant.top.add(roots.mesh); inside.group.add(flat.mesh); } newRoots(3);
 
   /* camera: az and el in radians, h and w are the centimeters that must fit */
-  const at0 = { x: 0, y: -17, z: 0, h: 118, w: 62, az: 0.0, el: 0.05 }, now = Object.assign({}, at0), goal = Object.assign({}, at0); let speed = 3.2, W = 2, H = 2, zoom = 1, cramped = false;
+  const at0 = { x: 0, y: -17, z: 0, h: 118, w: 62, az: 0.0, el: 0.05 }, now = Object.assign({}, at0), goal = Object.assign({}, at0); let speed = 2.5, W = 2, H = 2, zoom = 1, cramped = false;
   const go = (o, snap) => { Object.assign(goal, o); zoom = 1; if (snap) Object.assign(now, goal); };
   function place(c, aspect, room = 1) { const d = Math.max(c.h * room, c.w / aspect) / 2 / TAN / zoom; cam.aspect = aspect; cam.position.set(c.x + Math.sin(c.az) * Math.cos(c.el) * d, c.y + Math.sin(c.el) * d, c.z + Math.cos(c.az) * Math.cos(c.el) * d); cam.lookAt(c.x, c.y, c.z); cam.near = Math.max(0.5, d * 0.1); cam.far = d * 4 + 300; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); return d; }
   function light(c) { const s = clamp(c.h * 0.62, 9, 74), k = sun.shadow.camera; sun.target.position.set(c.x, c.y, c.z); sun.position.set(c.x - 40, c.y + 62, c.z + 50); if (Math.abs(k.right - s) > s * 0.04) { k.left = k.bottom = -s; k.right = k.top = s; k.near = 1; k.far = 230; k.updateProjectionMatrix(); sun.shadow.normalBias = 0.0011 * s; } }
