@@ -129,14 +129,18 @@ function buildPlant(T, clip) {
   // the red sheath around the next leaf, the mark of Ficus elastica
   const [tx, tz] = axisAt(TIP_Y), bud = new THREE.Mesh(new THREE.LatheGeometry([[0.36, 0], [0.40, 0.5], [0.37, 1.6], [0.28, 3.2], [0.15, 4.8], [0.03, 6.0], [0, 6.2]].map(p => new THREE.Vector2(p[0], p[1])), 20), new THREE.MeshPhysicalMaterial({ color: '#b2423c', roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.3 })); bud.position.set(tx, TIP_Y - 0.15, tz); bud.rotation.z = -0.20; top.add(shadow(bud));
 
+  // the leaf that comes out of that sheath once the new plant has settled in; hidden until then
+  const youngMat = leafMat.clone(); youngMat.color.setRGB(1.75, 1.85, 1.0); youngMat.onBeforeCompile = tint({ value: 0 });
+  const sprout = new THREE.Group(), young = shadow(new THREE.Mesh(leafGeometry(20, 4.3, 1.24, 0.46, 3), youngMat)); young.position.set(0.5, 1.3, 0); young.rotation.x = 1.05; sprout.add(shadow(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V3(0, 0, 0), V3(0.2, 0.7, 0), V3(0.5, 1.3, 0)]), 4, 0.13, 8), stalkMat)), young); sprout.position.set(tx, TIP_Y + 0.1, tz); sprout.rotation.y = -0.15; sprout.visible = false; top.add(sprout);
+
   // pot, soil, bench
   const clay = new THREE.MeshStandardMaterial({ map: T.clay, bumpMap: T.clayB, bumpScale: 1, roughness: 0.92 }), [bx, bz] = axisAt(SOIL_Y);
   const makePot = () => { const p = shadow(new THREE.Mesh(new THREE.LatheGeometry([[0, -22], [7.6, -22], [7.9, -21.6], [10.3, -3.4], [10.5, -3.2], [11.5, -3.1], [11.7, -2.8], [12.0, 1.3], [11.8, 1.7], [11.1, 1.7], [10.9, 1.3], [10.6, -1.4]].map(q => new THREE.Vector2(q[0], q[1])), 64), clay)), g = new THREE.Group(), soil = shadow(new THREE.Mesh(new THREE.CircleGeometry(10.75, 48), new THREE.MeshStandardMaterial({ map: T.soil, bumpMap: T.soilB, bumpScale: 3, roughness: 1 })), false); soil.rotation.x = -Math.PI / 2; soil.position.y = -0.5; g.add(p, soil); return g; };
   const pot = makePot(); pot.position.set(bx, SOIL_Y, bz); low.add(pot);
   const bench = new THREE.Group(), slat = new THREE.MeshStandardMaterial({ map: T.slat, color: '#a99f8c', roughness: 0.85 });
   for (let i = -5; i <= 5; i++) { const m = shadow(new THREE.Mesh(new THREE.BoxGeometry(440, 1.3, 5.2), slat), false); m.position.set(0, SOIL_Y - 22.7, i * 6.4 + bz); bench.add(m); } root.add(bench);
-  return { root, top, low, midScars, upper, lower, leaves, leafMat, wiltTint, swell, bark, bud, pot, bench, makePot };
+  return { root, top, low, midScars, upper, lower, leaves, leafMat, wiltTint, swell, bark, bud, sprout, pot, bench, makePot };
 }
 
 /* wilt: 0 firm, 1 hanging */
-function setWilt(plant, upper, w) { plant.leaves.forEach(l => { if (l.upper === upper) { l.hinge.rotation.z = -w * 1.05; l.blade.morphTargetInfluences[0] = w; } }); if (upper) plant.wiltTint.value = smooth(0.35, 1, w); }
+function setWilt(plant, upper, w, yellow = 0, bud = 0) { plant.leaves.forEach(l => { if (l.upper === upper) { l.hinge.rotation.z = -w * 1.05; l.blade.morphTargetInfluences[0] = w; } }); if (upper) { plant.wiltTint.value = Math.max(yellow, 0.45 * smooth(0.5, 1, w)); const k = 0.10 + 0.90 * bud; plant.bud.scale.y = 1 + 0.5 * bud; plant.bud.visible = bud < 0.45; plant.sprout.visible = bud > 0.02; plant.sprout.scale.set(k, k, k * (0.25 + 0.75 * bud)); } }

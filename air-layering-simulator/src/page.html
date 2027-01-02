@@ -56,6 +56,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manip
 .lab{position:absolute;top:0;left:0;background:var(--paper);border-radius:var(--r-1);padding:3px var(--s-2) 4px;font-weight:600;font-size:15px;line-height:1.2;color:var(--ink);pointer-events:none;z-index:3;white-space:pre-line;box-shadow:var(--shadow-1);will-change:transform}
 .lab.hot{background:var(--atu-gold);color:var(--atu-green-deep)}
 .hint{position:absolute;left:50%;top:72px;transform:translateX(-50%);background:var(--atu-green-deep);color:#fff;border-radius:var(--r-2);padding:var(--s-2) var(--s-4);font-weight:600;font-size:16px;line-height:1.25;text-align:center;z-index:5;max-width:min(88%,430px);pointer-events:none}
+.days{position:absolute;left:50%;top:var(--s-4);transform:translateX(-50%);min-width:132px;background:var(--atu-green-deep);color:#fff;border-bottom:3px solid var(--atu-gold);border-radius:var(--r-2);padding:var(--s-2) var(--s-5);font:600 28px/1.15 var(--font-display);text-transform:uppercase;text-align:center;z-index:5;pointer-events:none}
 .ringmap{position:absolute;right:var(--s-4);top:64px;width:112px;background:var(--paper);border-radius:var(--r-2);padding:var(--s-2);text-align:center;font-size:13px;line-height:1.2;font-weight:600;color:var(--ink-2);box-shadow:var(--shadow-1);z-index:3}
 .ringmap svg{width:84px;height:84px;display:block;margin:0 auto 4px}
 
@@ -162,7 +163,7 @@ th{font-weight:600;color:var(--ink-2);border-bottom:2px solid var(--atu-green)}
   .turn{right:var(--s-2);bottom:64px}.turn button{width:46px;height:46px}
   .key{left:var(--s-2);bottom:62px;font-size:13px;padding:5px 9px 5px 6px;gap:1px}.key svg{width:15px;height:15px}
   .lab{font-size:13px;padding:2px 7px 3px}
-  .hint{top:54px;font-size:15px;padding:6px 12px}
+  .hint{top:54px;font-size:15px;padding:6px 12px}.days{top:var(--s-2);min-width:112px;font-size:22px;padding:5px var(--s-4)}
   .ringmap{right:var(--s-2);top:52px;width:84px;padding:5px;font-size:12px}.ringmap svg{width:60px;height:60px}
   .time{padding:2px var(--s-4) 4px;gap:10px}.time .play{width:46px;height:46px}.now{font-size:18px;min-width:62px}.now small{font-size:12px}
   .ruler .flag,.ruler .week{font-size:12px}
@@ -214,6 +215,7 @@ th{font-weight:600;color:var(--ink-2);border-bottom:2px solid var(--atu-green)}
     <svg id="lines" aria-hidden="true"></svg><div id="labels"></div>
     <ol class="steps" id="steps" hidden></ol>
     <div class="hint" id="hint" role="status" hidden></div>
+    <div class="days" id="days" aria-hidden="true" hidden></div>
     <div class="ringmap" id="ringmap" hidden><svg viewBox="-50 -50 100 100" aria-hidden="true"></svg><span>Stem from above</span></div>
     <div class="key" id="key" hidden>
       <span><svg viewBox="0 0 20 20"><path d="M10 1c3 5 6 7 6 11a6 6 0 0 1-12 0c0-4 3-6 6-11z" fill="#2A5C8A" stroke="#173A5A"/></svg>Water<em>, going up</em></span>
